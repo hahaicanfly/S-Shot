@@ -13,15 +13,16 @@
 ## Quick Commands
 
 ```bash
-# --- Harness self-check (this template's own gates; always available) ---
-python3 scripts/context-budget.py --tier strong      # always-on context budget (thresholds: .claude/tiers/budget.json)
+# --- Harness self-checks ---
+python3 scripts/context-budget.py --tier strong      # always-on context budget
 python3 scripts/execplan-lint.py docs/plans/active/*.md   # ExecPlan structure
 python3 scripts/check-doc-refs.py                    # dead-reference sweep
-python3 scripts/acceptance-run.py <plan.md>          # run an ExecPlan's acceptance block
-python3 scripts/verify-branch-base.py   # branch base = master? (INV-GIT-005)
+python3 scripts/acceptance-run.py <plan.md>          # run a plan's acceptance block
+python3 scripts/verify-branch-base.py   # branch base check (INV-GIT-005)
+python3 scripts/skillopt-scan.py        # rule hit-rate / delegation quality / drift
 
 # --- Product build/test/lint: {{fill in after forking}} ---
-# Executable verification commands are the biggest lever on success rate.
+# Verification commands are the biggest success-rate lever.
 # Env bootstrap template: .claude/templates/init.sh.template
 git branch --show-current   # confirm not on master/main before making changes
 ```
@@ -71,7 +72,7 @@ NEVER: hardcode secrets / commit sensitive files (`.env`, `*.keystore`, …) / g
 | ExecPlan 10-stage lifecycle | `.claude/protocols/execplan-lifecycle.md` |
 | Harness diagnosis / letter to future sessions | `docs/harness/` |
 | UI three-phase workflow | `.claude/uiux/WORKFLOW.md` |
-| Mechanical verification tools | `scripts/` (acceptance-run / execplan-lint / check-doc-refs / retro-status / verify-branch-base) |
+| Mechanical verification tools | `scripts/` (acceptance-run / execplan-lint / check-doc-refs / retro-status / verify-branch-base / skillopt-scan) |
 | Runtime state format | `state/SCHEMA.md` |
 | Chinese human-readable mirrors | auto-discovered dirs (agents/rules/commands) → `agent_docs/zh/`; everything else → same-dir `*_zh.md` |
 

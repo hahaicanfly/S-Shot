@@ -61,6 +61,8 @@ pr-retro 的任務：把這些 signal 轉化成 ERRORS.md 的候選 lesson。
 
 **Case C：涉及 skill doc 需要更新**
 - 若問題根因是某個 agent/skill 的指引不足或有誤
+- 先跑 `python3 scripts/skillopt-scan.py`——它的零命中規則與弱委派區塊會指出證據已經
+  牽連到哪個 agent/skill/rule，讓 edit 候選有遙測根據而非憑感覺
 - 產生具體的 skill doc edit 建議：
   ```
   [SKILL_EDIT_CANDIDATE]

@@ -123,13 +123,13 @@ confirmation source=使用者 2026-09-10 原話「繼續演進模板(harness eng
     到 status dict 與文字輸出;`--json` 可讀;py_compile + 實跑 exit 0。
 
 ### Phase E — P5:skillopt-scan.py
-15. [ ] E1. 新建 `scripts/skillopt-scan.py`:讀 `state/` 下 hook-events / rule-events / delegations 三個 jsonl +
-    `session-tiers.json` + 掃 `.claude/rules|agents/*.md`;輸出五區塊(零命中規則 / 零調用 agent
-    [informational] / 弱委派率 / tier drift / pre-compact 自檢);`--json`、`--self-test`;exit 0。
-16. [ ] E2. `--self-test` 以合成 fixture 目錄驗證各區塊計數 PASS。
-17. [ ] E3. `pr-retro/SKILL.md`(+`_zh`,Yellow:`.bak`)Case C 加一句先跑 skillopt-scan.py。
-18. [ ] E4. `CLAUDE.md`(+`_zh`,Red)Quick Commands +1 行;確認總行數 ≤100
-    (`retro-status.py` claude_md_lines);`context-budget.py` 三 tier 仍 PASS。
+15. [x] E1. 新建 `scripts/skillopt-scan.py`(+x):讀 `state/` 下 rule-events / delegations / hook-events +
+    `session-tiers.json` + 掃 `.claude/rules|agents/*.md`;輸出五區塊(零命中規則 / 未調用 agent
+    [informational] / 弱委派率 / tier drift / pre-compact 健康);`--json`、`--days N`、`--self-test`;exit 0。
+16. [x] E2. `--self-test`(合成 fixture + `HARNESS_STATE_DIR` 重導)12 項斷言全 PASS;真實 `state/` 實跑 exit 0。
+17. [x] E3. `pr-retro/SKILL.md` + `SKILL_zh.md` Case C 加「先跑 skillopt-scan.py」一句;doc-refs 0 ERROR。
+18. [x] E4. `CLAUDE.md`(+`_zh`)Quick Commands +1 行 skillopt-scan + Document Map 工具列補 skillopt-scan;
+    精簡兩處註解換空間;strong 13987/14000 within budget、CLAUDE.md 95 行、mirror-parity 0 ERROR。
 
 ### Phase F — P6:清 LETTER §III
 19. [ ] F1. `skillopt-loop.md`(+`_zh`,Red-protocol)僅改檔頭:「未接線草稿」段改為指向
@@ -172,6 +172,7 @@ active-plans-only-f005: sh -c 'ls docs/plans/active/*.md | grep -v F-005 | grep 
 - [2026-09-10] dev Phase B 完成:`harness-gates.yml` +2 job(`doc-refs` diff-scoped strict / `context-budget` 三 tier)。本機 bash 模擬皆 PASS;結構與既有 job 逐行核對一致。發現 strong tier 僅 6 字元預算餘裕,Phase E4 須留意。
 - [2026-09-10] dev Phase C 完成:`stop-retro-logger.py` 新增 unverified-completion sentinel(Stop 專屬,五條件,per-session 一筆,全路徑 exit 0)+ COUPLING 註解;SCHEMA/_zh + judgment-rubrics(en/zh)同步。scratchpad smoke test 4 情境全 PASS(重導 ledger 到 tmp,零污染真實 state/ 與 ERRORS.md);py_compile / check-hook-doc-coupling / check-mirror-parity / execplan-lint 皆綠。
 - [2026-09-10] dev Phase D 完成:`harness-maintenance.md`(+_zh)§5 加 `.claude/tiers/` pack 退場觸發列;`retro-status.py` 加 `rule_fired_90d` + `tier_drift` 輸出(實跑 exit 0,--json 正常)。mirror-parity 0 ERROR。
+- [2026-09-10] dev Phase E 完成:新建 `scripts/skillopt-scan.py`(五區塊週報,--json/--days/--self-test,exit 0),self-test 12 斷言全 PASS;接進 pr-retro Case C(en/zh)與 CLAUDE.md Quick Commands + Document Map(en/zh)。CLAUDE.md 精簡註解騰空間後 strong tier 13987/14000 within budget、95 行;mirror-parity + doc-refs 皆 0 ERROR。
 
 ## 7. Decision Log
 - DEC-1: 六項合併單一 ExecPlan F-005(使用者 2026-09-10 指示「六個全做」)。

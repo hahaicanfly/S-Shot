@@ -61,6 +61,9 @@ Prevention: [how to avoid it next time]
 
 **Case C: Requires a skill doc update**
 - If the root cause is insufficient or incorrect guidance in an agent/skill
+- First run `python3 scripts/skillopt-scan.py` — its zero-hit-rules and
+  weak-delegation blocks point at which agent/skill/rule the evidence
+  already implicates, so the edit candidate is grounded in telemetry, not a hunch
 - Produce a concrete skill doc edit suggestion:
   ```
   [SKILL_EDIT_CANDIDATE]
