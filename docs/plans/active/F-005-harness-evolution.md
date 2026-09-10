@@ -1,0 +1,188 @@
+# ExecPlan: F-005 — Harness 模板持續演進(六項優先序)
+
+| Field | Value |
+|------|-----|
+| Status | in_progress |
+| Owner Agent | dev (main conversation) |
+| Branch | feat/f-005-harness-evolution |
+| Created | 2026-09-10 |
+| Last Updated | 2026-09-10 |
+| Linked PR | (filled in at merge time) |
+
+## 1. Goal
+
+按上一輪 harness 盤點的優先序,把六項「演進模板本身」的改動一次做完,可量測成果:
+(1) F-004 帳本分叉消除 —— `docs/plans/active/` 無殘留、`execplan-lint` 對 F-004 無 E7;
+(2) `check-doc-refs.py --all --strict` 從 9 ERROR 歸零;
+(3) `harness-gates.yml` 新增 `doc-refs` 與 `context-budget` 兩個硬 gate 且 CI 全綠;
+(4) `stop-retro-logger.py` 新增「完成聲明×驗證」交叉檢查 sentinel,雙情境 smoke test PASS;
+(5) `harness-maintenance.md` §5 有分層退場觸發線、`retro-status.py` 可機械讀出該觸發線的計數;
+(6) 新 `scripts/skillopt-scan.py`(`--self-test` PASS)產出規則命中率/委派品質/tier drift 週報,
+    並接進 `pr-retro` Case C 與 CLAUDE.md Quick Commands;
+(7) `skillopt-loop.md` 接線到 skillopt-scan.py、`LETTER-TO-FUTURE-SESSIONS.md` §III 完成項清除;
+(8) `docs/harness-eval-2026-09-10.md` 新基線產出,記錄 vs 2026-07-21(90/100)的差異。
+
+Non-Goals / Out of Scope:
+- 不動 `.claude/settings.json`(不新增任何 hook wiring)。
+- 不動 `pre-tool-use-guard.py` 既有 block 語意(INV-GIT-002/003/004 與 secret 攔截一律不變)。
+- 不刪任何 agent / skill / rule 檔;`skillopt-loop.md` 只改檔頭指標段、其餘設計內容保留。
+- 不改 `pre-compact-snapshot.py`(session-handoffs 自檢邏輯放進唯讀的 skillopt-scan.py)。
+- 不活化模板佔位符(PROJECT_NAME 等雙大括號槽位維持未填 —— 這是模板的本分)。
+- harness-eval 新報告若點出 F-005 未涵蓋的新 gap,只登記在 §8,不擴大本次範圍。
+- `docs/harness-eval-2026-09-10.md` 的 `_zh` 鏡像列為 follow-up(帶日期評估報告非 canon)。
+
+Clarify-first: 使用者原始請求「按照優先序將六個全做」缺 success metric 與逐項邊界(2/4 missing)
+→ 於本 session Plan Mode 探索 + AskUserQuestion 裁定兩項範圍決策(skillopt-loop 保留並接線、
+harness-eval 本次一起跑)後,以 §1 可量測成果 (1)–(8) 定案;2026-09-10 使用者核准 Plan Mode 計畫。
+
+Scope Baseline: target user=本模板專案的 harness 維護流程(所有未來 fork 與 session)/
+success metric=§5 acceptance block 全項 PASS + fresh-context read-back VERDICT PASS + CI 全綠 /
+trigger condition=使用者 2026-09-10 核准 Plan Mode 計畫 /
+confirmation source=使用者 2026-09-10 原話「繼續演進模板(harness engineering 本身), 按照優先序
+將六個全做」+ AskUserQuestion 選擇「保留並接線(建議)」「本次一起跑(建議)」。
+
+## 2. Context
+
+- `agent_docs/TECHNICAL-REFERENCE.md` 仍未活化,依 CLAUDE.md Activation Status 略過章節錨點。
+- 上位來源:`docs/harness/LETTER-TO-FUTURE-SESSIONS.md` §II(衰變模式:Rule accretion /
+  Dead-reference buildup / Rubber-stamp acceptance)+ §III(待辦 item 1/2);
+  `docs/harness-eval-2026-07-21.md` gap #2/#11/#12/#20/#24;上一輪對話實測發現。
+- 受影響模組:
+  - `docs/plans/active/F-004-retro-triple-fix.md`(移至 completed/)、`state/feature-list.json`(新)
+  - `docs/plans/completed/F-002-guided-start-mvp.md`、`docs/plans/completed/F-003-tiered-harness.md`、
+    `docs/research/2026-07-25-non-technical-accessibility.md`(死引用改寫)
+  - `.github/workflows/harness-gates.yml`(+2 job)
+  - `.claude/hooks/stop-retro-logger.py`(+ Stop 專屬 sentinel)
+  - `.claude/protocols/harness-maintenance.md`(+`_zh`,§5 表新增一列)
+  - `scripts/retro-status.py`(+ rule-events/drift 計數)
+  - `scripts/skillopt-scan.py`(新)
+  - `.claude/skills/pr-retro/SKILL.md`(+`_zh`,Case C 接線)
+  - `CLAUDE.md`(+`_zh`,Quick Commands +1 行)
+  - `.claude/protocols/skillopt-loop.md`(+`_zh`,檔頭指標段)
+  - `docs/harness/LETTER-TO-FUTURE-SESSIONS.md`(+`_zh`,§III 清理)
+  - `state/SCHEMA.md`(+`_zh`,hook-events reason 列舉補一項)
+  - `docs/harness-eval-2026-09-10.md`(新)、`docs/reviews/2026-09-10-f005.md`(新,read-back 報告)
+- 相關前例:F-001(harness 可驗證性批次,建立 acceptance-run + state/acceptance 證據鏈)、
+  F-003(分層 harness,建立 tiers/ 與 context-budget)、F-004(retro triple fix,建立
+  verify-branch-base + retro-reminders 遷移)。本計畫沿用 F-001 的 acceptance 機制。
+
+## 3. Constraints
+
+- `INV-GIT-002`(禁 commit master)、`INV-GIT-005`(新分支從 master 切出 —— 本分支已驗證:
+  fork point `6d4dab7` == origin/master tip,fresh cut)。
+- `INV-SEC-003`:新腳本不讀寫 secret 路徑;全程 Python 3 標準庫。
+- `INV-ARC-001`(常駐層預算):CLAUDE.md +1 行後 `context-budget.py --tier {strong,mid,light}`
+  仍須 PASS;CLAUDE.md 總行數 ≤100。
+- `INV-ARC-002`(完成聲明與勾選一致):本檔 done 前 §4 全勾且移至 completed/。
+- `harness-maintenance.md` §1 檔案分級:見計畫「檔案分級與驗證義務」表 —— Red-tier 檔案改動前
+  確認 git 乾淨還原點或 `cp .bak`,改後 fresh-context read-back;hook 改動加雙情境 smoke test。
+- `harness-maintenance.md` §4:hook 若依賴文件字面字串,加 `# COUPLING:` 註解,過
+  `check-hook-doc-coupling.py`。
+- 鏡像同步義務:所有 `_zh` 鏡像改動與英文原文同 commit,過 `check-mirror-parity.py`(0 ERROR)。
+- Fail-safe:`stop-retro-logger.py` 新增路徑一律 exit 0,寫 state/ 失敗不得阻斷 Stop 事件。
+- `docs/architecture/domains.md` 變更影響評估:harness 內部改動,無產品模組邊界跨越。
+
+## 4. Step-by-step Plan
+
+### Phase A — P1:收尾與清理
+1. [ ] A1a. `docs/plans/active/F-004-retro-triple-fix.md` → `completed/`;Status=done;§4 step 18 勾選
+   + 註明「隨 session-wrapup 落地 master(b5d626a 等),無專屬 PR」;§6 補收尾行。
+2. [ ] A1b. 建立 `state/feature-list.json`(SCHEMA §1),登 F-004(done)+ F-005(in_progress)。
+3. [ ] A1c. `execplan-lint.py docs/plans/completed/F-004-*.md` 無 E7;`--all` 掃 `active/` 僅剩 F-005。
+4. [ ] A2. 修 9 個 `check-doc-refs` ERROR(各檔 `cp .bak` → 純敘述改寫,見計畫表)→
+   `check-doc-refs.py --all --strict` 0 ERROR。
+5. [ ] A3. 調用 `harness-eval` skill → `docs/harness-eval-2026-09-10.md`;§7 記新分數 vs 90/100。
+
+### Phase B — P2:CI 補兩個硬 gate
+6. [ ] B1. `harness-gates.yml` 新增 `doc-refs` job(diff-scoped:對變動的 canon `*.md` 逐檔
+   `check-doc-refs.py --file <f> --strict`)。
+7. [ ] B2. `harness-gates.yml` 新增 `context-budget` job(`--tier strong|mid|light` 任一 over 即 fail)。
+8. [ ] B3. 本機模擬兩 job 邏輯 PASS;YAML 可解析(`python3 -c "import yaml"` 或 ruff/actionlint 不可得
+   時以 `python3 yaml.safe_load` 驗證)。
+
+### Phase C — P3:完成聲明×驗證 交叉檢查 sentinel
+9. [ ] C1. `stop-retro-logger.py`(Red:git 已乾淨為還原點)新增 `detect_unverified_completion(parsed,
+   session_id)`:僅 `hook_event_name=="Stop"`;條件見計畫 Phase C 五項;命中則
+   `log_event(result="warn", reason="unverified-completion-claim")` + Pending Review
+   `kind="VERIFICATION_GAP"`,hash=`sha1("verification-gap|"+session_id)[:10]`。
+10. [ ] C2. 加 `# COUPLING:` 註解(依賴 `tool-calls.jsonl`/`verifications.jsonl` schema);
+    `check-hook-doc-coupling.py` PASS。
+11. [ ] C3. `state/SCHEMA.md`(+`_zh`)§3 hook-events reason 列舉補 `unverified-completion-claim`;
+    `judgment-rubrics.md` §2 末補一句指向此哨兵(Red rule 全文參考檔,read-back)。
+12. [ ] C4. Smoke test 三情境:命中(1 筆 Pending, exit 0)/ 不命中(有 verdict, 0 筆, exit 0)/
+    迴歸(既有 SubagentStop missing-marker + VERDICT fixture 不變);輸出貼 §6。
+
+### Phase D — P4:分層收斂/退場準則
+13. [ ] D1. `harness-maintenance.md`(Red,+`_zh`)§5 Trim Triggers 表新增 `.claude/tiers/` 一列
+    (觸發線:該 tier 近 90 天 `rule-events.jsonl` 零 `RULE_FIRED`,或 `session-tiers.json` 連續
+    ≥3 次同模型 drift → 走 §6 三閘鏡像流程)。
+14. [ ] D2. `retro-status.py`(Yellow:`.bak`)新增輸出:近 90 天 `rule-events.jsonl` 依
+    `kind`+規則名 命中次數彙總 + `session-tiers.json` drift 統計;`--json` 可讀;exit 0 不變。
+
+### Phase E — P5:skillopt-scan.py
+15. [ ] E1. 新建 `scripts/skillopt-scan.py`:讀 `hook-events/rule-events/delegations.jsonl` +
+    `session-tiers.json` + 掃 `.claude/rules|agents/*.md`;輸出五區塊(零命中規則 / 零調用 agent
+    [informational] / 弱委派率 / tier drift / pre-compact 自檢);`--json`、`--self-test`;exit 0。
+16. [ ] E2. `--self-test` 以合成 fixture 目錄驗證各區塊計數 PASS。
+17. [ ] E3. `pr-retro/SKILL.md`(+`_zh`,Yellow:`.bak`)Case C 加一句先跑 skillopt-scan.py。
+18. [ ] E4. `CLAUDE.md`(+`_zh`,Red)Quick Commands +1 行;確認總行數 ≤100
+    (`retro-status.py` claude_md_lines);`context-budget.py` 三 tier 仍 PASS。
+
+### Phase F — P6:清 LETTER §III
+19. [ ] F1. `skillopt-loop.md`(+`_zh`,Red-protocol)僅改檔頭:「未接線草稿」段改為指向
+    `scripts/skillopt-scan.py` 為 log→decide 迴圈的第一個具體實作;其餘不動。
+20. [ ] F2. `LETTER-TO-FUTURE-SESSIONS.md`(+`_zh`,Yellow:`.bak`)§III 移除 item 1(已裁定)、
+    item 2(已由 E1 pre-compact 自檢機械化);item 3(Menu-Android)加註「非本模板範圍」。
+
+### Phase G — 收尾
+21. [ ] G1. 全量 `§5 acceptance` 全項 PASS;輸出 `state/acceptance/F-005-harness-evolution.jsonl`。
+22. [ ] G2. fresh-context read-back(code-reviewer/sonnet)逐項核 evidence → `VERDICT: PASS|FAIL`,
+    報告存 `docs/reviews/2026-09-10-f005.md`。
+23. [ ] G3. `execplan-lint` 本檔無 E7;`check-mirror-parity` 0 ERROR;§4 全勾 → 移至 `completed/`、
+    Status=done、`state/feature-list.json` F-005→done。
+24. [ ] G4. 開 PR、CI 綠、回填 Linked PR(人類決定 merge)。
+
+## 5. Verification Strategy
+
+```acceptance
+lint-plan: python3 scripts/execplan-lint.py docs/plans/active/F-005-harness-evolution.md
+lint-f004: python3 scripts/execplan-lint.py docs/plans/completed/F-004-retro-triple-fix.md
+doc-refs: python3 scripts/check-doc-refs.py --all --strict
+budget-strong: python3 scripts/context-budget.py --tier strong
+budget-mid: python3 scripts/context-budget.py --tier mid
+budget-light: python3 scripts/context-budget.py --tier light
+mirror: python3 scripts/check-mirror-parity.py
+hook-coupling: python3 scripts/check-hook-doc-coupling.py
+retro-status: python3 scripts/retro-status.py
+skillopt-self: python3 scripts/skillopt-scan.py --self-test
+active-plans-only-f005: sh -c 'ls docs/plans/active/*.md | grep -v F-005 | grep .' expect-fail
+```
+- Manual(輸出貼 §6):Phase C stop-retro-logger 三情境 smoke;Phase B 兩 CI job 本機模擬;
+  `skillopt-scan.py` 對真實 `state/` 實跑一次;`CLAUDE.md` 行數 `grep -c '' CLAUDE.md` ≤100。
+- Fresh-context read-back:code-reviewer/sonnet 逐項對 §4,回 `VERDICT: PASS|FAIL docs/reviews/2026-09-10-f005.md`。
+- CI:PR 上 harness-gates 全綠(含新增 `doc-refs` / `context-budget`)。
+
+## 6. Progress Log
+- [2026-09-10] dev 分支 `feat/f-005-harness-evolution` 自 master(6d4dab7)切出,`verify-branch-base.py` PASS(fresh cut);F-005 ExecPlan 建立。
+
+## 7. Decision Log
+- DEC-1: 六項合併單一 ExecPlan F-005(使用者 2026-09-10 指示「六個全做」)。
+- DEC-2: `skillopt-loop.md` 保留並接線,不刪(使用者 AskUserQuestion 裁定「保留並接線(建議)」)。
+- DEC-3: harness-eval 納入本次 Phase A 重跑(使用者 AskUserQuestion 裁定「本次一起跑(建議)」)。
+- DEC-4: CI `doc-refs` job 採 diff-scoped 而非 `--all --strict`,與既有 secret-scan/placeholder-gate/
+  execplan-lint 一致 —— 既有歷史債不阻斷新 PR,新增死引用才擋;全庫既有 9 ERROR 於 A2 先修完歸零。
+- DEC-5: session-handoffs 首次驗證(LETTER §III item 2)以 skillopt-scan.py 唯讀自檢實現,
+  不改 `pre-compact-snapshot.py`(Red hook,少動為宜)。
+- DEC-6: F-004 視為已落地(變更在 master via session-wrapup),本計畫僅補歸檔與帳本一致,
+  不回溯開專屬 PR;`origin/feat/f-004-*` 殘留分支由本 PR 描述提醒或週審清理。
+
+## 8. Open Questions
+- Q1(非阻斷,交接週審):`origin/feat/f-004-retro-triple-fix` 與 `origin/chore/session-wrapup`
+  殘留遠端分支是否刪除 —— 本計畫不動遠端,列給週審。
+- Q2(非阻斷):`docs/harness-eval-2026-09-10.md` 的 `_zh` 鏡像未做,列為 follow-up。
+- Q3(視 A3 結果補):harness-eval 新報告若點出 F-005 未涵蓋的新 gap,於此登記,不擴大本次範圍。
+
+## 9. Handoff Manifest
+- Next agent: dev(main conversation 續行 Phase A)
+- Required reading before resuming: 本檔 + `/Users/archerwei/.claude/plans/giggly-bubbling-lantern.md`(Plan Mode 全文)
+- Current state marker: [HANDOFF: dev]
