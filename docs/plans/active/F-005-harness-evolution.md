@@ -96,11 +96,12 @@ confirmation source=使用者 2026-09-10 原話「繼續演進模板(harness eng
    環境假象非退化)。新發現:本 session runtime 未觸發 settings.json hooks(hook 本體實測正常)。見 DEC-8 / §8 Q3。
 
 ### Phase B — P2:CI 補兩個硬 gate
-6. [ ] B1. `harness-gates.yml` 新增 `doc-refs` job(diff-scoped:對變動的 canon `*.md` 逐檔
-   `check-doc-refs.py --file <f> --strict`)。
-7. [ ] B2. `harness-gates.yml` 新增 `context-budget` job(`--tier strong|mid|light` 任一 over 即 fail)。
-8. [ ] B3. 本機模擬兩 job 邏輯 PASS;YAML 可解析(`python3 -c "import yaml"` 或 ruff/actionlint 不可得
-   時以 `python3 yaml.safe_load` 驗證)。
+6. [x] B1. `harness-gates.yml` 新增 `doc-refs` job(diff-scoped:對變動的 canon `*.md` 逐檔
+   `check-doc-refs.py --file <f> --strict`;分支上腳本不存在則 `::notice::` 跳過)。
+7. [x] B2. `harness-gates.yml` 新增 `context-budget` job(`--tier strong|mid|light` 迴圈,任一 over 即 fail)。
+8. [x] B3. 本機 bash 模擬兩 job:doc-refs 掃 8 個變動 canon md → st=0 PASS;context-budget 三 tier
+   全 within budget → cb=0 PASS。YAML 無 tab、縮排與既有 6 個 job 一致(pyyaml 不可得,結構逐行核對)。
+   注意:strong tier 現況 248/250 行、13994/14000 字元 —— **僅 6 字元餘裕**,Phase E4 改 CLAUDE.md 須同量精簡。
 
 ### Phase C — P3:完成聲明×驗證 交叉檢查 sentinel
 9. [ ] C1. `stop-retro-logger.py`(Red:git 已乾淨為還原點)新增 `detect_unverified_completion(parsed,
@@ -168,6 +169,7 @@ active-plans-only-f005: sh -c 'ls docs/plans/active/*.md | grep -v F-005 | grep 
 - [2026-09-10] dev 分支 `feat/f-005-harness-evolution` 自 master(6d4dab7)切出,`verify-branch-base.py` PASS(fresh cut);F-005 ExecPlan 建立。
 - [2026-09-10] dev Phase A(A1+A2)完成:F-004 歸檔至 completed/(Status→done、step 18 勾選、§6 補收尾行);`state/feature-list.json` 建立(F-004 done / F-005 in_progress);9 個既有 check-doc-refs ERROR 全數純敘述改寫;`check-doc-refs.py` 加 active-ExecPlan 例外(DEC-7,已 backup + py_compile + 全庫實跑 0 ERROR);`check-mirror-parity` 0 ERROR;`execplan-lint` F-004/F-005 皆 OK。
 - [2026-09-10] dev Phase A(A3)完成:harness-eval 重跑 = **92/100 L4**(2026-07-21 為 90);`docs/harness-eval-2026-09-10.md` 產出。順帶黑箱測 guard hook:直呼 exit 2(block .env)/ exit 0(pass ls)正常,但本 session Claude Code runtime 未觸發 settings.json 掛載的 hooks(僅手動 smoke 有寫 state/)。列 §8 Q3。
+- [2026-09-10] dev Phase B 完成:`harness-gates.yml` +2 job(`doc-refs` diff-scoped strict / `context-budget` 三 tier)。本機 bash 模擬皆 PASS;結構與既有 job 逐行核對一致。發現 strong tier 僅 6 字元預算餘裕,Phase E4 須留意。
 
 ## 7. Decision Log
 - DEC-1: 六項合併單一 ExecPlan F-005(使用者 2026-09-10 指示「六個全做」)。

@@ -306,3 +306,75 @@ jobs:
               sys.exit(1)
           print("placeholder-gate: PASS (no unfilled placeholders introduced)")
           PYEOF
+
+  doc-refs:
+    name: doc-refs
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Fail on a new dead path / section reference in changed canon markdown
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          set -uo pipefail
+          if [ ! -f scripts/check-doc-refs.py ]; then
+            echo "::notice::scripts/check-doc-refs.py not on this branch yet; skipping doc-refs (no-op until that script merges)."
+            exit 0
+          fi
+          git fetch origin "${BASE_REF}" --depth=1 2>/dev/null || true
+          # Diff-scoped, like secret-scan / placeholder-gate / execplan-lint:
+          # pre-existing dead refs in untouched files do not block a PR, a
+          # newly introduced one does. check-doc-refs.py --file applies the
+          # .claude/doc-ref-ignore.txt allowlist and downgrades an in-flight
+          # ExecPlan's forward references to WARN on its own.
+          changed=$(git diff --name-only --diff-filter=ACMR "origin/${BASE_REF}...HEAD" \
+            | grep -E '\.md$' \
+            | grep -E '^(CLAUDE(_zh)?\.md|\.claude/|docs/|agent_docs/)' || true)
+          if [ -z "$changed" ]; then
+            echo "::notice::No changed canon markdown in this PR; skipping doc-refs."
+            exit 0
+          fi
+          echo "Checking:"
+          printf '%s\n' "$changed"
+          status=0
+          while IFS= read -r f; do
+            [ -z "$f" ] && continue
+            [ -f "$f" ] || continue
+            python3 scripts/check-doc-refs.py --file "$f" --strict || status=1
+          done <<< "$changed"
+          if [ "$status" -ne 0 ]; then
+            echo "doc-refs: FAIL (new dead reference in changed canon markdown)"
+            exit 1
+          fi
+          echo "doc-refs: PASS"
+
+  context-budget:
+    name: context-budget
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Fail when the always-on context layer exceeds its per-tier budget (INV-ARC-001)
+        run: |
+          set -uo pipefail
+          if [ ! -f scripts/context-budget.py ]; then
+            echo "::notice::scripts/context-budget.py not on this branch yet; skipping context-budget (no-op until that script merges)."
+            exit 0
+          fi
+          status=0
+          for tier in strong mid light; do
+            echo "--- $tier ---"
+            python3 scripts/context-budget.py --tier "$tier" || status=1
+          done
+          if [ "$status" -ne 0 ]; then
+            echo "context-budget: FAIL (standing context over budget -- see INV-ARC-001 / .claude/tiers/budget.json)"
+            exit 1
+          fi
+          echo "context-budget: PASS (all tiers within budget)"
