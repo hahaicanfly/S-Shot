@@ -116,11 +116,11 @@ confirmation source=使用者 2026-09-10 原話「繼續演進模板(harness eng
     REGRESSION(SubagentStop missing-marker 仍抓、Stop 哨兵不誤觸、VERDICT: PASS 仍收割)→ **ALL PASS**。
 
 ### Phase D — P4:分層收斂/退場準則
-13. [ ] D1. `harness-maintenance.md`(Red,+`_zh`)§5 Trim Triggers 表新增 `.claude/tiers/` 一列
-    (觸發線:該 tier 近 90 天 `rule-events.jsonl` 零 `RULE_FIRED`,或 `session-tiers.json` 連續
-    ≥3 次同模型 drift → 走 §6 三閘鏡像流程)。
-14. [ ] D2. `retro-status.py`(Yellow:`.bak`)新增輸出:近 90 天 `rule-events.jsonl` 依
-    `kind`+規則名 命中次數彙總 + `session-tiers.json` drift 統計;`--json` 可讀;exit 0 不變。
+13. [x] D1. `harness-maintenance.md`(Red)+ `harness-maintenance_zh.md` §5 Trim Triggers 表新增
+    `.claude/tiers/` pack 一列(觸發線:近 90 天零 `RULE_FIRED`,或 `session-tiers.json` 連續 ≥3 次
+    同模型 drift → 提請人審併層/調 budget 模式,走 §6 三閘)。`check-mirror-parity` 0 ERROR。
+14. [x] D2. `retro-status.py` 新增 `rule_fired_90d`(依規則名彙總)+ `tier_drift`(total/verified/drifted)
+    到 status dict 與文字輸出;`--json` 可讀;py_compile + 實跑 exit 0。
 
 ### Phase E — P5:skillopt-scan.py
 15. [ ] E1. 新建 `scripts/skillopt-scan.py`:讀 `state/` 下 hook-events / rule-events / delegations 三個 jsonl +
@@ -171,6 +171,7 @@ active-plans-only-f005: sh -c 'ls docs/plans/active/*.md | grep -v F-005 | grep 
 - [2026-09-10] dev Phase A(A3)完成:harness-eval 重跑 = **92/100 L4**(2026-07-21 為 90);`docs/harness-eval-2026-09-10.md` 產出。順帶黑箱測 guard hook:直呼 exit 2(block .env)/ exit 0(pass ls)正常,但本 session Claude Code runtime 未觸發 settings.json 掛載的 hooks(僅手動 smoke 有寫 state/)。列 §8 Q3。
 - [2026-09-10] dev Phase B 完成:`harness-gates.yml` +2 job(`doc-refs` diff-scoped strict / `context-budget` 三 tier)。本機 bash 模擬皆 PASS;結構與既有 job 逐行核對一致。發現 strong tier 僅 6 字元預算餘裕,Phase E4 須留意。
 - [2026-09-10] dev Phase C 完成:`stop-retro-logger.py` 新增 unverified-completion sentinel(Stop 專屬,五條件,per-session 一筆,全路徑 exit 0)+ COUPLING 註解;SCHEMA/_zh + judgment-rubrics(en/zh)同步。scratchpad smoke test 4 情境全 PASS(重導 ledger 到 tmp,零污染真實 state/ 與 ERRORS.md);py_compile / check-hook-doc-coupling / check-mirror-parity / execplan-lint 皆綠。
+- [2026-09-10] dev Phase D 完成:`harness-maintenance.md`(+_zh)§5 加 `.claude/tiers/` pack 退場觸發列;`retro-status.py` 加 `rule_fired_90d` + `tier_drift` 輸出(實跑 exit 0,--json 正常)。mirror-parity 0 ERROR。
 
 ## 7. Decision Log
 - DEC-1: 六項合併單一 ExecPlan F-005(使用者 2026-09-10 指示「六個全做」)。

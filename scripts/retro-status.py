@@ -124,6 +124,41 @@ def main() -> int:
                 notable["enforced_block"] += 1
     status["events_30d"] = notable
 
+    # Tier-retirement signal (harness-maintenance.md §5 `.claude/tiers/` row):
+    # per-rule RULE_FIRED counts over the last 90 days, and declared-vs-actual
+    # tier drift. A rule with 0 hits or a tier that keeps drifting is a
+    # demotion / merge candidate. Read-only; absent files -> zeros.
+    cutoff_90d = datetime.now(timezone.utc) - timedelta(days=90)
+    rule_hits: dict = {}
+    re_path = os.path.join(STATE_DIR, "rule-events.jsonl")
+    if os.path.isfile(re_path):
+        for line in open(re_path, "r", encoding="utf-8", errors="replace"):
+            try:
+                obj = json.loads(line)
+                dt = datetime.strptime(obj.get("ts", ""), "%Y-%m-%dT%H:%M:%S%z")
+            except Exception:
+                continue
+            if dt < cutoff_90d or obj.get("kind") != "RULE_FIRED":
+                continue
+            name = str(obj.get("detail", "")).split("|", 1)[0].strip() or "?"
+            rule_hits[name] = rule_hits.get(name, 0) + 1
+    status["rule_fired_90d"] = rule_hits
+
+    tier_drift = {"total": 0, "verified": 0, "drifted": 0}
+    st_path = os.path.join(STATE_DIR, "session-tiers.json")
+    if os.path.isfile(st_path):
+        try:
+            recs = json.load(open(st_path, "r", encoding="utf-8"))
+            for rec in (recs.values() if isinstance(recs, dict) else []):
+                tier_drift["total"] += 1
+                if rec.get("verified"):
+                    tier_drift["verified"] += 1
+                    if rec.get("actual_tier") and rec.get("actual_tier") != rec.get("tier"):
+                        tier_drift["drifted"] += 1
+        except Exception:
+            pass
+    status["tier_drift"] = tier_drift
+
     retro_log = os.path.join(STATE_DIR, "retro-log.jsonl")
     last_review = "unknown"
     if os.path.isfile(retro_log):
@@ -158,6 +193,13 @@ def main() -> int:
                 rm=status["retro_reminders"],
                 c=status["claude_md_lines"], r=status["rules_total_lines"],
                 w=last_review, n=json.dumps(notable, ensure_ascii=False),
+            )
+        )
+        drift = status["tier_drift"]
+        print(
+            "tier: 90d RULE_FIRED {rf} | drift {d}/{v} verified sessions".format(
+                rf=json.dumps(rule_hits, ensure_ascii=False),
+                d=drift["drifted"], v=drift["verified"],
             )
         )
         if over:

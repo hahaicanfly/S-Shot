@@ -75,6 +75,7 @@
 | ERRORS.md | > 300 行或 Pending Review > 20 條 | 提醒使用者週審；同類條目合併成一條抽象教訓（保留原始日期清單） |
 | CLAUDE.md | > 100 行 | 超出部分抽到引用檔，CLAUDE.md 留一行路由 |
 | `.claude/rules/*` 總量 | 全部 rules 合計 > 600 行 | 提案把最少用的規則降為非常駐（移到 agent_docs/ 或刪 `always: true`），紅級需同意 |
+| `.claude/tiers/` pack（逐 tier） | 該 tier 對應模型近 90 天於 `state/rule-events.jsonl` **零** `RULE_FIRED`，**或** `state/session-tiers.json` 顯示該 tier 連續 ≥3 次 drift（declared ≠ actual）命中同一實際模型 | 提請使用者裁定：把該 tier 併入相鄰層，或調 `budget.json` 模式。改動走 §6「Standing Rule」三閘（需證據、需遙測標記／命中資料、需 90 天複查日）套用在 pack 與其 `src/` 片段上。這是刻意的「等基礎模型能力提升就收斂」出口——對 LETTER §II「Rule accretion」的制衡。以 `python3 scripts/retro-status.py` / `python3 skillopt-scan.py` 量測。 |
 | LETTER-TO-FUTURE-SESSIONS.md 交接清單 | 完成項 | 完成的項目移除，不留「已完成」墓碑 |
 
 **精簡的方法**是概念抽象化：5 條同類具體教訓 → 1 條規則 + 1 個代表範例；禁止用「刪掉舊的」代替「合併同類」。
