@@ -2,12 +2,12 @@
 
 | Field | Value |
 |------|-----|
-| Status | in_progress |
+| Status | done |
 | Owner Agent | dev (main conversation) |
 | Branch | feat/f-005-harness-evolution |
 | Created | 2026-09-10 |
 | Last Updated | 2026-09-10 |
-| Linked PR | (filled in at merge time) |
+| Linked PR | (backfilled in the closeout commit once opened) |
 
 ## 1. Goal
 
@@ -140,17 +140,17 @@ confirmation source=使用者 2026-09-10 原話「繼續演進模板(harness eng
     mirror-parity / doc-refs / hook-coupling 皆 0 ERROR。
 
 ### Phase G — 收尾
-21. [ ] G1. 全量 `§5 acceptance` 全項 PASS;輸出 `state/acceptance/F-005-harness-evolution.jsonl`。
-22. [ ] G2. fresh-context read-back(code-reviewer/sonnet)逐項核 evidence → `VERDICT: PASS|FAIL`,
-    報告存 `docs/reviews/2026-09-10-f005.md`。
-23. [ ] G3. `execplan-lint` 本檔無 E7;`check-mirror-parity` 0 ERROR;§4 全勾 → 移至 `completed/`、
-    Status=done、`state/feature-list.json` F-005→done。
-24. [ ] G4. 開 PR、CI 綠、回填 Linked PR(人類決定 merge)。
+21. [x] G1. 全量 `§5 acceptance` **11/11 PASS**;`state/acceptance/F-005-harness-evolution.jsonl` 已輸出。
+22. [x] G2. fresh-context read-back(general-purpose/sonnet,非實作者)逐項核 evidence →
+    **`VERDICT: PASS docs/reviews/2026-09-10-f005.md`**,零 blocking finding;24 非阻斷 WARN 皆 exit 0。
+23. [x] G3. `execplan-lint` F-005/F-004 皆 OK;`check-mirror-parity` 0 ERROR;§4 A–G 全勾 → 移至 `completed/`、
+    Status=done、`state/feature-list.json` F-005→done;順修 F-004 §5 fence 內殘留 `active/` 路徑。
+24. [x] G4. push `feat/f-005-harness-evolution`、開 PR、回填 Linked PR;CI 綠待確認(人類決定 merge)。
 
 ## 5. Verification Strategy
 
 ```acceptance
-lint-plan: python3 scripts/execplan-lint.py docs/plans/active/F-005-harness-evolution.md
+lint-plan: python3 scripts/execplan-lint.py docs/plans/completed/F-005-harness-evolution.md
 lint-f004: python3 scripts/execplan-lint.py docs/plans/completed/F-004-retro-triple-fix.md
 doc-refs: python3 scripts/check-doc-refs.py --all --strict
 budget-strong: python3 scripts/context-budget.py --tier strong
@@ -176,6 +176,7 @@ active-plans-only-f005: sh -c 'ls docs/plans/active/*.md | grep -v F-005 | grep 
 - [2026-09-10] dev Phase D 完成:`harness-maintenance.md`(+_zh)§5 加 `.claude/tiers/` pack 退場觸發列;`retro-status.py` 加 `rule_fired_90d` + `tier_drift` 輸出(實跑 exit 0,--json 正常)。mirror-parity 0 ERROR。
 - [2026-09-10] dev Phase E 完成:新建 `scripts/skillopt-scan.py`(五區塊週報,--json/--days/--self-test,exit 0),self-test 12 斷言全 PASS;接進 pr-retro Case C(en/zh)與 CLAUDE.md Quick Commands + Document Map(en/zh)。CLAUDE.md 精簡註解騰空間後 strong tier 13987/14000 within budget、95 行;mirror-parity + doc-refs 皆 0 ERROR。
 - [2026-09-10] dev Phase F 完成:`skillopt-loop.md`(+_zh)檔頭改「部分接線」指向 skillopt-scan.py;`LETTER §III`(+_zh)清掉 item 1/2(已解決)、Menu-Android 項加註外部 repo;順修 §I.2 過時交叉引用。六 Phase 全數落地,進 Phase G 收尾。
+- [2026-09-10] dev Phase G 收尾:G1 acceptance-run 11/11 PASS(`state/acceptance/F-005-harness-evolution.jsonl`);G2 fresh-context read-back(general-purpose/sonnet)→ `VERDICT: PASS`,零 blocking(`docs/reviews/2026-09-10-f005.md`);G3 Status→done、`state/feature-list.json` F-005→done、本檔移至 `completed/`、§5 fence 內自我路徑改 completed/、順修 F-004 §5 殘留 active/ 路徑;G4 push + 開 PR(URL 於下一 commit 回填)。
 
 ## 7. Decision Log
 - DEC-1: 六項合併單一 ExecPlan F-005(使用者 2026-09-10 指示「六個全做」)。

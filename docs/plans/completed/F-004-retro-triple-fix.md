@@ -75,7 +75,7 @@ Scope Baseline: target user=本模板專案的 harness 維護流程（所有未�
 ## 5. Verification Strategy
 
 ```acceptance
-lint-plan: python3 scripts/execplan-lint.py docs/plans/active/F-004-retro-triple-fix.md
+lint-plan: python3 scripts/execplan-lint.py docs/plans/completed/F-004-retro-triple-fix.md
 budget: python3 scripts/context-budget.py --tier strong
 mirror: python3 scripts/check-mirror-parity.py
 doc-refs: python3 scripts/check-doc-refs.py
