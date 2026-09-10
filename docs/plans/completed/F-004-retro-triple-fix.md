@@ -2,12 +2,12 @@
 
 | Field | Value |
 |------|-----|
-| Status | in_progress |
+| Status | done |
 | Owner Agent | dev (main conversation) |
 | Branch | feat/f-004-retro-triple-fix |
 | Created | 2026-08-03 |
-| Last Updated | 2026-08-03 |
-| Linked PR | (filled in at merge time) |
+| Last Updated | 2026-09-10 |
+| Linked PR | 無專屬 PR — 變更隨 session-wrapup 路徑落地 master（見 §6 收尾行） |
 
 ## 1. Goal
 
@@ -70,7 +70,7 @@ Scope Baseline: target user=本模板專案的 harness 維護流程（所有未�
 ### Phase D — 收尾
 16. [x] 全量驗收 9/9 PASS（§5 acceptance block）+ fresh-context read-back 驗收 10/10 PASS（code-reviewer/sonnet，含兩 hook 實跑）
 17. [x] ERRORS.md 課題條目補「已解決→F-004」註記（idle 與 checkout 兩條；易變狀態條文在未合併的 PR #17 分支上，master 無此條——PR #17 合併後由週審補註記或逕刪，見 §8 Q1）；feature-list.json 已登記 F-004
-18. [ ] 開 PR、CI 綠、回填 Linked PR
+18. [x] 收尾：三個 Phase 的變更已隨 session-wrapup 合併路徑落地 master（commit `affe976` / `6f6b02c` / `3402311` / `b5d626a`），未開專屬 PR；`origin/feat/f-004-retro-triple-fix` 遠端分支殘留，交週審清理（F-005 §8 Q1）
 
 ## 5. Verification Strategy
 
@@ -92,6 +92,7 @@ verify-tool-selftest: python3 scripts/verify-branch-base.py --self-test
 - [2026-08-03] dev Phase A 完成：tier pack 骨架 + model-dispatch §6（en/zh）+ handoff-protocol idle 場景；budget 13988/14000、mirror-parity 0 ERROR
 - [2026-08-03] dev Phase B 完成：PR_RETRO 遷移至 state/retro-reminders.jsonl；smoke test 三情境 PASS 且抓出一個殘留呼叫；§6 精簡後 rules 576/600 行回到預算內
 - [2026-08-03] dev Phase C 完成：verify-branch-base.py（self-test 抓到並修正 fork==tip 誤判）；spike 確認 additionalContext 為唯一有效管道；guard advisory + INV-GIT-005 機械化 + 文檔同步
+- [2026-09-10] dev（F-005 Phase A）收尾歸檔：三 Phase 變更早已在 master（feat/f-004 分支經 session-wrapup 合併路徑落地，commit `affe976`/`6f6b02c`/`3402311`/`b5d626a`），惟本檔一直卡在 `active/` 且 Status=in_progress、step 18 未勾，造成 §4↔§6 帳本分叉（execplan-lint W2）。本次補齊：Status→done、step 18 勾選並註明落地路徑、移至 `completed/`。無回溯 PR。
 
 ## 7. Decision Log
 - DEC-1: 遷移範圍採選項 A（只遷 PR_RETRO），使用者 2026-08-03 裁定——一次性 harvest 留 ERRORS.md 供週審，避免改造週審與 pr-retro skill

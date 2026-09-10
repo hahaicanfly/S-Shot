@@ -63,7 +63,7 @@ Read `.claude/skills/harness-eval/rubric.md` to get the scoring standard for the
 - [ ] `ERRORS.md`'s Active Lessons section is non-empty (has real lessons)
 - [ ] `state/SCHEMA.md` exists
 - [ ] `state/` has a `.gitignore` (to keep jsonl out of version control)
-- [ ] `state/hook-events.jsonl` or `session-handoffs/` has real data (indicating the system has actually run)
+- [ ] `state/hook-events.jsonl` or `state/session-handoffs/` has real data (indicating the system has actually run)
 
 **D7 — Skills & Commands**
 - [ ] `.claude/skills/` directory exists

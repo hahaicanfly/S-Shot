@@ -63,7 +63,7 @@ description: 掃描目標 repo，評估 Harness Engineering 成熟度並輸出 0
 - [ ] `ERRORS.md` 的 Active Lessons 非空（有實際 lesson）
 - [ ] `state/SCHEMA.md` 存在
 - [ ] `state/` 有 `.gitignore`（防止 jsonl 入版控）
-- [ ] `state/hook-events.jsonl` 或 `session-handoffs/` 有實際資料（代表系統曾真實運行）
+- [ ] `state/hook-events.jsonl` 或 `state/session-handoffs/` 有實際資料（代表系統曾真實運行）
 
 **D7 — Skills & Commands**
 - [ ] `.claude/skills/` 目錄存在

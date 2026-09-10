@@ -10,6 +10,10 @@ Checks (see docstrings on the check_* functions for exact rules):
     R2 (ERROR/WARN) `file:line` / `file:start-end` refs: missing target
        file is ERROR; a line number beyond the target's EOF is WARN
        (line-count drift).
+    R1/R2 exception: when the CITING file is an in-flight ExecPlan
+       (docs/plans/active/*.md), a "does not exist" hit is downgraded to
+       WARN — such a plan legitimately names deliverables it will create.
+       Full ERROR strength returns once the plan is in completed/.
     R3 (WARN) `<path> §N` section refs: missing target file, or fewer
        than N '## '-prefixed heading lines in it.
     R4 (WARN) canon doc missing its zh-mirror sibling.
@@ -301,6 +305,18 @@ def count_h2_headings(path: str) -> int:
 def check_file_refs(filepath_abs: str, allow_patterns: List[str]) -> List[Finding]:
     findings: List[Finding] = []
     rel_file = os.path.relpath(filepath_abs, REPO_ROOT)
+    # An in-flight ExecPlan (docs/plans/active/*.md) legitimately names
+    # deliverables it is about to create — scripts, review reports, dated
+    # eval files. Those "does not exist (yet)" R1/R2 hits are TODO targets,
+    # not dead references, so they are reported as WARN here and only
+    # become ERROR once the plan moves to docs/plans/completed/ (by which
+    # point every referenced path must resolve). Prevents the doc-refs CI
+    # gate from false-failing every ExecPlan PR.
+    missing_sev = (
+        "WARN"
+        if rel_file.replace(os.sep, "/").startswith("docs/plans/active/")
+        else "ERROR"
+    )
     try:
         with open(filepath_abs, "r", encoding="utf-8") as f:
             text = f.read()
@@ -348,7 +364,7 @@ def check_file_refs(filepath_abs: str, allow_patterns: List[str]) -> List[Findin
                         )
                         continue
                 if resolved is None:
-                    findings.append(Finding("ERROR", rel_file, lineno, "R2", tok, "referenced file does not exist"))
+                    findings.append(Finding(missing_sev, rel_file, lineno, "R2", tok, "referenced file does not exist"))
                 else:
                     max_line = end if end is not None else start
                     target_lines = count_lines(resolved)
@@ -387,7 +403,7 @@ def check_file_refs(filepath_abs: str, allow_patterns: List[str]) -> List[Findin
                         )
                     )
                     continue
-                findings.append(Finding("ERROR", rel_file, lineno, "R1", tok, "referenced path does not exist"))
+                findings.append(Finding(missing_sev, rel_file, lineno, "R1", tok, "referenced path does not exist"))
 
     return findings
 

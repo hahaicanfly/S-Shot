@@ -38,7 +38,7 @@
 | 提案 | 具體做法 | 解決的障礙 |
 |---|---|---|
 | 六份規則檔術語內嵌白話註解 + 一行摘要 | 在六份 `.claude/rules/*.md`(plan-first、clarify-first、judgment-rubrics、model-dispatch、parallel-worktree、security)的標題與現有引言之間插入一句斜體白話摘要;對 circuit-break、gate-softening、context_firewall、invariant 等術語,僅在首次出現處加括號白話註解。這些檔案沒有行數上限,不與 progressive disclosure 原則衝突。不改動任何可執行判準文字本身 | 入口術語稽核的 blocking/major 項(`plan-first.md:11/13`、`clarify-first.md:22/29/36`、`judgment-rubrics.md:19/57`、`model-dispatch.md:14/22/31/48`) |
-| CLAUDE.md **不內嵌**,改用外部一頁式對照卡 | plan-reviewer 批判後修正:CLAUDE.md 自訂「routing hub ≤100 lines」硬限制(`CLAUDE.md:2`),內嵌註解會撐大它,且直接違反設計原則 6(progressive disclosure——摘要為預設層、細節按需展開)。改法:新增一份極簡的 `docs/PLAIN/claude-md-crib-sheet.md`(≤20 行,先於 Tier C 完整版 `docs/PLAIN-INDEX.md` 存在,作為其第一塊拼圖),只解釋 CLAUDE.md 決策樹裡最卡關的幾個詞(ExecPlan、Plan Mode 的差異——用一句話講清楚「小改動直接做,大改動/跨模組要先寫計劃給你看過再做」);CLAUDE.md 本文加一行連結指向它,不擴充本文行數 | 入口術語稽核的 `CLAUDE.md:21/24/30/31-32/39/52/73/87` 各項(修正原引用 `CLAUDE.md:30` 為 clarify-first 判準所在行,ExecPlan/Plan Mode 實際分岔在 `CLAUDE.md:31-32`) |
+| CLAUDE.md **不內嵌**,改用外部一頁式對照卡 | plan-reviewer 批判後修正:CLAUDE.md 自訂「routing hub ≤100 lines」硬限制(`CLAUDE.md:2`),內嵌註解會撐大它,且直接違反設計原則 6(progressive disclosure——摘要為預設層、細節按需展開)。改法:新增一份極簡的 `docs/PLAIN/claude-md-crib-sheet.md`(≤20 行,先於 Tier C 完整版索引(當時暫稱 PLAIN-INDEX,置於 docs/PLAIN/,未實作)存在,作為其第一塊拼圖),只解釋 CLAUDE.md 決策樹裡最卡關的幾個詞(ExecPlan、Plan Mode 的差異——用一句話講清楚「小改動直接做,大改動/跨模組要先寫計劃給你看過再做」);CLAUDE.md 本文加一行連結指向它,不擴充本文行數 | 入口術語稽核的 `CLAUDE.md:21/24/30/31-32/39/52/73/87` 各項(修正原引用 `CLAUDE.md:30` 為 clarify-first 判準所在行,ExecPlan/Plan Mode 實際分岔在 `CLAUDE.md:31-32`) |
 | `parallel-worktree.md` 白話化 + 入口分流句 | 開頭加一句白話定義(worktree = 同時開好幾個獨立資料夾工作),git 指令旁加白話風險註解(stash 可復原 vs reset --hard 永久丟棄)。README/CLAUDE.md 各加一句「不會下指令?直接把這句貼給 Claude Code:『幫我完成專案初始化,交給它做前兩步』」 | `parallel-worktree.md:11/36/53`;`README.md:13/14/117`、`CLAUDE.md:7-10` |
 | 修正假成功訊息與文件自相矛盾 | `init.sh.template` 偵測到佔位符未填時,改印「⚠ 尚未設定,不代表通過」取代目前無條件印出的 `init OK`;`docs/INDEX.md` 補上實際專案名稱(先解除自身未活化狀態);`harness-maintenance.md` 已自述讀者是 AI(第3行),只需**補一句人類導向句**指向對應人類版本,不必重複宣告讀者身分 | `init.sh.template:8-19`、`docs/INDEX.md:1/4`、`harness-maintenance.md:3` |
 | 驗證輸出加「單句總裁決 + 燈號」置頂層 | `review-protocol.md` 的 Decision 區塊上方加一句白話總裁決 + 燈號(狀態 + 原因 + 下一步三段式,借鏡 RAG 燈號慣例),INV-id/`[SEC]`/`[QA]` 標籤保留在括號內不刪除;`acceptance-run.py` 的 Summary 行旁加白話解讀(如提醒 negative-lint 這類 expect-fail 案例「PASS 代表故意失敗成功」)。不修改任何機器判讀邏輯 | `review-protocol.md:123-166`、`acceptance-run.py:279/288-290` |
@@ -55,7 +55,7 @@
 
 | 提案 | 具體做法 | 風險 |
 |---|---|---|
-| 雙軌文件:`docs/PLAIN/` 白話衍生索引 | 新增 `docs/PLAIN-INDEX.md` 作為人類起點,每份 `.claude/rules/*.md` 對應一份極簡白話衍生版。技術版規則檔本身完全不動、維持 AI 的唯一 canon 來源;白話版標明「衍生自 X,如有衝突以 X 為準」防止正典分裂,每次更新後須委派 fresh-context agent 做 read-back 才可上線 | 雙邊修改不同步導致正典分裂;需要明確的稽核週期與負責人 |
+| 雙軌文件:`docs/PLAIN/` 白話衍生索引 | 新增一份人類起點索引(當時暫稱 PLAIN-INDEX,置於 docs/PLAIN/,未實作),每份 `.claude/rules/*.md` 對應一份極簡白話衍生版。技術版規則檔本身完全不動、維持 AI 的唯一 canon 來源;白話版標明「衍生自 X,如有衝突以 X 為準」防止正典分裂,每次更新後須委派 fresh-context agent 做 read-back 才可上線 | 雙邊修改不同步導致正典分裂;需要明確的稽核週期與負責人 |
 | 風險分級確認機制(擴充而非取代既有 hooks/人審) | 在 ExecPlan/PR 等中高風險關頭,於既有人審步驟之上加白話摘要 + 風險分級確認(低風險可選擇性確認;高風險要求輸入確認短語,且必須內建與 Tier B 相同的錯誤復原路徑——打錯字重新提示+可取消,不鎖定使用者)。此變更涉及 `.claude/hooks/` 或 `execplan-lifecycle.md` 的機制性調整,屬於 CLAUDE.md 決策樹定義的「跨模組變更」,**本身必須走 ExecPlan 流程並經人審,不可用「讓非技術用戶友善」的名義繞過治理去改治理機制本身** | 修改治理機制本身的風險;需要明確授權;確認短語模式的證據基礎是破壞性操作(見 §2 原則 5 適用範圍限縮),擴大使用前應先在 Tier B 的 `/guided-start` 小範圍驗證這個摩擦對非技術用戶是幫助還是困擾,再決定要不要擴大到 hooks 層 |
 
 ## 4. MVP 建議(分三階段)
@@ -85,5 +85,5 @@
 
 ## 附錄:主要來源
 
-- 內部稽核讀過的檔案:見各稽核 JSON 的 `sources` 欄(CLAUDE.md、六份 `.claude/rules/*.md`、README/README_zh.md、docs/INDEX.md、`.claude/templates/init.sh.template`、`docs/harness/NEW-PROJECT-VALIDATION.md`、`.claude/protocols/{handoff,review,execplan-lifecycle,harness-maintenance}.md`、`scripts/acceptance-run.py`、`state/*.jsonl`、`agent_docs/AI-TEAM-REGISTRY.md`、`.claude/uiux/WORKFLOW.md`、多份 `.claude/agents/*.md` 與 `.claude/skills/*/SKILL.md`)
+- 內部稽核讀過的檔案:見各稽核 JSON 的 `sources` 欄(CLAUDE.md、六份 `.claude/rules/*.md`、README/README_zh.md、docs/INDEX.md、`.claude/templates/init.sh.template`、`docs/harness/NEW-PROJECT-VALIDATION.md`、`.claude/protocols/` 的 handoff / review / execplan-lifecycle / harness-maintenance 四份、`scripts/acceptance-run.py`、`state/*.jsonl`、`agent_docs/AI-TEAM-REGISTRY.md`、`.claude/uiux/WORKFLOW.md`、多份 `.claude/agents/*.md` 與 `.claude/skills/*/SKILL.md`)
 - 外部研究:diataxis.fr;digital.gov/guides/plain-language;clig.dev;cli.github.com/manual/gh_auth_login;docs.stripe.com;code.claude.com/docs(agent-sdk/user-input、output-styles);anthropic.com/engineering/building-effective-agents;rebelsguidetopm.com;securityideals.com;testparty.ai;accessible.org;github.com/ctrf-io/github-test-reporter;common-changelog.org;guidance.publishing.service.gov.uk

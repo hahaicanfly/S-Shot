@@ -48,7 +48,7 @@ confirmation source=使用者 2026-09-10 原話「繼續演進模板(harness eng
   Dead-reference buildup / Rubber-stamp acceptance)+ §III(待辦 item 1/2);
   `docs/harness-eval-2026-07-21.md` gap #2/#11/#12/#20/#24;上一輪對話實測發現。
 - 受影響模組:
-  - `docs/plans/active/F-004-retro-triple-fix.md`(移至 completed/)、`state/feature-list.json`(新)
+  - F-004 ExecPlan(本次由 active/ 移入 `docs/plans/completed/F-004-retro-triple-fix.md`)、`state/feature-list.json`(新)
   - `docs/plans/completed/F-002-guided-start-mvp.md`、`docs/plans/completed/F-003-tiered-harness.md`、
     `docs/research/2026-07-25-non-technical-accessibility.md`(死引用改寫)
   - `.github/workflows/harness-gates.yml`(+2 job)
@@ -85,12 +85,12 @@ confirmation source=使用者 2026-09-10 原話「繼續演進模板(harness eng
 ## 4. Step-by-step Plan
 
 ### Phase A — P1:收尾與清理
-1. [ ] A1a. `docs/plans/active/F-004-retro-triple-fix.md` → `completed/`;Status=done;§4 step 18 勾選
+1. [x] A1a. F-004 ExecPlan 由 active/ `git mv` 至 `docs/plans/completed/F-004-retro-triple-fix.md`;Status=done;§4 step 18 勾選
    + 註明「隨 session-wrapup 落地 master(b5d626a 等),無專屬 PR」;§6 補收尾行。
-2. [ ] A1b. 建立 `state/feature-list.json`(SCHEMA §1),登 F-004(done)+ F-005(in_progress)。
-3. [ ] A1c. `execplan-lint.py docs/plans/completed/F-004-*.md` 無 E7;`--all` 掃 `active/` 僅剩 F-005。
-4. [ ] A2. 修 9 個 `check-doc-refs` ERROR(各檔 `cp .bak` → 純敘述改寫,見計畫表)→
-   `check-doc-refs.py --all --strict` 0 ERROR。
+2. [x] A1b. 建立 `state/feature-list.json`(SCHEMA §1,gitignored),登 F-004(done)+ F-005(in_progress)。
+3. [x] A1c. `execplan-lint.py docs/plans/completed/F-004-*.md` 無 E7(exit 0);`active/` 僅剩 F-005。
+4. [x] A2. 9 個 `check-doc-refs` ERROR 全數以純敘述改寫修掉(harness-eval SKILL 對/completed F-002/F-003/research);
+   另 `check-doc-refs.py` 新增「active ExecPlan 的 does-not-exist 降為 WARN」例外(DEC-7);`--all --strict` → 0 ERROR。
 5. [ ] A3. 調用 `harness-eval` skill → `docs/harness-eval-2026-09-10.md`;§7 記新分數 vs 90/100。
 
 ### Phase B — P2:CI 補兩個硬 gate
@@ -120,7 +120,7 @@ confirmation source=使用者 2026-09-10 原話「繼續演進模板(harness eng
     `kind`+規則名 命中次數彙總 + `session-tiers.json` drift 統計;`--json` 可讀;exit 0 不變。
 
 ### Phase E — P5:skillopt-scan.py
-15. [ ] E1. 新建 `scripts/skillopt-scan.py`:讀 `hook-events/rule-events/delegations.jsonl` +
+15. [ ] E1. 新建 `scripts/skillopt-scan.py`:讀 `state/` 下 hook-events / rule-events / delegations 三個 jsonl +
     `session-tiers.json` + 掃 `.claude/rules|agents/*.md`;輸出五區塊(零命中規則 / 零調用 agent
     [informational] / 弱委派率 / tier drift / pre-compact 自檢);`--json`、`--self-test`;exit 0。
 16. [ ] E2. `--self-test` 以合成 fixture 目錄驗證各區塊計數 PASS。
@@ -164,6 +164,7 @@ active-plans-only-f005: sh -c 'ls docs/plans/active/*.md | grep -v F-005 | grep 
 
 ## 6. Progress Log
 - [2026-09-10] dev 分支 `feat/f-005-harness-evolution` 自 master(6d4dab7)切出,`verify-branch-base.py` PASS(fresh cut);F-005 ExecPlan 建立。
+- [2026-09-10] dev Phase A(A1+A2)完成:F-004 歸檔至 completed/(Status→done、step 18 勾選、§6 補收尾行);`state/feature-list.json` 建立(F-004 done / F-005 in_progress);9 個既有 check-doc-refs ERROR 全數純敘述改寫;`check-doc-refs.py` 加 active-ExecPlan 例外(DEC-7,已 backup + py_compile + 全庫實跑 0 ERROR);`check-mirror-parity` 0 ERROR;`execplan-lint` F-004/F-005 皆 OK。
 
 ## 7. Decision Log
 - DEC-1: 六項合併單一 ExecPlan F-005(使用者 2026-09-10 指示「六個全做」)。
@@ -175,6 +176,10 @@ active-plans-only-f005: sh -c 'ls docs/plans/active/*.md | grep -v F-005 | grep 
   不改 `pre-compact-snapshot.py`(Red hook,少動為宜)。
 - DEC-6: F-004 視為已落地(變更在 master via session-wrapup),本計畫僅補歸檔與帳本一致,
   不回溯開專屬 PR;`origin/feat/f-004-*` 殘留分支由本 PR 描述提醒或週審清理。
+- DEC-7: `check-doc-refs.py` 對 citing file 為 `docs/plans/active/*.md` 的 R1/R2「does not exist」
+  由 ERROR 降為 WARN —— in-flight ExecPlan 依定義會命名尚未建立的交付物(腳本 / review 報告 /
+  帶日期 eval),那是 TODO 目標非死連結;plan 移入 `completed/` 後回復 ERROR 全強度。此舉讓
+  Phase B 的 `doc-refs` CI gate 不會對每個 ExecPlan PR 誤報。Yellow-tier 腳本改動,已 backup。
 
 ## 8. Open Questions
 - Q1(非阻斷,交接週審):`origin/feat/f-004-retro-triple-fix` 與 `origin/chore/session-wrapup`
