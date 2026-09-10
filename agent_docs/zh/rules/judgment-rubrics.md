@@ -31,6 +31,10 @@ always: true
 - ✅ 正例：「新增 parser 完成：測試 12/12 通過（輸出如下）、read-back agent 確認 API 與 spec 一致、無未決項。」
 - ❌ 反例：「代碼寫完了，邏輯上應該沒問題，測試環境有點問題所以沒跑。」→ 這是未完成，必須說「卡在測試環境」。
 
+> 已部分機械化（F-005）：`stop-retro-logger.py` 在主對話回合「改檔後聲稱完成、但無 fresh-context
+> verdict 也無 acceptance-run 痕跡」時，發一筆 `VERIFICATION_GAP` 進 Pending Review（每 session 一筆）。
+> 這是週審提醒、非閘門，不取代準則 1–2。
+
 ## 3. 何時熔斷、停下來問使用者
 
 **訊號**（任一成立 → 立刻停手，整理現況後問，不再消耗 token）：

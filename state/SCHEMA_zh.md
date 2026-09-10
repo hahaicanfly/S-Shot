@@ -83,6 +83,12 @@
 { "ts": "ISO 8601", "hook": "pre-tool-use-guard|post-edit-lint|pre-compact-snapshot|stop-retro-logger", "tool": "<tool name if applicable>", "result": "pass|fail|sentinel|enforced_block", "reason": "<short msg>" }
 ```
 
+> `reason` 為自由字串，但少數值被消費端（`scripts/retro-status.py`、`skillopt-scan.py`）
+> 辨識：`enforced_block`、`missing-marker-detected`、`unverified-citation`、`verdict-recorded`，
+> 以及 `unverified-completion-claim` —— 最後者由 `stop-retro-logger.py` 於 `Stop` 事件發出：
+> 該回合在改檔後聲稱完成，但無 fresh-context verdict、transcript 也無 acceptance-run 痕跡
+> （F-005;每 session 至多一筆）。
+
 ---
 
 ## 3a. `state/retro-hashes.jsonl` — 週審墓碑帳本

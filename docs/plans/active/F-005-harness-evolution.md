@@ -104,16 +104,16 @@ confirmation source=使用者 2026-09-10 原話「繼續演進模板(harness eng
    注意:strong tier 現況 248/250 行、13994/14000 字元 —— **僅 6 字元餘裕**,Phase E4 改 CLAUDE.md 須同量精簡。
 
 ### Phase C — P3:完成聲明×驗證 交叉檢查 sentinel
-9. [ ] C1. `stop-retro-logger.py`(Red:git 已乾淨為還原點)新增 `detect_unverified_completion(parsed,
-   session_id)`:僅 `hook_event_name=="Stop"`;條件見計畫 Phase C 五項;命中則
-   `log_event(result="warn", reason="unverified-completion-claim")` + Pending Review
-   `kind="VERIFICATION_GAP"`,hash=`sha1("verification-gap|"+session_id)[:10]`。
-10. [ ] C2. 加 `# COUPLING:` 註解(依賴 `tool-calls.jsonl`/`verifications.jsonl` schema);
-    `check-hook-doc-coupling.py` PASS。
-11. [ ] C3. `state/SCHEMA.md`(+`_zh`)§3 hook-events reason 列舉補 `unverified-completion-claim`;
-    `judgment-rubrics.md` §2 末補一句指向此哨兵(Red rule 全文參考檔,read-back)。
-12. [ ] C4. Smoke test 三情境:命中(1 筆 Pending, exit 0)/ 不命中(有 verdict, 0 筆, exit 0)/
-    迴歸(既有 SubagentStop missing-marker + VERDICT fixture 不變);輸出貼 §6。
+9. [x] C1. `stop-retro-logger.py`(Red:git 乾淨為還原點)新增 `detect_unverified_completion(parsed,
+   session_id)` + `_session_had_edits` / `_session_has_verdict`;僅 `hook_event_name=="Stop"`;
+   五條件全成立才記:`log_event(result="warn", reason="unverified-completion-claim")` + Pending Review
+   `kind="VERIFICATION_GAP"`,hash=`sha1("verification-gap|"+session_id)[:10]`(每 session 一筆)。
+10. [x] C2. `TOOL_CALLS_LEDGER` 常數加 `# COUPLING: state/SCHEMA.md §4 / §4c`;`check-hook-doc-coupling.py` 0 ERROR。
+11. [x] C3. `state/SCHEMA.md`(+`_zh`)§3 加 recognized-`reason` 註記(含新值);`.claude/rules/judgment-rubrics.md`
+    §2 + `agent_docs/zh/rules/judgment-rubrics.md` §2 各補一句「已部分機械化」指標;`check-mirror-parity` 0 ERROR。
+12. [x] C4. Smoke test(scratchpad,重導所有 ledger 到 tmp,不碰真實 state/ 與 ERRORS.md):
+    HIT(1 筆 VERIFICATION_GAP, exit 0, 重跑不重覆)/ NO-HIT(有 verdict → 0 筆)/ NO-HIT(無 edits → 0 筆)/
+    REGRESSION(SubagentStop missing-marker 仍抓、Stop 哨兵不誤觸、VERDICT: PASS 仍收割)→ **ALL PASS**。
 
 ### Phase D — P4:分層收斂/退場準則
 13. [ ] D1. `harness-maintenance.md`(Red,+`_zh`)§5 Trim Triggers 表新增 `.claude/tiers/` 一列
@@ -170,6 +170,7 @@ active-plans-only-f005: sh -c 'ls docs/plans/active/*.md | grep -v F-005 | grep 
 - [2026-09-10] dev Phase A(A1+A2)完成:F-004 歸檔至 completed/(Status→done、step 18 勾選、§6 補收尾行);`state/feature-list.json` 建立(F-004 done / F-005 in_progress);9 個既有 check-doc-refs ERROR 全數純敘述改寫;`check-doc-refs.py` 加 active-ExecPlan 例外(DEC-7,已 backup + py_compile + 全庫實跑 0 ERROR);`check-mirror-parity` 0 ERROR;`execplan-lint` F-004/F-005 皆 OK。
 - [2026-09-10] dev Phase A(A3)完成:harness-eval 重跑 = **92/100 L4**(2026-07-21 為 90);`docs/harness-eval-2026-09-10.md` 產出。順帶黑箱測 guard hook:直呼 exit 2(block .env)/ exit 0(pass ls)正常,但本 session Claude Code runtime 未觸發 settings.json 掛載的 hooks(僅手動 smoke 有寫 state/)。列 §8 Q3。
 - [2026-09-10] dev Phase B 完成:`harness-gates.yml` +2 job(`doc-refs` diff-scoped strict / `context-budget` 三 tier)。本機 bash 模擬皆 PASS;結構與既有 job 逐行核對一致。發現 strong tier 僅 6 字元預算餘裕,Phase E4 須留意。
+- [2026-09-10] dev Phase C 完成:`stop-retro-logger.py` 新增 unverified-completion sentinel(Stop 專屬,五條件,per-session 一筆,全路徑 exit 0)+ COUPLING 註解;SCHEMA/_zh + judgment-rubrics(en/zh)同步。scratchpad smoke test 4 情境全 PASS(重導 ledger 到 tmp,零污染真實 state/ 與 ERRORS.md);py_compile / check-hook-doc-coupling / check-mirror-parity / execplan-lint 皆綠。
 
 ## 7. Decision Log
 - DEC-1: 六項合併單一 ExecPlan F-005(使用者 2026-09-10 指示「六個全做」)。

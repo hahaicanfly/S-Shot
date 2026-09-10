@@ -83,6 +83,13 @@
 { "ts": "ISO 8601", "hook": "pre-tool-use-guard|post-edit-lint|pre-compact-snapshot|stop-retro-logger|post-bash-commit-ledger|session-activation-check", "tool": "<tool name if applicable>", "result": "pass|fail|warn|sentinel|enforced_block", "reason": "<short msg>" }
 ```
 
+> `reason` is free text, but a few values are recognized by consumers
+> (`scripts/retro-status.py`, `skillopt-scan.py`): `enforced_block`,
+> `missing-marker-detected`, `unverified-citation`, `verdict-recorded`,
+> and `unverified-completion-claim` — the last emitted by `stop-retro-logger.py`
+> on a `Stop` event when a turn claims completion after file edits with no
+> fresh-context verdict and no acceptance-run trace (F-005; one per session).
+
 ---
 
 ## 3a. `state/retro-hashes.jsonl` — Weekly-review tombstone ledger

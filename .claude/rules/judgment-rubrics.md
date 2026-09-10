@@ -37,6 +37,11 @@ always: false
 - ✅ Good: "New parser done: tests 12/12 passing (output below), read-back agent confirmed API matches spec, no open items."
 - ❌ Bad: "Code is written, logically it should be fine, couldn't run it because the test environment had issues." → This is not done; you must say "blocked on test environment."
 
+> Partly mechanized (F-005): `stop-retro-logger.py` emits a `VERIFICATION_GAP`
+> Pending-Review entry (once per session) when a main-conversation turn claims
+> completion after file edits with no fresh-context verdict and no acceptance-run
+> trace. It is a weekly-review nudge, not a gate — it does not replace criteria 1–2.
+
 ## 3. When to Circuit-Break and Ask the User
 
 **Signal** (any one true → stop immediately, summarize the situation, and ask — do not burn more tokens):

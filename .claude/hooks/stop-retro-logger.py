@@ -59,6 +59,12 @@ RETRO_HASHES_LEDGER = STATE_DIR / "retro-hashes.jsonl"
 # COUPLING: consumed by scripts/retro-status.py; schema in state/SCHEMA.md.
 RETRO_REMINDERS = STATE_DIR / "retro-reminders.jsonl"
 VERIFICATIONS_LEDGER = STATE_DIR / "verifications.jsonl"
+# COUPLING: state/SCHEMA.md §4 (tool-calls.jsonl written by post-edit-lint.py,
+# `session` + `tool` fields) and §4c (verifications.jsonl written above on
+# SubagentStop, `session` field) — the unverified-completion sentinel joins
+# both by session id. Change either schema and revisit
+# detect_unverified_completion().
+TOOL_CALLS_LEDGER = STATE_DIR / "tool-calls.jsonl"
 RULE_EVENTS_LEDGER = STATE_DIR / "rule-events.jsonl"
 METRICS_MONTHLY = STATE_DIR / "metrics-monthly.jsonl"
 LAST_ROTATE_FILE = STATE_DIR / ".last-rotate"
@@ -581,6 +587,113 @@ def _detect_verdict(parsed: dict | None) -> dict | None:
     return verdict
 
 
+# --- Unverified-completion sentinel (F-005) -------------------------------
+#
+# judgment-rubrics.md §2 ("actually done" = evidence + fresh-context or real
+# run, never the implementer's word) and model-dispatch.md §5 ("verification
+# is never self-certified") were prose-only: nothing mechanical noticed a
+# main-conversation turn that CLAIMED completion right after editing files
+# without any verification trace. This sentinel is that missing signal.
+#
+# Deliberately narrow — one Pending Review entry per session, max, and only
+# when ALL of these hold on a `Stop` (main conversation) event:
+#   1. the session actually edited files   (tool-calls.jsonl, session join)
+#   2. the session produced no acceptance verdict (verifications.jsonl empty
+#      for it) AND the transcript shows no `VERDICT:` / acceptance-run trace
+#   3. the FINAL assistant text block claims completion
+# Sentinel: every path returns cleanly; a read failure means "no finding".
+_COMPLETION_CLAIM_RE = re.compile(
+    r"✓\s*(?:Done|完成)"
+    r"|\b\d+\s*/\s*\d+\s*(?:tests?|passing|pass|通過)\b"
+    r"|\ball\s+tests?\s+(?:pass|passing|green)\b"
+    r"|\bacceptance[^\n]{0,40}\bPASS\b",
+    re.IGNORECASE,
+)
+_VERIFICATION_TRACE_RE = re.compile(
+    r"\bVERDICT:\s*(?:PASS|FAIL)\b|\bacceptance-run(?:\.py)?\b", re.IGNORECASE
+)
+_EDIT_TOOLS = {"Write", "Edit", "MultiEdit"}
+
+
+def _session_had_edits(session_id: str) -> bool:
+    """True if tool-calls.jsonl records a Write/Edit/MultiEdit for this
+    session. Missing/unreadable ledger -> False (no finding)."""
+    if not session_id or not TOOL_CALLS_LEDGER.is_file():
+        return False
+    try:
+        with TOOL_CALLS_LEDGER.open(encoding="utf-8", errors="ignore") as fh:
+            for line in fh:
+                line = line.strip()
+                if not line.startswith("{"):
+                    continue
+                try:
+                    obj = json.loads(line)
+                except Exception:
+                    continue
+                if obj.get("session") == session_id and obj.get("tool") in _EDIT_TOOLS:
+                    return True
+    except Exception:
+        return False
+    return False
+
+
+def _session_has_verdict(session_id: str) -> bool:
+    """True if verifications.jsonl already carries any verdict for this
+    session (a fresh-context acceptance ran). Missing ledger -> False."""
+    if not session_id or not VERIFICATIONS_LEDGER.is_file():
+        return False
+    try:
+        with VERIFICATIONS_LEDGER.open(encoding="utf-8", errors="ignore") as fh:
+            for line in fh:
+                line = line.strip()
+                if not line.startswith("{"):
+                    continue
+                try:
+                    obj = json.loads(line)
+                except Exception:
+                    continue
+                if obj.get("session") == session_id and obj.get("verdict"):
+                    return True
+    except Exception:
+        return False
+    return False
+
+
+def detect_unverified_completion(parsed: dict | None, session_id: str) -> dict | None:
+    """Return a VERIFICATION_GAP finding when a main-conversation turn
+    claims completion after edits with no verification trace, else None.
+    See the module comment above for the full trigger set. Hash keys on the
+    session id so at most one such finding lands per session (and stays
+    tombstoned after a weekly-review delete)."""
+    if parsed is None or not parsed["jsonl"] or not session_id:
+        return None
+    final_block = parsed.get("final_block")
+    if not final_block or final_block.get("type") != "text":
+        return None
+    final_text = final_block.get("text", "")
+    if not _COMPLETION_CLAIM_RE.search(_strip_quoted_code(final_text)):
+        return None
+    if not _session_had_edits(session_id):
+        return None
+    if _session_has_verdict(session_id):
+        return None
+    corpus = "\n".join(parsed.get("lines") or [])
+    if _VERIFICATION_TRACE_RE.search(corpus):
+        return None
+    return {
+        "kind": "VERIFICATION_GAP",
+        "reason": (
+            "main-conversation turn claimed completion after file edits with "
+            "no fresh-context verdict and no acceptance-run trace in-session"
+        ),
+        "context": final_text[-300:],
+        "hash": hashlib.sha1(
+            f"verification-gap|{session_id}".encode("utf-8"),
+            usedforsecurity=False,
+        ).hexdigest()[:10],
+    }
+
+
 _URL_RE = re.compile(r"https?://[^\s\)\]\}>\"'`，。；]+")
 _CITATION_EXEMPT_HOSTS = ("example.com", "example.org", "example.net",
                           "localhost", "127.0.0.1", "your-domain")
@@ -955,6 +1068,19 @@ def main() -> int:
                         usedforsecurity=False,
                     ).hexdigest()[:10],
                 }
+            )
+
+    # Unverified-completion sentinel (Stop / main conversation only):
+    # a turn that claims completion after edits with no verification trace.
+    if hook_event_name == "Stop":
+        unverified = detect_unverified_completion(parsed, session_id)
+        if unverified:
+            findings.append(unverified)
+            log_event(
+                HOOK_NAME,
+                "warn",
+                reason="unverified-completion-claim",
+                session=session_id,
             )
 
     appended = append_to_pending(findings)
