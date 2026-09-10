@@ -1,6 +1,6 @@
 # SkillOpt Loop Protocol
 
-> ⚠ 狀態：未接線設計草案（design draft, not wired）。無任何 hook/cron 實際執行本迴圈；不得被其他文件當作生效規則援引。是否接線或刪除，待人類決定。
+> ⚠ 狀態：部分接線設計草案（保留、不刪除——2026-09-10 F-005 裁定）。整條迴圈仍未由 hook/cron 端對端自動化，不得被其他文件當作生效規則援引。其第一個具體階梯已存在：`scripts/skillopt-scan.py` 讀遙測帳本，回報零命中規則／弱委派／tier drift／pre-compact 缺口——「log → decide」由 `pr-retro` Case C 手動執行。待自動化：scan → 提案 → CI 前後對照驗證。
 
 > **角色**：定義 Harness 系統的「自我改善迴圈」——如何把 PR 中的 failure signal 轉化為更好的 skill document。
 > **理論依據**：SkillOpt: Optimizing Agent Skills as External Text State（Microsoft Research 等機構，2026-05）【未確認：無法驗證此來源存在】

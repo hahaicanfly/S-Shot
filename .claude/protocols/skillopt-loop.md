@@ -1,6 +1,6 @@
 # SkillOpt Loop Protocol
 
-> ⚠ Status: unwired design draft. No hook/cron actually executes this loop; no other document may cite it as an effective rule. Whether to wire it in or delete it is pending human decision.
+> ⚠ Status: partially wired design draft (kept, not deleted — decided 2026-09-10, F-005). The loop is still not hook/cron-automated end to end, and no other document may cite it as an effective rule. Its first concrete rung now exists: `scripts/skillopt-scan.py` reads the telemetry ledgers and reports zero-hit rules / weak delegations / tier drift / pre-compact gaps — the "log → decide" step `pr-retro` Case C runs by hand. Remaining to automate: scan → propose → validate before/after in CI.
 
 > **Role**: Defines the Harness system's "self-improvement loop" — how failure signals from PRs get turned into better skill documents.
 > **Theoretical basis**: SkillOpt: Optimizing Agent Skills as External Text State (Microsoft Research et al., 2026-05) [Unconfirmed: unable to verify this source exists].

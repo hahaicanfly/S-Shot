@@ -10,7 +10,7 @@ This project's 5 hooks had never executed since deployment (no execute permissio
 Extended alert: the same-named hooks in the parent project `MenuProject/Menu-Android` very likely share the same problem (extracted from the same source) — **unverified**. Next time you enter that repo, run the smoke test first.
 
 ### 2. This harness's real asset is the "lessons pipeline", and it has a bleeding wound
-The institution compounds via: mistake → ERRORS.md → human review → mechanization into invariants/guard. Menu-Android grew 693 lines of invariants and 81 lessons through this pipeline, proving it works. But this project's `stop-retro-logger.py` included the timestamp in its dedup hash, so nothing ever deduplicates, and ERRORS.md has been flooded with duplicate noise — **once the lessons file fills with noise, later models stop reading it, and the whole pipeline dies**. The fix is item 1 in the handoff checklist below; do it first.
+The institution compounds via: mistake → ERRORS.md → human review → mechanization into invariants/guard. Menu-Android grew 693 lines of invariants and 81 lessons through this pipeline, proving it works. This project's `stop-retro-logger.py` once included the timestamp in its dedup hash, so nothing ever deduplicated and ERRORS.md flooded with duplicate noise — **once the lessons file fills with noise, later models stop reading it, and the whole pipeline dies**. That specific bug is fixed (essence-fields-only hash, see `stop-retro-logger.py` and the retro-hashes tombstone ledger); the standing risk it illustrates is not, so keep weekly review honest.
 
 ### 3. The always-on load surface is a scarce budget; every added line taxes all future sessions
 CLAUDE.md + `.claude/rules/security.md` + the tier pack chosen for the running model (`strong.md`, `mid.md` or `light.md` under `.claude/tiers/`) are injected into **every** session. You will keep feeling the urge to push new rules into that surface ("this one is important!") — the vast majority of rules do not need to be standing; leave them in `.claude/rules/` as full-text reference and reach them by reference. The criterion: **only "needed for the very first decision of every session" earns standing status**.
@@ -35,9 +35,7 @@ The most insidious is the **rubber stamp**: it makes every other defense look li
 
 > Delete an item from here once done (no tombstones). Ask the user before touching red-tier files (see harness-maintenance.md §1).
 
-1. **skillopt-loop.md keep-or-delete decision** (needs user decision): already marked "unwired design draft" with fictitious references removed (2026-07-04 round 3). Options: (a) keep as a draft for future wiring (b) delete (red-tier deletion needs consent).
-2. **First-run verification of session-handoffs** (watch item): `state/session-handoffs/` is currently empty — this session never triggered PreCompact. Next time compaction happens, verify a new snapshot file appears in that directory; if not, pre-compact-snapshot.py may have an isomorphic failure (cf. the hooks smoke-test lesson).
-3. **Menu-Android guard fix done but not committed** (2026-07-04): the exit 2 fix passed its smoke test; the changes sit in that repo's `feat/ga-event-tracking` working tree — commit them along with that branch.
+1. **Menu-Android guard fix done but not committed** (2026-07-04) — *external repo, outside this template's scope; kept as a reminder only*: the exit 2 fix passed its smoke test; the changes sit in that repo's `feat/ga-event-tracking` working tree — commit them along with that branch.
 > All three optimization rounds of 2026-07-04 completed (details in §IV); 26 atomic commits on feat/harness-institution, not pushed.
 
 ## IV. Completed this session (for archaeology)

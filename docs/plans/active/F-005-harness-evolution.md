@@ -132,10 +132,12 @@ confirmation source=使用者 2026-09-10 原話「繼續演進模板(harness eng
     精簡兩處註解換空間;strong 13987/14000 within budget、CLAUDE.md 95 行、mirror-parity 0 ERROR。
 
 ### Phase F — P6:清 LETTER §III
-19. [ ] F1. `skillopt-loop.md`(+`_zh`,Red-protocol)僅改檔頭:「未接線草稿」段改為指向
-    `scripts/skillopt-scan.py` 為 log→decide 迴圈的第一個具體實作;其餘不動。
-20. [ ] F2. `LETTER-TO-FUTURE-SESSIONS.md`(+`_zh`,Yellow:`.bak`)§III 移除 item 1(已裁定)、
-    item 2(已由 E1 pre-compact 自檢機械化);item 3(Menu-Android)加註「非本模板範圍」。
+19. [x] F1. `skillopt-loop.md` + `_zh` 檔頭「未接線草稿」段改為「部分接線」,指向 `scripts/skillopt-scan.py`
+    為 log→decide 的第一個具體階梯;其餘設計內容不動。
+20. [x] F2. `LETTER-TO-FUTURE-SESSIONS.md` + `_zh` §III 移除 item 1(skillopt-loop 已裁定保留並接線)、
+    item 2(session-handoffs 首驗已由 skillopt-scan block 5 機械化);Menu-Android 項留存並加註「外部 repo,
+    非本模板範圍」。順帶修 §I.2 過時交叉引用(「fix is item 1 in checklist」→ 該 dedup bug 早已修)。
+    mirror-parity / doc-refs / hook-coupling 皆 0 ERROR。
 
 ### Phase G — 收尾
 21. [ ] G1. 全量 `§5 acceptance` 全項 PASS;輸出 `state/acceptance/F-005-harness-evolution.jsonl`。
@@ -173,6 +175,7 @@ active-plans-only-f005: sh -c 'ls docs/plans/active/*.md | grep -v F-005 | grep 
 - [2026-09-10] dev Phase C 完成:`stop-retro-logger.py` 新增 unverified-completion sentinel(Stop 專屬,五條件,per-session 一筆,全路徑 exit 0)+ COUPLING 註解;SCHEMA/_zh + judgment-rubrics(en/zh)同步。scratchpad smoke test 4 情境全 PASS(重導 ledger 到 tmp,零污染真實 state/ 與 ERRORS.md);py_compile / check-hook-doc-coupling / check-mirror-parity / execplan-lint 皆綠。
 - [2026-09-10] dev Phase D 完成:`harness-maintenance.md`(+_zh)§5 加 `.claude/tiers/` pack 退場觸發列;`retro-status.py` 加 `rule_fired_90d` + `tier_drift` 輸出(實跑 exit 0,--json 正常)。mirror-parity 0 ERROR。
 - [2026-09-10] dev Phase E 完成:新建 `scripts/skillopt-scan.py`(五區塊週報,--json/--days/--self-test,exit 0),self-test 12 斷言全 PASS;接進 pr-retro Case C(en/zh)與 CLAUDE.md Quick Commands + Document Map(en/zh)。CLAUDE.md 精簡註解騰空間後 strong tier 13987/14000 within budget、95 行;mirror-parity + doc-refs 皆 0 ERROR。
+- [2026-09-10] dev Phase F 完成:`skillopt-loop.md`(+_zh)檔頭改「部分接線」指向 skillopt-scan.py;`LETTER §III`(+_zh)清掉 item 1/2(已解決)、Menu-Android 項加註外部 repo;順修 §I.2 過時交叉引用。六 Phase 全數落地,進 Phase G 收尾。
 
 ## 7. Decision Log
 - DEC-1: 六項合併單一 ExecPlan F-005(使用者 2026-09-10 指示「六個全做」)。

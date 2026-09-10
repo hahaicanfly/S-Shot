@@ -10,7 +10,7 @@
 延伸警報：母專案 `MenuProject/Menu-Android` 的同名 hooks 大概率有同樣問題（同一來源抽取），**未驗證** —— 下次進那個 repo 先做煙霧測試。
 
 ### 2. 這套 harness 的真正資產是「教訓管線」，而它有一個正在流血的傷口
-制度的複利來自：踩坑 → ERRORS.md → 人審 → invariants/guard 機械化。Menu-Android 用這條管線長出了 693 行 invariants 與 81 條教訓，證明管線可行。但本專案 `stop-retro-logger.py` 的 dedup hash 把 timestamp 算進去導致永不判重，ERRORS.md 已被重複 noise 灌入 —— **教訓檔一旦充滿 noise，後續模型就會停止讀它，管線整條壞死**。修復方法在下方交接清單第 1 項，優先做。
+制度的複利來自：踩坑 → ERRORS.md → 人審 → invariants/guard 機械化。Menu-Android 用這條管線長出了 693 行 invariants 與 81 條教訓，證明管線可行。本專案 `stop-retro-logger.py` 曾把 timestamp 算進 dedup hash 導致永不判重，ERRORS.md 被重複 noise 灌入 —— **教訓檔一旦充滿 noise，後續模型就會停止讀它，管線整條壞死**。那個具體 bug 已修（hash 只放本質欄位，見 `stop-retro-logger.py` 與 retro-hashes 墓碑帳本）；它揭示的長期風險沒消失，週審要持續認真做。
 
 ### 3. 常駐載入面是稀缺預算，每加一行都是對所有未來 session 徵稅
 CLAUDE.md + `.claude/rules/security.md` + 依執行模型選出的 tier pack（`.claude/tiers/` 下的 `strong.md`、`mid.md` 或 `light.md`）會注入**每一個** session。你會不斷有衝動把新規則塞進這個面（「這條很重要！」）——絕大多數規則不需要常駐，留在 `.claude/rules/` 當全文參考檔、用引用觸達即可。判準：**「每個 session 的第一個決定就需要它」才配常駐**。
@@ -35,9 +35,7 @@ F-003 之後這件事不再靠自由心證：`python3 scripts/context-budget.py 
 
 > 完成一項就從這裡刪掉（不留墓碑）。動紅級檔案前先問使用者（見 harness-maintenance.md §1）。
 
-1. **skillopt-loop.md 去留決策**（需使用者決定）：已標為「未接線設計草案」並清除虛構引用（2026-07-04 第三輪）。選項：(a) 保留為草案備將來接線 (b) 刪除（紅級刪檔需同意）。
-2. **session-handoffs 首次運轉驗證**（觀察項）：`state/session-handoffs/` 目前為空——本 session 從未觸發 PreCompact。下次發生 compaction 時，核實該目錄出現新快照檔；若沒有，pre-compact-snapshot.py 可能有同構失效（參照 hooks 煙霧測試教訓）。
-3. **Menu-Android guard 修復已完成但未 commit**（2026-07-04）：exit 2 修復與煙霧測試通過，改動留在該 repo `feat/ga-event-tracking` working tree，隨該分支一起 commit 即可。
+1. **Menu-Android guard 修復已完成但未 commit**（2026-07-04）——*外部 repo，非本模板範圍，僅留作提醒*：exit 2 修復與煙霧測試通過，改動留在該 repo `feat/ga-event-tracking` working tree，隨該分支一起 commit 即可。
 > 2026-07-04 三輪優化全部完成（詳見 §四），26 個原子 commit 在 feat/harness-institution，未 push。
 
 ## 四、本次 session 已完成（供考古）
