@@ -7,7 +7,7 @@
 | Branch | feat/f-005-harness-evolution |
 | Created | 2026-09-10 |
 | Last Updated | 2026-09-10 |
-| Linked PR | BLOCKED — no `git push` / `gh` credentials in this environment; see §8 Q4 |
+| Linked PR | branch pushed to `origin/feat/f-005-harness-evolution`; PR not yet opened (`gh` unauthenticated) — see §8 Q4 |
 
 ## 1. Goal
 
@@ -145,8 +145,10 @@ confirmation source=使用者 2026-09-10 原話「繼續演進模板(harness eng
     **`VERDICT: PASS docs/reviews/2026-09-10-f005.md`**,零 blocking finding;24 非阻斷 WARN 皆 exit 0。
 23. [x] G3. `execplan-lint` F-005/F-004 皆 OK;`check-mirror-parity` 0 ERROR;`state/feature-list.json`
     F-005→done(驗收面);順修 F-004 §5 fence 內殘留 `active/` 路徑與 review 檔兩處 `active/` 引用。
-24. [ ] G4. **BLOCKED**:本環境無 SSH key(`git push` Permission denied)也無 `gh` 登入,無法 push 分支
-    或開 PR。8 個 commit 已在本機 `feat/f-005-harness-evolution`。交使用者 push + 開 PR + 回填 Linked PR。見 §8 Q4。
+24. [ ] G4. 分支已 push 到 `origin/feat/f-005-harness-evolution`(2026-09-10,憑證補上後成功)。
+    **待辦**:`gh` 未登入,PR 尚未開。交使用者從
+    `https://github.com/hahaicanfly/BaseAIProject/pull/new/feat/f-005-harness-evolution` 開 PR
+    (body 草稿見對話 / scratchpad),回填 Linked PR、Status→done、`git mv` 至 `completed/`、feature-list F-005→done。見 §8 Q4。
 
 ## 5. Verification Strategy
 
@@ -203,9 +205,10 @@ active-plans-only-f005: sh -c 'ls docs/plans/active/*.md | grep -v F-005 | grep 
 - Q1(非阻斷,交接週審):`origin/feat/f-004-retro-triple-fix` 與 `origin/chore/session-wrapup`
   殘留遠端分支是否刪除 —— 本計畫不動遠端,列給週審。
 - Q2(非阻斷):`docs/harness-eval-2026-09-10.md` 的 `_zh` 鏡像未做,列為 follow-up。
-- Q4(阻斷 G4,交使用者):本環境無法 `git push`(SSH publickey 被拒)也無 `gh` 登入。使用者需在有
-  憑證的環境 `git push -u origin feat/f-005-harness-evolution` 後開 PR(PR body 草稿見對話),回填本檔
-  Linked PR、Status→done、移至 `completed/`。8 個 commit `bc7db8c..HEAD` 已在本機分支。
+- Q4(交使用者收尾):分支已於 2026-09-10 push 成功至 `origin/feat/f-005-harness-evolution`
+  (`bc7db8c..HEAD`,11 commit)。`gh` 未登入故 PR 未開。使用者從
+  `https://github.com/hahaicanfly/BaseAIProject/pull/new/feat/f-005-harness-evolution` 開 PR
+  (body 草稿見對話),CI 綠後回填本檔 Linked PR、Status→done、`git mv` 至 `completed/`、feature-list F-005→done。
 - Q3(交接):harness-eval 2026-09-10 點出三個 F-005 範圍外的 gap —— (1) 模板未 fork 活化
   (PROJECT_NAME 佔位符未填 / INV-TEST/API/BLD 空 / Quick Commands build-test 未填);(2) `state/*` gitignore
   導致「harness 是否真的跑過」在乾淨 checkout 不可證,無 committed 樣本 fixture;(3) 本 session
