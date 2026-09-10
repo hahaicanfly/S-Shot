@@ -91,7 +91,9 @@ confirmation source=使用者 2026-09-10 原話「繼續演進模板(harness eng
 3. [x] A1c. `execplan-lint.py docs/plans/completed/F-004-*.md` 無 E7(exit 0);`active/` 僅剩 F-005。
 4. [x] A2. 9 個 `check-doc-refs` ERROR 全數以純敘述改寫修掉(harness-eval SKILL 對/completed F-002/F-003/research);
    另 `check-doc-refs.py` 新增「active ExecPlan 的 does-not-exist 降為 WARN」例外(DEC-7);`--all --strict` → 0 ERROR。
-5. [ ] A3. 調用 `harness-eval` skill → `docs/harness-eval-2026-09-10.md`;§7 記新分數 vs 90/100。
+5. [x] A3. `harness-eval` skill 執行 → `docs/harness-eval-2026-09-10.md`:**92/100 L4**(vs 2026-07-21 90/100)。
+   D5 +4(4 份 completed ExecPlan)、D4 +2(INV-ARC-001/002)、D6 −4(state/ jsonl 在乾淨 checkout 不存在,
+   環境假象非退化)。新發現:本 session runtime 未觸發 settings.json hooks(hook 本體實測正常)。見 DEC-8 / §8 Q3。
 
 ### Phase B — P2:CI 補兩個硬 gate
 6. [ ] B1. `harness-gates.yml` 新增 `doc-refs` job(diff-scoped:對變動的 canon `*.md` 逐檔
@@ -165,6 +167,7 @@ active-plans-only-f005: sh -c 'ls docs/plans/active/*.md | grep -v F-005 | grep 
 ## 6. Progress Log
 - [2026-09-10] dev 分支 `feat/f-005-harness-evolution` 自 master(6d4dab7)切出,`verify-branch-base.py` PASS(fresh cut);F-005 ExecPlan 建立。
 - [2026-09-10] dev Phase A(A1+A2)完成:F-004 歸檔至 completed/(Status→done、step 18 勾選、§6 補收尾行);`state/feature-list.json` 建立(F-004 done / F-005 in_progress);9 個既有 check-doc-refs ERROR 全數純敘述改寫;`check-doc-refs.py` 加 active-ExecPlan 例外(DEC-7,已 backup + py_compile + 全庫實跑 0 ERROR);`check-mirror-parity` 0 ERROR;`execplan-lint` F-004/F-005 皆 OK。
+- [2026-09-10] dev Phase A(A3)完成:harness-eval 重跑 = **92/100 L4**(2026-07-21 為 90);`docs/harness-eval-2026-09-10.md` 產出。順帶黑箱測 guard hook:直呼 exit 2(block .env)/ exit 0(pass ls)正常,但本 session Claude Code runtime 未觸發 settings.json 掛載的 hooks(僅手動 smoke 有寫 state/)。列 §8 Q3。
 
 ## 7. Decision Log
 - DEC-1: 六項合併單一 ExecPlan F-005(使用者 2026-09-10 指示「六個全做」)。
@@ -180,12 +183,19 @@ active-plans-only-f005: sh -c 'ls docs/plans/active/*.md | grep -v F-005 | grep 
   由 ERROR 降為 WARN —— in-flight ExecPlan 依定義會命名尚未建立的交付物(腳本 / review 報告 /
   帶日期 eval),那是 TODO 目標非死連結;plan 移入 `completed/` 後回復 ERROR 全強度。此舉讓
   Phase B 的 `doc-refs` CI gate 不會對每個 ExecPlan PR 誤報。Yellow-tier 腳本改動,已 backup。
+- DEC-8: harness-eval 新分數 92(+2 vs 90)。D6 −4 判定為環境假象(`state/*` gitignore,乾淨
+  checkout 無 runtime jsonl)非能力退化 —— 依 2026-07-21 的量法(工作機有 runtime 資料)本 repo
+  應為 96 = L5 門檻。報告 Gap #1–#3(fork 活化 / state 可攜性 / runtime 未觸發 hooks)不在 F-005
+  範圍,列為後續。
 
 ## 8. Open Questions
 - Q1(非阻斷,交接週審):`origin/feat/f-004-retro-triple-fix` 與 `origin/chore/session-wrapup`
   殘留遠端分支是否刪除 —— 本計畫不動遠端,列給週審。
 - Q2(非阻斷):`docs/harness-eval-2026-09-10.md` 的 `_zh` 鏡像未做,列為 follow-up。
-- Q3(視 A3 結果補):harness-eval 新報告若點出 F-005 未涵蓋的新 gap,於此登記,不擴大本次範圍。
+- Q3(交接):harness-eval 2026-09-10 點出三個 F-005 範圍外的 gap —— (1) 模板未 fork 活化
+  (PROJECT_NAME 佔位符未填 / INV-TEST/API/BLD 空 / Quick Commands build-test 未填);(2) `state/*` gitignore
+  導致「harness 是否真的跑過」在乾淨 checkout 不可證,無 committed 樣本 fixture;(3) 本 session
+  Claude Code runtime 未觸發 settings.json hooks(hook 本體正常)。建議另開工作處理,不擴大 F-005。
 
 ## 9. Handoff Manifest
 - Next agent: dev(main conversation 續行 Phase A)
