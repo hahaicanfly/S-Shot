@@ -2,12 +2,12 @@
 
 | Field | Value |
 |------|-----|
-| Status | done |
+| Status | review |
 | Owner Agent | dev (main conversation) |
 | Branch | feat/f-005-harness-evolution |
 | Created | 2026-09-10 |
 | Last Updated | 2026-09-10 |
-| Linked PR | (backfilled in the closeout commit once opened) |
+| Linked PR | BLOCKED — no `git push` / `gh` credentials in this environment; see §8 Q4 |
 
 ## 1. Goal
 
@@ -143,14 +143,15 @@ confirmation source=使用者 2026-09-10 原話「繼續演進模板(harness eng
 21. [x] G1. 全量 `§5 acceptance` **11/11 PASS**;`state/acceptance/F-005-harness-evolution.jsonl` 已輸出。
 22. [x] G2. fresh-context read-back(general-purpose/sonnet,非實作者)逐項核 evidence →
     **`VERDICT: PASS docs/reviews/2026-09-10-f005.md`**,零 blocking finding;24 非阻斷 WARN 皆 exit 0。
-23. [x] G3. `execplan-lint` F-005/F-004 皆 OK;`check-mirror-parity` 0 ERROR;§4 A–G 全勾 → 移至 `completed/`、
-    Status=done、`state/feature-list.json` F-005→done;順修 F-004 §5 fence 內殘留 `active/` 路徑。
-24. [x] G4. push `feat/f-005-harness-evolution`、開 PR、回填 Linked PR;CI 綠待確認(人類決定 merge)。
+23. [x] G3. `execplan-lint` F-005/F-004 皆 OK;`check-mirror-parity` 0 ERROR;`state/feature-list.json`
+    F-005→done(驗收面);順修 F-004 §5 fence 內殘留 `active/` 路徑與 review 檔兩處 `active/` 引用。
+24. [ ] G4. **BLOCKED**:本環境無 SSH key(`git push` Permission denied)也無 `gh` 登入,無法 push 分支
+    或開 PR。8 個 commit 已在本機 `feat/f-005-harness-evolution`。交使用者 push + 開 PR + 回填 Linked PR。見 §8 Q4。
 
 ## 5. Verification Strategy
 
 ```acceptance
-lint-plan: python3 scripts/execplan-lint.py docs/plans/completed/F-005-harness-evolution.md
+lint-plan: python3 scripts/execplan-lint.py docs/plans/active/F-005-harness-evolution.md
 lint-f004: python3 scripts/execplan-lint.py docs/plans/completed/F-004-retro-triple-fix.md
 doc-refs: python3 scripts/check-doc-refs.py --all --strict
 budget-strong: python3 scripts/context-budget.py --tier strong
@@ -176,7 +177,8 @@ active-plans-only-f005: sh -c 'ls docs/plans/active/*.md | grep -v F-005 | grep 
 - [2026-09-10] dev Phase D 完成:`harness-maintenance.md`(+_zh)§5 加 `.claude/tiers/` pack 退場觸發列;`retro-status.py` 加 `rule_fired_90d` + `tier_drift` 輸出(實跑 exit 0,--json 正常)。mirror-parity 0 ERROR。
 - [2026-09-10] dev Phase E 完成:新建 `scripts/skillopt-scan.py`(五區塊週報,--json/--days/--self-test,exit 0),self-test 12 斷言全 PASS;接進 pr-retro Case C(en/zh)與 CLAUDE.md Quick Commands + Document Map(en/zh)。CLAUDE.md 精簡註解騰空間後 strong tier 13987/14000 within budget、95 行;mirror-parity + doc-refs 皆 0 ERROR。
 - [2026-09-10] dev Phase F 完成:`skillopt-loop.md`(+_zh)檔頭改「部分接線」指向 skillopt-scan.py;`LETTER §III`(+_zh)清掉 item 1/2(已解決)、Menu-Android 項加註外部 repo;順修 §I.2 過時交叉引用。六 Phase 全數落地,進 Phase G 收尾。
-- [2026-09-10] dev Phase G 收尾:G1 acceptance-run 11/11 PASS(`state/acceptance/F-005-harness-evolution.jsonl`);G2 fresh-context read-back(general-purpose/sonnet)→ `VERDICT: PASS`,零 blocking(`docs/reviews/2026-09-10-f005.md`);G3 Status→done、`state/feature-list.json` F-005→done、本檔移至 `completed/`、§5 fence 內自我路徑改 completed/、順修 F-004 §5 殘留 active/ 路徑;G4 push + 開 PR(URL 於下一 commit 回填)。
+- [2026-09-10] dev Phase G:G1 acceptance-run 11/11 PASS(`state/acceptance/F-005-harness-evolution.jsonl`);G2 fresh-context read-back(general-purpose/sonnet,非實作者)→ `VERDICT: PASS`、零 blocking(`docs/reviews/2026-09-10-f005.md`);G3 `state/feature-list.json` F-005→done、順修三處移動後殘留的 `active/` 路徑引用。
+- [2026-09-10] dev Phase G 卡關(誠實記錄):曾一度把 Status 設 done 並移至 completed/(`db7170e`),但 G4 實際做不到 —— 本環境 `git push` 為 `Permission denied (publickey)`、`gh` 未登入。已回退:檔案移回 `active/`,Status=`review`,G4 標 BLOCKED。Phases A–F 全部實質完成且各自 commit、G1/G2 驗收皆 PASS;僅剩 push + 開 PR 的 logistics 待使用者處理。
 
 ## 7. Decision Log
 - DEC-1: 六項合併單一 ExecPlan F-005(使用者 2026-09-10 指示「六個全做」)。
@@ -201,6 +203,9 @@ active-plans-only-f005: sh -c 'ls docs/plans/active/*.md | grep -v F-005 | grep 
 - Q1(非阻斷,交接週審):`origin/feat/f-004-retro-triple-fix` 與 `origin/chore/session-wrapup`
   殘留遠端分支是否刪除 —— 本計畫不動遠端,列給週審。
 - Q2(非阻斷):`docs/harness-eval-2026-09-10.md` 的 `_zh` 鏡像未做,列為 follow-up。
+- Q4(阻斷 G4,交使用者):本環境無法 `git push`(SSH publickey 被拒)也無 `gh` 登入。使用者需在有
+  憑證的環境 `git push -u origin feat/f-005-harness-evolution` 後開 PR(PR body 草稿見對話),回填本檔
+  Linked PR、Status→done、移至 `completed/`。8 個 commit `bc7db8c..HEAD` 已在本機分支。
 - Q3(交接):harness-eval 2026-09-10 點出三個 F-005 範圍外的 gap —— (1) 模板未 fork 活化
   (PROJECT_NAME 佔位符未填 / INV-TEST/API/BLD 空 / Quick Commands build-test 未填);(2) `state/*` gitignore
   導致「harness 是否真的跑過」在乾淨 checkout 不可證,無 committed 樣本 fixture;(3) 本 session
