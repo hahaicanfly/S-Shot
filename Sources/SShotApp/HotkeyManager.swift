@@ -17,6 +17,7 @@ final class HotkeyManager {
     static let shared = HotkeyManager()
     private var refs: [EventHotKeyRef] = []
     private var handler: ((CaptureMode) -> Void)?
+    private var current: [CaptureMode: Hotkey] = [:]
     private var installed = false
 
     private static let ids: [CaptureMode: UInt32] = [.region: 1, .fullScreen: 2, .window: 3]
@@ -26,13 +27,13 @@ final class HotkeyManager {
     func register(_ hotkeys: [CaptureMode: Hotkey], handler: @escaping (CaptureMode) -> Void) -> [CaptureMode] {
         var failed: [CaptureMode] = []
         self.handler = handler
+        current = hotkeys
         if !installed {
             var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
             InstallEventHandler(GetApplicationEventTarget(), hotKeyCallback, 1, &spec, nil, nil)
             installed = true
         }
-        refs.forEach { UnregisterEventHotKey($0) }
-        refs.removeAll()
+        unregisterAll()
         for (mode, key) in hotkeys {
             guard let idValue = Self.ids[mode] else { failed.append(mode); continue }
             var ref: EventHotKeyRef?
@@ -42,6 +43,20 @@ final class HotkeyManager {
             if status == noErr, let ref { refs.append(ref) } else { failed.append(mode) }
         }
         return failed
+    }
+
+    /// Releases every global hotkey so the settings recorder can capture any combination, including ours.
+    func suspend() { unregisterAll() }
+
+    /// Re-registers the last hotkeys passed to `register`.
+    func resume() {
+        guard let handler else { return }
+        register(current, handler: handler)
+    }
+
+    private func unregisterAll() {
+        refs.forEach { UnregisterEventHotKey($0) }
+        refs.removeAll()
     }
 
     fileprivate func fire(_ id: UInt32) {

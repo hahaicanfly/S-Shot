@@ -32,11 +32,13 @@ struct HotkeyRow: View {
                 .frame(minWidth: 140)
             if let warning { Text(warning).foregroundStyle(.orange).font(.caption) }
         }
+        .onDisappear { if recording { stop() } } // never leave hotkeys suspended
     }
 
     private func toggle() {
         if recording { stop(); return }
         recording = true
+        HotkeyManager.shared.suspend()
         monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { e in
             if e.keyCode == 53 { stop(); return nil }
             var m: HotkeyModifiers = []
@@ -55,6 +57,7 @@ struct HotkeyRow: View {
         recording = false
         if let monitor { NSEvent.removeMonitor(monitor) }
         monitor = nil
+        HotkeyManager.shared.resume()
     }
 }
 

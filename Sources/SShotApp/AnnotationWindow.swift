@@ -133,8 +133,9 @@ final class AnnotationWindowController: NSObject, NSWindowDelegate {
     private var monitor: Any?
     private func installKeyMonitor() {
         monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] e in
-            guard let self, e.window === self.window,
-                  e.modifierFlags.contains(.command), e.charactersIgnoringModifiers?.lowercased() == "z" else { return e }
+            guard let self, e.window === self.window else { return e }
+            if e.keyCode == 53 { self.finish(done: false); return nil } // Esc = Cancel: no output
+            guard e.modifierFlags.contains(.command), e.charactersIgnoringModifiers?.lowercased() == "z" else { return e }
             if e.modifierFlags.contains(.shift) { self.canvas.redo() } else { self.canvas.undo() }
             return nil
         }
