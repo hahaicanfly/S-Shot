@@ -8,7 +8,7 @@ public protocol FileSystem: Sendable {
 }
 
 public protocol Clipboard {
-    func copy(_ image: CGImage)
+    func copy(_ image: CGImage) throws
 }
 
 public protocol CaptureEngine {
@@ -71,11 +71,16 @@ public final class CaptureCoordinator {
     }
 
     /// "Done": render annotations, copy to clipboard and save.
+    /// `scale` is the capture's backingScaleFactor (annotation widths are in points).
+    /// A clipboard failure does not prevent saving; it is rethrown after the file is written.
     @discardableResult
-    public func complete(image: CGImage, annotations: [Annotation]) throws -> URL {
-        let output = AnnotationRenderer.render(base: image, annotations: annotations)
-        clipboard.copy(output)
-        return try saver.save(output, settings: settings())
+    public func complete(image: CGImage, annotations: [Annotation], scale: CGFloat = 1) throws -> URL {
+        let output = AnnotationRenderer.render(base: image, annotations: annotations, scale: scale)
+        var clipboardError: Error?
+        do { try clipboard.copy(output) } catch { clipboardError = error }
+        let url = try saver.save(output, settings: settings())
+        if let clipboardError { throw clipboardError }
+        return url
     }
 
     /// "Cancel": nothing is written anywhere.

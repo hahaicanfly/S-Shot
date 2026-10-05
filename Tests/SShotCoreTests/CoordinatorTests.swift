@@ -16,8 +16,13 @@ final class FakeFileSystem: FileSystem, @unchecked Sendable {
 }
 
 final class FakeClipboard: Clipboard {
+    struct Failure: Error {}
     var copied: [CGImage] = []
-    func copy(_ image: CGImage) { copied.append(image) }
+    var shouldFail = false
+    func copy(_ image: CGImage) throws {
+        if shouldFail { throw Failure() }
+        copied.append(image)
+    }
 }
 
 final class FakeEngine: CaptureEngine {
@@ -112,6 +117,24 @@ final class CaptureCoordinatorTests: XCTestCase {
         _ = try c.complete(image: makeSolidImage(width: 50, height: 40), annotations: [a])
         XCTAssertEqual(clip.copied[0].width, 50)
         XCTAssertLessThan(pixel(clip.copied[0], x: 25, y: 20).g, 60)
+    }
+
+    // Review W3a: a clipboard failure must surface, but must not lose the file.
+    func testClipboardFailureIsReportedAndFileStillSaved() {
+        let (c, _, clip, fs) = make()
+        clip.shouldFail = true
+        XCTAssertThrowsError(try c.complete(image: makeSolidImage(width: 50, height: 40), annotations: [])) {
+            XCTAssertTrue($0 is FakeClipboard.Failure)
+        }
+        XCTAssertEqual(fs.files.count, 1)
+    }
+
+    // Review W4: line width is in points, so the output scales it by the capture scale.
+    func testCompleteScalesLineWidth() throws {
+        let (c, _, clip, _) = make()
+        let a = Annotation(tool: .pen, style: .default, points: [CGPoint(x: 5, y: 20), CGPoint(x: 95, y: 20)])
+        _ = try c.complete(image: makeSolidImage(width: 100, height: 40), annotations: [a], scale: 2)
+        XCTAssertLessThan(pixel(clip.copied[0], x: 50, y: 23).g, 60)
     }
 
     // FR-10: cancel leaves no trace

@@ -147,6 +147,23 @@ final class RenderingTests: XCTestCase {
         XCTAssertEqual(inside.g, 255)
     }
 
+    // Review W4 (FR-8/14): lineWidth is in points; pixels drawn = lineWidth * scale.
+    func testLineWidthScalesWithBackingScale() {
+        let base = makeSolidImage(width: 100, height: 100)
+        let a = Annotation(tool: .pen, style: .default, points: [CGPoint(x: 10, y: 50), CGPoint(x: 90, y: 50)]) // 4pt
+        let x1 = AnnotationRenderer.render(base: base, annotations: [a], scale: 1)
+        let x2 = AnnotationRenderer.render(base: base, annotations: [a], scale: 2)
+        XCTAssertEqual(pixel(x1, x: 50, y: 53).g, 255) // 4px wide: covers y 48...52 only
+        XCTAssertLessThan(pixel(x2, x: 50, y: 53).g, 60) // 8px wide: covers y 46...54
+    }
+
+    func testArrowHeadScalesWithScale() {
+        let tip = CGPoint(x: 100, y: 0)
+        let (a1, _) = ArrowGeometry.headPoints(from: .zero, to: tip, lineWidth: 4, scale: 1)
+        let (a2, _) = ArrowGeometry.headPoints(from: .zero, to: tip, lineWidth: 4, scale: 2)
+        XCTAssertEqual(hypot(tip.x - a2.x, tip.y - a2.y), 2 * hypot(tip.x - a1.x, tip.y - a1.y), accuracy: 0.001)
+    }
+
     func testPenStrokeIsDrawn() {
         let base = makeSolidImage(width: 100, height: 100)
         let a = Annotation(tool: .pen, style: .default, points: [CGPoint(x: 10, y: 50), CGPoint(x: 90, y: 50)])

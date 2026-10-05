@@ -53,10 +53,10 @@ public struct AnnotationDocument: Sendable {
 }
 
 public enum ArrowGeometry {
-    /// The two barb end-points of an arrow head at `to`.
-    public static func headPoints(from: CGPoint, to: CGPoint, lineWidth: CGFloat) -> (CGPoint, CGPoint) {
+    /// The two barb end-points of an arrow head at `to`. `lineWidth` is in points; `scale` converts to pixels.
+    public static func headPoints(from: CGPoint, to: CGPoint, lineWidth: CGFloat, scale: CGFloat = 1) -> (CGPoint, CGPoint) {
         let angle = atan2(to.y - from.y, to.x - from.x)
-        let length = max(12, lineWidth * 4)
+        let length = max(12, lineWidth * 4) * scale
         let spread = CGFloat.pi / 6
         func barb(_ sign: CGFloat) -> CGPoint {
             CGPoint(x: to.x - length * cos(angle + sign * spread), y: to.y - length * sin(angle + sign * spread))
@@ -68,8 +68,9 @@ public enum ArrowGeometry {
 // MARK: - Rendering & encoding (FR-11, 14)
 
 public enum AnnotationRenderer {
-    /// Draws annotations over `base` at the base's native pixel size (no scaling).
-    public static func render(base: CGImage, annotations: [Annotation]) -> CGImage {
+    /// Draws annotations over `base` at the base's native pixel size (no image scaling).
+    /// Line widths are in points; `scale` (backing scale factor) converts them to pixels.
+    public static func render(base: CGImage, annotations: [Annotation], scale: CGFloat = 1) -> CGImage {
         let w = base.width, h = base.height
         guard let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0,
                                   space: CGColorSpace(name: CGColorSpace.sRGB)!,
@@ -83,7 +84,7 @@ public enum AnnotationRenderer {
         for a in annotations {
             guard let first = a.points.first, let last = a.points.last else { continue }
             ctx.setStrokeColor(red: a.style.color.red, green: a.style.color.green, blue: a.style.color.blue, alpha: a.style.color.alpha)
-            ctx.setLineWidth(a.style.lineWidth)
+            ctx.setLineWidth(a.style.lineWidth * scale)
             switch a.tool {
             case .pen:
                 ctx.beginPath(); ctx.move(to: first)
@@ -92,7 +93,7 @@ public enum AnnotationRenderer {
             case .rectangle:
                 ctx.stroke(SelectionGeometry.normalizedRect(from: first, to: last))
             case .arrow:
-                let (l, r) = ArrowGeometry.headPoints(from: first, to: last, lineWidth: a.style.lineWidth)
+                let (l, r) = ArrowGeometry.headPoints(from: first, to: last, lineWidth: a.style.lineWidth, scale: scale)
                 ctx.beginPath(); ctx.move(to: first); ctx.addLine(to: last)
                 ctx.move(to: l); ctx.addLine(to: last); ctx.addLine(to: r)
                 ctx.strokePath()
