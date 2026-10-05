@@ -24,12 +24,12 @@ Scope Baseline: target user=S-Shot 使用者 / success metric=§5 acceptance 全
 - 維持 Swift 6 language mode 零錯誤。
 
 ## 4. Step-by-step Plan
-1. [ ] 補測試缺口：幾何負座標/空交集、檔名 (3)+ 與跨副檔名、設定損毀回退、存檔寫入失敗
-2. [ ] CaptureEngine 隨影像回傳 scale；視窗截圖用視窗所在螢幕 scale，像素尺寸無條件進位
-3. [ ] 標註預覽增量重繪：已提交標註快取成影像，拖曳中只疊畫當前筆劃
-4. [ ] 標註視窗 Esc = 取消
-5. [ ] 錄製快捷鍵期間暫停全域註冊
-6. [ ] Spec / 手動清單登記跨螢幕選區為已知限制，新增本計畫的手動驗證項
+1. [x] 補測試缺口：幾何負座標/空交集、檔名 (3)+ 與跨副檔名、設定損毀回退、存檔寫入失敗
+2. [x] CaptureEngine 隨影像回傳 scale；視窗截圖用視窗所在螢幕 scale，像素尺寸無條件進位
+3. [x] 標註預覽增量重繪：已提交標註快取成影像，拖曳中只疊畫當前筆劃
+4. [x] 標註視窗 Esc = 取消
+5. [x] 錄製快捷鍵期間暫停全域註冊
+6. [x] Spec / 手動清單登記跨螢幕選區為已知限制，新增本計畫的手動驗證項
 7. [ ] fresh-context code-reviewer 審查
 
 ## 5. Verification Strategy
@@ -38,12 +38,14 @@ build: swift build
 test: swift test
 negative: swift build --product NoSuchProductXYZ expect-fail
 ```
-- Manual: MANUAL-CHECKLIST #17–#20（Esc 取消、5K 拖曳流暢度、混合 scale 多螢幕視窗截圖、錄回同一快捷鍵）。
+- Manual: MANUAL-CHECKLIST #17–#21（Esc 取消、5K 拖曳流暢度、混合 scale 多螢幕視窗截圖、錄回同一快捷鍵、存檔失敗保留視窗）。
 
 ## 6. Progress Log
 - [2026-10-05 17:45] tech-lead 建立 F-007
+- [2026-10-05 18:20] tech-lead 步驟 1-6 完成:47 tests 綠燈、Swift 6 零警告;Spec 登記跨螢幕限制,手動清單新增 #17-#21;待 fresh-context 審查
 
 ## 7. Decision Log
+- DEC-2: CaptureEngine 回傳 CapturedImage(影像 + scale),取代 App 層從滑鼠位置推測 scale。
 - DEC-1: 不開新分支，因 F-006 未 merge 且 INV-GIT-005 禁止疊分支；F-006/F-007 合併為同一 PR。
 
 ## 8. Open Questions
