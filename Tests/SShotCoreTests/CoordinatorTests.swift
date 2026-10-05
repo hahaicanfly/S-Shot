@@ -35,11 +35,12 @@ final class FakeClipboard: Clipboard {
 final class FakeEngine: CaptureEngine, @unchecked Sendable {
     var permission = true
     var result: CGImage?
+    var scale: CGFloat = 1
     var requestedModes: [CaptureMode] = []
     func hasPermission() -> Bool { permission }
-    func capture(mode: CaptureMode) async throws -> CGImage? {
+    func capture(mode: CaptureMode) async throws -> CapturedImage? {
         requestedModes.append(mode)
-        return result
+        return result.map { CapturedImage(image: $0, scale: scale) }
     }
 }
 
@@ -110,6 +111,15 @@ final class CaptureCoordinatorTests: XCTestCase {
         let img = try await c.capture(mode: .region)
         XCTAssertNil(img)
         XCTAssertTrue(fs.files.isEmpty)
+    }
+
+    // Review S1: the scale travels with the image instead of being guessed later from the mouse.
+    func testCaptureReturnsEngineScale() async throws {
+        let (c, engine, _, _) = make()
+        engine.scale = 2
+        let captured = try await c.capture(mode: .fullScreen)
+        XCTAssertEqual(captured?.scale, 2)
+        XCTAssertEqual(captured?.image.width, 50)
     }
 
     func testCaptureForwardsMode() async throws {

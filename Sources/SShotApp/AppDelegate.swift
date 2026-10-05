@@ -60,15 +60,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func startCapture(_ mode: CaptureMode) {
         guard !capturing, annotator == nil else { return }
         capturing = true
-        // Same screen the engine samples, read before the capture so the scale matches the image.
-        let scale = SCKEngine.screenUnderMouse().backingScaleFactor
         Task { @MainActor in
             defer { capturing = false }
             do {
                 // Menu dismissal needs a beat before the screen is sampled.
                 try? await Task.sleep(nanoseconds: 200_000_000)
-                guard let image = try await coordinator.capture(mode: mode) else { return }
-                showAnnotator(image, scale: scale)
+                guard let captured = try await coordinator.capture(mode: mode) else { return }
+                showAnnotator(captured.image, scale: captured.scale)
             } catch CaptureError.permissionDenied {
                 _ = CGRequestScreenCaptureAccess()
                 showPermissionAlert()

@@ -33,6 +33,19 @@ public enum SelectionGeometry {
     public static func clipped(_ rect: CGRect, to bounds: CGRect) -> CGRect {
         rect.intersection(bounds)
     }
+
+    /// Whole-pixel size for a point size, rounded up so no edge pixel is lost.
+    public static func pixelSize(for size: CGSize, scale: CGFloat) -> (width: Int, height: Int) {
+        (Int((size.width * scale).rounded(.up)), Int((size.height * scale).rounded(.up)))
+    }
+
+    /// The display that contains most of `rect` (same coordinate space as the bounds), or nil if none overlap.
+    public static func display(for rect: CGRect, in displays: [(id: UInt32, bounds: CGRect)]) -> UInt32? {
+        func area(_ r: CGRect) -> CGFloat { r.isNull ? 0 : r.width * r.height }
+        let best = displays.max { area($0.bounds.intersection(rect)) < area($1.bounds.intersection(rect)) }
+        guard let best, area(best.bounds.intersection(rect)) > 0 else { return nil }
+        return best.id
+    }
 }
 
 public enum FileNamer {

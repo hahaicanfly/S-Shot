@@ -11,10 +11,17 @@ public protocol Clipboard {
     func copy(_ image: CGImage) throws
 }
 
+/// A captured image plus the backing scale of the display it came from (pixels per point).
+public struct CapturedImage: @unchecked Sendable {
+    public let image: CGImage // immutable CF type
+    public let scale: CGFloat
+    public init(image: CGImage, scale: CGFloat) { self.image = image; self.scale = scale }
+}
+
 public protocol CaptureEngine: Sendable {
     func hasPermission() -> Bool
     /// Returns nil when the user cancelled.
-    func capture(mode: CaptureMode) async throws -> CGImage?
+    func capture(mode: CaptureMode) async throws -> CapturedImage?
 }
 
 public enum CaptureError: Error, Equatable { case permissionDenied }
@@ -66,7 +73,7 @@ public final class CaptureCoordinator {
     }
 
     /// Runs on the caller's actor so the (non-Sendable) coordinator never crosses isolation domains.
-    public func capture(mode: CaptureMode, isolation: isolated (any Actor)? = #isolation) async throws -> CGImage? {
+    public func capture(mode: CaptureMode, isolation: isolated (any Actor)? = #isolation) async throws -> CapturedImage? {
         guard engine.hasPermission() else { throw CaptureError.permissionDenied }
         return try await engine.capture(mode: mode)
     }

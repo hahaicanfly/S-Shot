@@ -46,6 +46,27 @@ final class SelectionGeometryTests: XCTestCase {
         XCTAssertTrue(SelectionGeometry.clipped(CGRect(x: 2000, y: 2000, width: 10, height: 10), to: display).isEmpty)
     }
 
+    // Review S2: window pixel size rounds up instead of truncating
+    func testPixelSizeRoundsUp() {
+        let s = SelectionGeometry.pixelSize(for: CGSize(width: 100.5, height: 50.25), scale: 2)
+        XCTAssertEqual(s.width, 201)
+        XCTAssertEqual(s.height, 101)
+        let exact = SelectionGeometry.pixelSize(for: CGSize(width: 100, height: 50), scale: 2)
+        XCTAssertEqual(exact.width, 200)
+        XCTAssertEqual(exact.height, 100)
+    }
+
+    // Review S2: a window belongs to the display holding most of its area
+    func testDisplayWithLargestOverlap() {
+        let displays: [(id: UInt32, bounds: CGRect)] = [
+            (1, CGRect(x: 0, y: 0, width: 1000, height: 800)),
+            (2, CGRect(x: 1000, y: 0, width: 2000, height: 1200)),
+        ]
+        XCTAssertEqual(SelectionGeometry.display(for: CGRect(x: 900, y: 100, width: 400, height: 300), in: displays), 2)
+        XCTAssertEqual(SelectionGeometry.display(for: CGRect(x: 100, y: 100, width: 400, height: 300), in: displays), 1)
+        XCTAssertNil(SelectionGeometry.display(for: CGRect(x: 5000, y: 5000, width: 10, height: 10), in: displays))
+    }
+
     func testPixelRectWithNegativeOriginExpandsOutward() {
         let r = SelectionGeometry.pixelRect(for: CGRect(x: -0.3, y: -0.3, width: 1, height: 1), scale: 2)
         XCTAssertEqual(r, CGRect(x: -1, y: -1, width: 3, height: 3))
