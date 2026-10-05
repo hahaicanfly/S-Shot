@@ -1,6 +1,6 @@
-# {{PROJECT_NAME}} — Agent Operations Map
+# S-Shot — Agent Operations Map
 
-> {{PROJECT_TAGLINE}}
+> macOS menu-bar screenshot app with annotation.
 > This file is the **routing hub** (≤100 lines): only trust order, decision tree, and highest-frequency hard rules live here — details are referenced elsewhere.
 > Rewritten 2026-07-04 from 503→125→this version; the old version is in `CLAUDE.md.bak`; rationale in `docs/harness/DIAGNOSIS.md`.
 
@@ -21,7 +21,9 @@ python3 scripts/acceptance-run.py <plan.md>          # run a plan's acceptance b
 python3 scripts/verify-branch-base.py   # branch base check (INV-GIT-005)
 python3 scripts/skillopt-scan.py        # rule hit-rate / delegation quality / drift
 
-# --- Product build/test/lint: {{fill in after forking}} ---
+# --- Product build/test (S-Shot, SwiftPM) ---
+swift build && swift test      # unit tests (SShotCore, TDD)
+scripts/build-app.sh           # -> build/S-Shot.app
 # Verification commands are the biggest success-rate lever.
 # Env bootstrap template: .claude/templates/init.sh.template
 git branch --show-current   # confirm not on master/main before making changes
@@ -88,7 +90,7 @@ Respond to the user in Traditional Chinese; code comments may be in English; com
 
 ## Tech Stack / Project Relations
 
-{{unfilled = not activated, skip this section}}
+macOS 14+ menu-bar screenshot app. Swift 6 + AppKit/SwiftUI + ScreenCaptureKit, built with SwiftPM. Spec: `docs/specs/SPEC-sshot.md`; details: `agent_docs/TECHNICAL-REFERENCE.md`.
 
 ## Antigravity (agy) Bridge
 
