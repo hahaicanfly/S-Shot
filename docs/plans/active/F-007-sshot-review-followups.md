@@ -2,7 +2,7 @@
 
 | Field | Value |
 |------|-----|
-| Status | in_progress |
+| Status | review |
 | Owner Agent | tech-lead |
 | Branch | feat/sshot-mvp（F-006 未 merge，依 INV-GIT-005 不疊新分支，與 F-006 同一 PR） |
 | Created | 2026-10-05 |
@@ -30,7 +30,7 @@ Scope Baseline: target user=S-Shot 使用者 / success metric=§5 acceptance 全
 4. [x] 標註視窗 Esc = 取消
 5. [x] 錄製快捷鍵期間暫停全域註冊
 6. [x] Spec / 手動清單登記跨螢幕選區為已知限制，新增本計畫的手動驗證項
-7. [ ] fresh-context code-reviewer 審查
+7. [x] fresh-context code-reviewer 審查
 
 ## 5. Verification Strategy
 ```acceptance
@@ -43,6 +43,7 @@ negative: swift build --product NoSuchProductXYZ expect-fail
 ## 6. Progress Log
 - [2026-10-05 17:45] tech-lead 建立 F-007
 - [2026-10-05 18:20] tech-lead 步驟 1-6 完成:47 tests 綠燈、Swift 6 零警告;Spec 登記跨螢幕限制,手動清單新增 #17-#21;待 fresh-context 審查
+- [2026-10-05 18:45] code-reviewer Pass(0 Blocker/0 Warning/4 Suggestion,docs/reviews/F-007-code-review.md);採納 S2:設定視窗關閉時恢復全域快捷鍵;待人工 MANUAL-CHECKLIST #17-#21 與開 PR
 
 ## 7. Decision Log
 - DEC-2: CaptureEngine 回傳 CapturedImage(影像 + scale),取代 App 層從滑鼠位置推測 scale。
@@ -52,6 +53,6 @@ negative: swift build --product NoSuchProductXYZ expect-fail
 none
 
 ## 9. Handoff Manifest
-- Next agent: tech-lead
+- Next agent: human(手動清單 #17-#21 → 設定 remote → PR,與 F-006 同一 PR)
 - Required reading before resuming: 本檔, docs/reviews/F-006-code-review.md
-- Current state marker: [HANDOFF: tech-lead]
+- Current state marker: [HANDOFF: human-pr-review]
