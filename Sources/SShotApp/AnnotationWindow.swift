@@ -4,13 +4,15 @@ import SShotCore
 /// Annotation canvas: shows the screenshot and records strokes in image-pixel coordinates (FR-7, 8, 9).
 final class CanvasView: NSView {
     let base: CGImage
+    let scale: CGFloat
     var document = AnnotationDocument() { didSet { needsDisplay = true } }
     var tool: AnnotationTool = .pen
     var style = AnnotationStyle.default
     private var current: Annotation? { didSet { needsDisplay = true } }
 
-    init(image: CGImage, size: CGSize) {
+    init(image: CGImage, size: CGSize, scale: CGFloat) {
         base = image
+        self.scale = scale
         super.init(frame: CGRect(origin: .zero, size: size))
     }
     required init?(coder: NSCoder) { fatalError() }
@@ -42,7 +44,7 @@ final class CanvasView: NSView {
     }
 
     override func draw(_ dirtyRect: NSRect) {
-        let shown = AnnotationRenderer.render(base: base, annotations: document.annotations + (current.map { [$0] } ?? []))
+        let shown = AnnotationRenderer.render(base: base, annotations: document.annotations + (current.map { [$0] } ?? []), scale: scale)
         NSImage(cgImage: shown, size: bounds.size).draw(in: bounds, from: .zero, operation: .copy,
                                                          fraction: 1, respectFlipped: true, hints: nil)
     }
@@ -55,18 +57,19 @@ final class AnnotationWindowController: NSObject, NSWindowDelegate {
     private let window: NSWindow
     private let canvas: CanvasView
     private let image: CGImage
-    private let onDone: ([Annotation]) -> Void
+    /// Returns true when output succeeded; on false the window stays open so the work isn't lost.
+    private let onDone: ([Annotation]) -> Bool
     private var finished = false
     var onClose: (() -> Void)?
 
-    init(image: CGImage, scale: CGFloat, onDone: @escaping ([Annotation]) -> Void) {
+    init(image: CGImage, scale: CGFloat, onDone: @escaping ([Annotation]) -> Bool) {
         self.image = image
         self.onDone = onDone
         let screen = NSScreen.main?.visibleFrame.size ?? CGSize(width: 1200, height: 800)
         var size = CGSize(width: CGFloat(image.width) / scale, height: CGFloat(image.height) / scale)
         let fit = min(1, (screen.width * 0.8) / size.width, (screen.height * 0.75) / size.height)
         size = CGSize(width: size.width * fit, height: size.height * fit)
-        canvas = CanvasView(image: image, size: size)
+        canvas = CanvasView(image: image, size: size, scale: scale)
         window = NSWindow(contentRect: CGRect(origin: .zero, size: CGSize(width: max(size.width, 520), height: size.height + 44)),
                           styleMask: [.titled, .closable], backing: .buffered, defer: false)
         super.init()
@@ -141,7 +144,10 @@ final class AnnotationWindowController: NSObject, NSWindowDelegate {
     private func finish(done: Bool) {
         guard !finished else { return }
         finished = true
-        if done { onDone(canvas.document.annotations) }
+        if done, !onDone(canvas.document.annotations) {
+            finished = false
+            return
+        }
         window.close()
     }
 

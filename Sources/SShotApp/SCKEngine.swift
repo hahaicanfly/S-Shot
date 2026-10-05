@@ -72,12 +72,12 @@ private extension OverlayController {
 
 /// Writes the finished image to the system pasteboard as PNG (full pixel size).
 struct SystemClipboard: Clipboard {
-    func copy(_ image: CGImage) {
-        guard let data = try? ImageEncoder.encode(image, format: .png) else { return }
-        DispatchQueue.main.async {
-            let pb = NSPasteboard.general
-            pb.clearContents()
-            pb.setData(data, forType: .png)
-        }
+    struct WriteFailed: LocalizedError { var errorDescription: String? { "無法寫入剪貼簿" } }
+
+    func copy(_ image: CGImage) throws {
+        let data = try ImageEncoder.encode(image, format: .png)
+        let pb = NSPasteboard.general
+        pb.clearContents()
+        guard pb.setData(data, forType: .png) else { throw WriteFailed() }
     }
 }

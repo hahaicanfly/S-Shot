@@ -20,7 +20,10 @@ final class HotkeyManager {
 
     private static let ids: [CaptureMode: UInt32] = [.region: 1, .fullScreen: 2, .window: 3]
 
-    func register(_ hotkeys: [CaptureMode: Hotkey], handler: @escaping (CaptureMode) -> Void) {
+    /// Returns the modes whose hotkey could not be registered (e.g. already taken by another app).
+    @discardableResult
+    func register(_ hotkeys: [CaptureMode: Hotkey], handler: @escaping (CaptureMode) -> Void) -> [CaptureMode] {
+        var failed: [CaptureMode] = []
         self.handler = handler
         if !installed {
             var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
@@ -30,13 +33,14 @@ final class HotkeyManager {
         refs.forEach { UnregisterEventHotKey($0) }
         refs.removeAll()
         for (mode, key) in hotkeys {
-            guard let idValue = Self.ids[mode] else { continue }
+            guard let idValue = Self.ids[mode] else { failed.append(mode); continue }
             var ref: EventHotKeyRef?
             let hkID = EventHotKeyID(signature: OSType(0x53534854), id: idValue) // 'SSHT'
             let status = RegisterEventHotKey(key.keyCode, Self.carbonModifiers(key.modifiers), hkID,
                                              GetApplicationEventTarget(), 0, &ref)
-            if status == noErr, let ref { refs.append(ref) }
+            if status == noErr, let ref { refs.append(ref) } else { failed.append(mode) }
         }
+        return failed
     }
 
     fileprivate func fire(_ id: UInt32) {

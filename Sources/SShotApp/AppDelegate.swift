@@ -18,6 +18,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         registerHotkeys(store.load())
     }
 
+
     private func buildMenu() -> NSMenu {
         let menu = NSMenu()
         menu.addItem(withTitle: "區域截圖", action: #selector(region), keyEquivalent: "")
@@ -32,8 +33,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func registerHotkeys(_ s: Settings) {
-        HotkeyManager.shared.register(s.hotkeys) { [weak self] mode in
+        let failed = HotkeyManager.shared.register(s.hotkeys) { [weak self] mode in
             Task { @MainActor in self?.startCapture(mode) }
+        }
+        if !failed.isEmpty {
+            let names = failed.map { Self.modeName($0) }.joined(separator: "、")
+            showError("快捷鍵註冊失敗:\(names)。可能已被其他 App 或系統佔用,請到「設定」更換。")
+        }
+    }
+
+    private static func modeName(_ mode: CaptureMode) -> String {
+        switch mode {
+        case .region: "區域截圖"
+        case .fullScreen: "全螢幕截圖"
+        case .window: "視窗截圖"
         }
     }
 
@@ -47,13 +60,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func startCapture(_ mode: CaptureMode) {
         guard !capturing, annotator == nil else { return }
         capturing = true
+        // Same screen the engine samples, read before the capture so the scale matches the image.
+        let scale = SCKEngine.screenUnderMouse().backingScaleFactor
         Task { @MainActor in
             defer { capturing = false }
             do {
                 // Menu dismissal needs a beat before the screen is sampled.
                 try? await Task.sleep(nanoseconds: 200_000_000)
                 guard let image = try await coordinator.capture(mode: mode) else { return }
-                showAnnotator(image)
+                showAnnotator(image, scale: scale)
             } catch CaptureError.permissionDenied {
                 _ = CGRequestScreenCaptureAccess()
                 showPermissionAlert()
@@ -63,12 +78,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    private func showAnnotator(_ image: CGImage) {
-        let scale = SCKEngine.screenUnderMouse().backingScaleFactor
+    private func showAnnotator(_ image: CGImage, scale: CGFloat) {
         let controller = AnnotationWindowController(image: image, scale: scale) { [weak self] annotations in
-            guard let self else { return }
-            do { _ = try self.coordinator.complete(image: image, annotations: annotations) }
-            catch { self.showError("儲存失敗:\(error.localizedDescription)") }
+            guard let self else { return false }
+            do {
+                _ = try self.coordinator.complete(image: image, annotations: annotations, scale: scale)
+                return true
+            } catch {
+                self.showError("輸出失敗(視窗保留,可重試):\(error.localizedDescription)")
+                return false
+            }
         }
         controller.onClose = { [weak self] in self?.annotator = nil }
         annotator = controller
