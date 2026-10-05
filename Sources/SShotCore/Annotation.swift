@@ -79,6 +79,14 @@ public enum AnnotationRenderer {
         // Flip to top-left origin for annotation coordinates.
         ctx.translateBy(x: 0, y: CGFloat(h))
         ctx.scaleBy(x: 1, y: -1)
+        draw(annotations, in: ctx, scale: scale)
+        return ctx.makeImage() ?? base
+    }
+
+    /// Strokes annotations into `ctx`, whose user space must be image pixels with a top-left origin.
+    public static func draw(_ annotations: [Annotation], in ctx: CGContext, scale: CGFloat = 1) {
+        ctx.saveGState()
+        defer { ctx.restoreGState() }
         ctx.setLineCap(.round)
         ctx.setLineJoin(.round)
         for a in annotations {
@@ -99,7 +107,6 @@ public enum AnnotationRenderer {
                 ctx.strokePath()
             }
         }
-        return ctx.makeImage() ?? base
     }
 }
 

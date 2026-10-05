@@ -164,6 +164,22 @@ final class RenderingTests: XCTestCase {
         XCTAssertLessThan(pixel(x2, x: 50, y: 53).g, 60) // 8px wide: covers y 46...54
     }
 
+    // Review S4: annotations can be drawn straight into an existing (top-left origin) context,
+    // so the canvas can overlay the in-progress stroke without recompositing the whole image.
+    func testDrawIntoContextUsesTopLeftOrigin() {
+        let ctx = CGContext(data: nil, width: 100, height: 100, bitsPerComponent: 8, bytesPerRow: 0,
+                            space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        ctx.setFillColor(red: 1, green: 1, blue: 1, alpha: 1)
+        ctx.fill(CGRect(x: 0, y: 0, width: 100, height: 100))
+        ctx.translateBy(x: 0, y: 100); ctx.scaleBy(x: 1, y: -1)
+        let a = Annotation(tool: .pen, style: .default, points: [CGPoint(x: 10, y: 20), CGPoint(x: 90, y: 20)])
+        AnnotationRenderer.draw([a], in: ctx, scale: 1)
+        let out = ctx.makeImage()!
+        XCTAssertLessThan(pixel(out, x: 50, y: 20).g, 60)
+        XCTAssertEqual(pixel(out, x: 50, y: 80).g, 255)
+    }
+
     func testArrowHeadScalesWithScale() {
         let tip = CGPoint(x: 100, y: 0)
         let (a1, _) = ArrowGeometry.headPoints(from: .zero, to: tip, lineWidth: 4, scale: 1)

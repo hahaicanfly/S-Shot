@@ -5,7 +5,9 @@ import SShotCore
 final class CanvasView: NSView {
     let base: CGImage
     let scale: CGFloat
-    var document = AnnotationDocument() { didSet { needsDisplay = true } }
+    var document = AnnotationDocument() { didSet { refreshCommitted() } }
+    /// Base + committed annotations, re-rendered only when the document changes (not on every drag event).
+    private var committed: NSImage
     var tool: AnnotationTool = .pen
     var style = AnnotationStyle.default
     private var current: Annotation? { didSet { needsDisplay = true } }
@@ -13,7 +15,14 @@ final class CanvasView: NSView {
     init(image: CGImage, size: CGSize, scale: CGFloat) {
         base = image
         self.scale = scale
+        committed = NSImage(cgImage: image, size: size)
         super.init(frame: CGRect(origin: .zero, size: size))
+    }
+
+    private func refreshCommitted() {
+        committed = NSImage(cgImage: AnnotationRenderer.render(base: base, annotations: document.annotations, scale: scale),
+                            size: bounds.size)
+        needsDisplay = true
     }
     required init?(coder: NSCoder) { fatalError() }
 
@@ -44,9 +53,13 @@ final class CanvasView: NSView {
     }
 
     override func draw(_ dirtyRect: NSRect) {
-        let shown = AnnotationRenderer.render(base: base, annotations: document.annotations + (current.map { [$0] } ?? []), scale: scale)
-        NSImage(cgImage: shown, size: bounds.size).draw(in: bounds, from: .zero, operation: .copy,
-                                                         fraction: 1, respectFlipped: true, hints: nil)
+        committed.draw(in: bounds, from: .zero, operation: .copy, fraction: 1, respectFlipped: true, hints: nil)
+        guard let current, let ctx = NSGraphicsContext.current?.cgContext else { return }
+        // View is flipped (top-left origin); scale view points to image pixels for the live stroke.
+        ctx.saveGState()
+        ctx.scaleBy(x: bounds.width / CGFloat(base.width), y: bounds.height / CGFloat(base.height))
+        AnnotationRenderer.draw([current], in: ctx, scale: scale)
+        ctx.restoreGState()
     }
 
     func undo() { document.undo() }
