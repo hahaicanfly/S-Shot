@@ -2,12 +2,12 @@
 
 | Field | Value |
 |------|-----|
-| Status | in_progress |
+| Status | review |
 | Owner Agent | architect |
 | Branch | feat/sshot-mvp |
 | Created | 2026-10-05 |
 | Last Updated | 2026-10-05 |
-| Linked PR | (merge 時填入) |
+| Linked PR | 待開(專案尚未設定 git remote) |
 
 ## 1. Goal
 交付可運作的 macOS 14+ 選單列截圖 App(區域/全螢幕/視窗 + 畫筆/箭頭/矩形標註 + 剪貼簿與存檔),規格見 `docs/specs/SPEC-sshot.md`,核心邏輯以 TDD 開發。
@@ -51,6 +51,7 @@ negative: swift build --product NoSuchProductXYZ expect-fail
 - [2026-10-05 15:52] tech-lead 使用者核准(Xcode 27 就緒);完成步驟 1-4,8 tests 綠燈
 - [2026-10-05 16:25] tech-lead 步驟 5-12 完成:32 tests 綠燈、核心覆蓋率 91.4%、.app 可啟動;待人工執行 MANUAL-CHECKLIST 與 code review
 - [2026-10-05 17:10] code-reviewer 結論 Conditional Pass(0 Blocker/4 Warning,報告 docs/reviews/F-006-code-review.md);4 項 Warning 已修:完成失敗保留視窗、快捷鍵註冊失敗提示、剪貼簿錯誤回報、線寬依 backingScale 換算;SShotApp 升為 Swift 6 mode;36 tests 綠燈;待人工 MANUAL-CHECKLIST
+- [2026-10-05 17:40] human 冒煙測試通過(使用者回報「冒煙測試功能都成功了」);16 項完整清單未逐項回報。狀態改 review,Phase 7 開 PR 受阻於無 remote,Phase 8 歸檔待 merge
 
 ## 7. Decision Log
 - DEC-1: 選 SwiftPM 而非 Xcode 專案,因環境無完整 Xcode。
@@ -61,6 +62,7 @@ negative: swift build --product NoSuchProductXYZ expect-fail
 none
 
 ## 9. Handoff Manifest
-- Next agent: code-reviewer
-- Required reading before resuming: docs/specs/SPEC-sshot.md, 本檔
-- Current state marker: [HANDOFF: code-reviewer]
+- Next agent: human(設定 git remote → 開 PR → merge 後執行 lifecycle Phase 8 歸檔)
+- Required reading before resuming: docs/specs/SPEC-sshot.md, 本檔, docs/reviews/F-006-code-review.md
+- Follow-up: F-007(審查 Suggestions 收斂)
+- Current state marker: [HANDOFF: human-pr-review]
