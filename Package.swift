@@ -11,7 +11,7 @@ let package = Package(
     targets: [
         .target(name: "SShotCore"),
         .executableTarget(name: "SShotApp", dependencies: ["SShotCore"],
-                          swiftSettings: [.swiftLanguageMode(.v5)]),
+                          swiftSettings: [.swiftLanguageMode(.v6)]),
         .testTarget(name: "SShotCoreTests", dependencies: ["SShotCore"]),
     ]
 )

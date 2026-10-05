@@ -25,7 +25,7 @@ final class FakeClipboard: Clipboard {
     }
 }
 
-final class FakeEngine: CaptureEngine {
+final class FakeEngine: CaptureEngine, @unchecked Sendable {
     var permission = true
     var result: CGImage?
     var requestedModes: [CaptureMode] = []

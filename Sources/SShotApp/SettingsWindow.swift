@@ -114,6 +114,7 @@ struct SettingsView: View {
     }
 }
 
+@MainActor
 final class SettingsWindowController {
     private var window: NSWindow?
 

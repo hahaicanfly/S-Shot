@@ -7,11 +7,12 @@ private func hotKeyCallback(_ next: EventHandlerCallRef?, _ event: EventRef?, _ 
     GetEventParameter(event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID),
                       nil, MemoryLayout<EventHotKeyID>.size, nil, &id)
     let value = id.id
-    DispatchQueue.main.async { HotkeyManager.shared.fire(value) }
+    Task { @MainActor in HotkeyManager.shared.fire(value) }
     return noErr
 }
 
 /// Carbon-based global hotkeys (no accessibility permission required).
+@MainActor
 final class HotkeyManager {
     static let shared = HotkeyManager()
     private var refs: [EventHotKeyRef] = []
@@ -48,7 +49,7 @@ final class HotkeyManager {
         handler?(mode)
     }
 
-    static func carbonModifiers(_ m: HotkeyModifiers) -> UInt32 {
+    nonisolated static func carbonModifiers(_ m: HotkeyModifiers) -> UInt32 {
         var r: UInt32 = 0
         if m.contains(.command) { r |= UInt32(cmdKey) }
         if m.contains(.shift) { r |= UInt32(shiftKey) }

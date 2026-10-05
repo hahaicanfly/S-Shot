@@ -53,6 +53,7 @@ final class CanvasView: NSView {
     func redo() { document.redo() }
 }
 
+@MainActor
 final class AnnotationWindowController: NSObject, NSWindowDelegate {
     private let window: NSWindow
     private let canvas: CanvasView

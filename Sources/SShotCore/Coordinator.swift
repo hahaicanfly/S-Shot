@@ -11,7 +11,7 @@ public protocol Clipboard {
     func copy(_ image: CGImage) throws
 }
 
-public protocol CaptureEngine {
+public protocol CaptureEngine: Sendable {
     func hasPermission() -> Bool
     /// Returns nil when the user cancelled.
     func capture(mode: CaptureMode) async throws -> CGImage?
@@ -65,7 +65,8 @@ public final class CaptureCoordinator {
         self.engine = engine; self.clipboard = clipboard; self.saver = saver; self.settings = settings
     }
 
-    public func capture(mode: CaptureMode) async throws -> CGImage? {
+    /// Runs on the caller's actor so the (non-Sendable) coordinator never crosses isolation domains.
+    public func capture(mode: CaptureMode, isolation: isolated (any Actor)? = #isolation) async throws -> CGImage? {
         guard engine.hasPermission() else { throw CaptureError.permissionDenied }
         return try await engine.capture(mode: mode)
     }

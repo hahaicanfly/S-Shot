@@ -5,21 +5,22 @@ import SShotCore
 enum EngineError: Error { case displayNotFound, windowNotFound }
 
 /// ScreenCaptureKit-backed engine (macOS 14+).
-final class SCKEngine: CaptureEngine {
+final class SCKEngine: CaptureEngine, Sendable {
     func hasPermission() -> Bool { CGPreflightScreenCaptureAccess() }
 
     func capture(mode: CaptureMode) async throws -> CGImage? {
-        let screen = await MainActor.run { Self.screenUnderMouse() }
-        let displayID = await MainActor.run { Self.displayID(of: screen) }
-        let scale = await MainActor.run { screen.backingScaleFactor }
+        // Only Sendable values (display id, scale) leave the main actor; NSScreen stays on it.
+        let (displayID, scale) = await MainActor.run { () -> (CGDirectDisplayID, CGFloat) in
+            let screen = Self.screenUnderMouse()
+            return (Self.displayID(of: screen), screen.backingScaleFactor)
+        }
 
         switch mode {
         case .fullScreen:
             return try await captureDisplay(displayID, scale: scale)
 
         case .region:
-            let result = await MainActor.run { () -> OverlayController in OverlayController() }
-                .runOnMain(mode: .region, screen: screen)
+            let result = await Self.pick(.region, displayID: displayID)
             guard case .region(let rect) = result else { return nil }
             try? await Task.sleep(nanoseconds: 150_000_000) // let the overlay disappear
             let full = try await captureDisplay(displayID, scale: scale)
@@ -28,8 +29,7 @@ final class SCKEngine: CaptureEngine {
             return full.cropping(to: px)
 
         case .window:
-            let result = await MainActor.run { () -> OverlayController in OverlayController() }
-                .runOnMain(mode: .window, screen: screen)
+            let result = await Self.pick(.window, displayID: displayID)
             guard case .window(let id) = result else { return nil }
             try? await Task.sleep(nanoseconds: 150_000_000)
             let content = try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: true)
@@ -54,6 +54,11 @@ final class SCKEngine: CaptureEngine {
                                                           configuration: cfg)
     }
 
+    @MainActor private static func pick(_ mode: CaptureMode, displayID: CGDirectDisplayID) async -> OverlayController.Result {
+        let screen = NSScreen.screens.first { Self.displayID(of: $0) == displayID } ?? screenUnderMouse()
+        return await OverlayController().run(mode: mode, on: screen)
+    }
+
     @MainActor static func screenUnderMouse() -> NSScreen {
         let p = NSEvent.mouseLocation
         return NSScreen.screens.first { NSMouseInRect(p, $0.frame, false) } ?? NSScreen.main ?? NSScreen.screens[0]
@@ -64,11 +69,6 @@ final class SCKEngine: CaptureEngine {
     }
 }
 
-private extension OverlayController {
-    func runOnMain(mode: CaptureMode, screen: NSScreen) async -> Result {
-        await run(mode: mode, on: screen)
-    }
-}
 
 /// Writes the finished image to the system pasteboard as PNG (full pixel size).
 struct SystemClipboard: Clipboard {
