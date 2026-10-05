@@ -128,6 +128,10 @@ final class SettingsWindowController {
             w.title = "S-Shot 設定"
             w.styleMask = [.titled, .closable]
             w.isReleasedWhenClosed = false
+            // Backstop for HotkeyRow.onDisappear: closing mid-recording must not leave hotkeys suspended.
+            NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: w, queue: .main) { _ in
+                MainActor.assumeIsolated { HotkeyManager.shared.resume() }
+            }
             window = w
         }
         NSApp.activate(ignoringOtherApps: true)
