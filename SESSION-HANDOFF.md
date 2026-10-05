@@ -1,50 +1,63 @@
-# SESSION-HANDOFF — 2026-07-29（/last-word 收尾更新）
+# SESSION-HANDOFF — S-Shot（2026-10-05）
 
-> F-003 已結案。這份不是「未完成工作的交接」，是「**現在這套 harness 長什麼樣**」的落地說明，寫給下一個 session。
-> 下次 `/last-word` 會覆寫本檔。
+> 這份是「S-Shot 開發進度」的交接 prompt，給下一個 session / agent 貼上即用。
+> 舊的 harness 說明已被覆寫（歷史在 git log）；下次 `/last-word` 會再覆寫本檔。
 
-## 一句話
+## 可直接貼給下一個 agent 的 Prompt
 
-分層 harness 上線了。規則不再是一份全量常駐，而是**依當下執行的模型注入對應重量的 tier pack**；strong tier 常駐量從 635 行 / 33,164 字元降到 **245 行 / 13,669 字元（減 59%）**，且這個上限現在是 `INV-ARC-001`，由 `scripts/context-budget.py` 在每次 acceptance 強制執行。
+```
+你接手 S-Shot 專案（路徑：/Users/twinb00589338/AI-Project/S-Shot，分支 feat/sshot-mvp）。
+開工前依序閱讀：GEMINI.md → CLAUDE.md → agent_docs/TECHNICAL-REFERENCE.md →
+docs/specs/SPEC-sshot.md → docs/plans/active/F-006-sshot-mvp.md（§6 Progress Log、§9 Handoff）。
 
-## 下一個 session 開場會看到什麼
+【初始目標】
+把本專案（原為 Harness 範本）改造成 macOS 截圖應用程式，先釐清規格寫成 Spec，再以 TDD 開發。
+已與使用者確認的規格：
+- 選單列常駐 App（無 Dock 圖示）+ 全域快捷鍵，預設區域 ⌘⇧5 / 全螢幕 ⌘⇧3 / 視窗 ⌘⇧4，可在設定修改
+- 三種截圖模式：區域選取、全螢幕（游標所在螢幕）、視窗
+- 截圖後開啟標註視窗：畫筆 / 箭頭 / 矩形，顏色與線寬(2/4/8)，撤銷/重做
+- 按「完成」：同時複製到剪貼簿並存檔（預設 ~/Pictures/S-Shot）；「取消」：不產生任何輸出
+- 格式 PNG（預設）/ JPG；檔名 `S-Shot yyyy-MM-dd HH.mm.ss.<ext>`，同秒加 (2)(3)
+- macOS 14+，ScreenCaptureKit；Swift 6 + AppKit/SwiftUI，SwiftPM 建置
+- Non-Goals：錄影/GIF、文字與馬賽克標註、OCR、雲端分享、延時/捲動截圖、開機自啟
 
-`SessionStart` hook 注入一份 tier pack，開頭寫著 `# Harness tier: <tier>` 與來源。**那份 pack 就是正典**，`.claude/rules/*.md` 是它背後的全文參考（只有 `security.md` 仍然常駐）。
+【當前完成狀況】
+已完成（7 個原子 commit，作者 Archer，未設 remote、未 push）：
+- Spec、ExecPlan F-006、手動驗證清單、Harness 文件啟用（CLAUDE.md / TECHNICAL-REFERENCE.md）
+- SShotCore（純邏輯，TDD 紅→綠）：選取幾何、檔名、設定與快捷鍵衝突偵測、標註模型+撤銷重做、
+  標註渲染、PNG/JPG 編碼、ScreenshotSaver、CaptureCoordinator
+  → 32 個單元測試全綠，核心覆蓋率 91.4%（目標 ≥80%）
+- SShotApp（系統整合薄層）：ScreenCaptureKit 引擎、區域/視窗選取覆蓋層、Carbon 全域快捷鍵、
+  選單列、標註視窗、設定視窗（含快捷鍵錄製與衝突提示）、螢幕錄製權限引導
+- scripts/build-app.sh 可產出 build/S-Shot.app（ad-hoc 簽章），已確認 App 可啟動
+- ExecPlan lint 與 acceptance（build / test / negative）3/3 通過
 
-- tier 由 `.claude/settings.json` 的 `HARNESS_TIER` 決定，出廠值 `auto` = 不宣告 → 從 `~/.claude/settings.json` 猜
-- 猜錯的話，第二輪起 `tier-drift-check.py` 會比對 transcript 裡的真實 model id 並要求改讀正確的 pack
-- **本機殘留 `HARNESS_TIER=mid` 環境變數**（Phase 1 探測所致）。上一個 session 實際跑 Opus 卻載入 mid，靠 drift-check 更正。開新 session 就會消失——若仍看到 tier=mid，先查這個變數
+【尚未完成 / 下一步】
+1. 人工執行 docs/specs/MANUAL-CHECKLIST.md 的 16 項（系統整合部分從未被真人操作驗證：
+   截圖、覆蓋層、視窗挑選、標註繪製、快捷鍵、權限流程、Retina 像素尺寸、多螢幕）
+2. code-reviewer 審查（讀 .claude/protocols/review-protocol.md），修正發現的問題
+3. 審查通過後：ExecPlan 狀態改 done、移到 docs/plans/completed/、更新 state/feature-list.json、
+   開 PR（目前無 remote，需使用者先設定）
+4. 清理 Swift 6 並行警告（SCKEngine 內 NSScreen 跨 actor 傳遞；SShotApp 目前用 Swift 5 語言模式）
 
-## 這輪新增、之後會一直生效的閘門
+【已知風險 / 注意】
+- ⌘⇧3/4/5 與 macOS 系統截圖衝突：需在系統設定關閉，或在 S-Shot 設定改鍵
+- ad-hoc 簽章每次重新打包，螢幕錄製權限可能需重新授權
+- 標註拖曳時整張圖重繪，5K 以上螢幕可能卡頓（可改為只重繪增量）
+- git email 為占位值 archer@users.noreply.local，使用者未指定
+- 環境：Xcode 27 / Swift 6.4 / macOS 27；指令 swift build && swift test、scripts/build-app.sh
+- 規範：在 feat/sshot-mvp 上作業，commit 前先 git branch --show-current；英文 type(scope) 訊息、
+  一個功能一個 commit；不要 push、不要碰 master（INV-GIT-*）；回覆使用繁體中文
 
-| 閘門 | 它擋什麼 |
-|---|---|
-| `context-budget.py` | 常駐層超過 `budget.json` 當前模式上限（`INV-ARC-001`） |
-| `build-tier-packs.py --check` | tier pack 與 `src/` 片段漂移 |
-| `check-mirror-parity.py` | `_zh` 鏡像與原文的章節／子章節／表格列結構不符 |
-| `check-hook-doc-coupling.py` | hook 靠某份文件的字面字串做判斷卻未加 `# COUPLING:` 宣告 |
-| `execplan-lint.py` E7／W2 | ExecPlan 宣稱完成卻有未勾步驟、或 §6 有進度而 §4 全空（`INV-ARC-002`） |
+結束時請以 [HANDOFF:*] / [VERIFY_FAILED:*] / [HUMAN_ATTENTION_REQUIRED:*] 其中一個標記收尾。
+```
 
-acceptance **14/14**，CI **6 job**，invariants **10 條**（新增 `INV-ARC-001` 常駐層預算、`INV-ARC-002` 完成宣稱一致性）。改 harness 檔之前先讀 `.claude/protocols/harness-maintenance.md` §1（紅黃綠分級）與 §4（安全改動程序，本輪新增三條 hook 撰寫規則）。
+## 驗證指令速查
 
-## 三個容易踩的坑（都已寫進 §4，這裡只提醒存在）
-
-1. **hook payload 欄位一律以實測為準** —— 官方文件已經錯了三次。先寫一個 dump hook 跑一次 `claude -p`，再寫邏輯。
-2. **內容掃描類防線的豁免面要跟規則同時設計** —— 掃描器誤打自己引用的內容，本 repo 已發生四次，第四次真的擋下合法操作。
-3. **改一份有 `_zh` 鏡像的檔案，鏡像要在同一個 commit 內一起改** —— 分兩次做等於承諾一個不會兌現的 TODO。
-
-## 待人類裁決（沒有時效壓力，但沒人做就一直在）
-
-- `docs/harness/LETTER-TO-FUTURE-SESSIONS.md` §III 剩 3 項：skillopt-loop 去留、session-handoffs 首次運轉驗證、Menu-Android guard 修復未 commit
-- `docs/learnings/ERRORS.md` Pending Review 13 條：多數是 `/pr-retro` 提醒與外部工具待查證事實，另有 3 條本 session 的判斷型教訓（子 agent idle ≠ 交件失敗、分支從錯誤基底切出、hook 改寫 tracked 檔案害工作區永不乾淨）。最後一條附可機械化方向：把 PR_RETRO 提醒移出 ERRORS.md 改寫進 `state/`
-- `agent_docs/TECHNICAL-REFERENCE.md` 仍全檔未填 → 依 CLAUDE.md「Activation Status」跳過
-
-## 非技術使用者入口
-
-`docs/PLAIN/START-HERE_zh.md` —— 第一句話該打什麼、接下來會發生什麼、它絕對不會擅自做的事。`/guided-start` 是引導式入口（本輪修好：它原本指向 CLAUDE.md 一個已被搬走的章節，壞了 15 個 commit）。
-
-## 相關
-
-- 設計紀錄：`docs/plans/completed/F-003-tiered-harness.md`（§7 DEC-1~12 是「為什麼這樣做」的完整理由）
-- 分層機制與已知限制：`.claude/tiers/README.md`
-- PR：[#14](https://github.com/hahaicanfly/BaseAIProject/pull/14)，2026-07-29 合併為 `b777d98`
+```bash
+swift build && swift test                       # 32 tests
+swift test --enable-code-coverage               # 覆蓋率
+python3 scripts/execplan-lint.py docs/plans/active/F-006-sshot-mvp.md
+python3 scripts/acceptance-run.py docs/plans/active/F-006-sshot-mvp.md
+scripts/build-app.sh && open build/S-Shot.app
+```
