@@ -50,10 +50,12 @@ negative: swift build --product NoSuchProductXYZ expect-fail
 - [2026-10-05 14:30] architect 建立 Spec 與 ExecPlan,等待人工核准
 - [2026-10-05 15:52] tech-lead 使用者核准(Xcode 27 就緒);完成步驟 1-4,8 tests 綠燈
 - [2026-10-05 16:25] tech-lead 步驟 5-12 完成:32 tests 綠燈、核心覆蓋率 91.4%、.app 可啟動;待人工執行 MANUAL-CHECKLIST 與 code review
+- [2026-10-05 17:10] code-reviewer 結論 Conditional Pass(0 Blocker/4 Warning,報告 docs/reviews/F-006-code-review.md);4 項 Warning 已修:完成失敗保留視窗、快捷鍵註冊失敗提示、剪貼簿錯誤回報、線寬依 backingScale 換算;SShotApp 升為 Swift 6 mode;36 tests 綠燈;待人工 MANUAL-CHECKLIST
 
 ## 7. Decision Log
 - DEC-1: 選 SwiftPM 而非 Xcode 專案,因環境無完整 Xcode。
 - DEC-2: 系統能力以協定抽象 + Fake,使流程可自動測試。
+- DEC-3: 線寬單位維持 pt(Spec FR-8),renderer 乘以擷取當下 backingScaleFactor;CaptureEngine 改為 Sendable、UI 控制器標 @MainActor,SShotApp 回到 Swift 6 mode(取代先前暫用 Swift 5 mode)。
 
 ## 8. Open Questions
 none
