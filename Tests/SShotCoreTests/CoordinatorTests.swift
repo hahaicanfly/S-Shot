@@ -1,0 +1,124 @@
+import XCTest
+import CoreGraphics
+@testable import SShotCore
+
+// MARK: - Fakes
+
+final class FakeFileSystem: FileSystem, @unchecked Sendable {
+    var directories: Set<String> = []
+    var files: [String: Data] = [:]
+    func createDirectory(at url: URL) throws { directories.insert(url.path) }
+    func write(_ data: Data, to url: URL) throws { files[url.path] = data }
+    func fileNames(in url: URL) -> Set<String> {
+        Set(files.keys.filter { URL(fileURLWithPath: $0).deletingLastPathComponent().path == url.path }
+            .map { URL(fileURLWithPath: $0).lastPathComponent })
+    }
+}
+
+final class FakeClipboard: Clipboard {
+    var copied: [CGImage] = []
+    func copy(_ image: CGImage) { copied.append(image) }
+}
+
+final class FakeEngine: CaptureEngine {
+    var permission = true
+    var result: CGImage?
+    var requestedModes: [CaptureMode] = []
+    func hasPermission() -> Bool { permission }
+    func capture(mode: CaptureMode) async throws -> CGImage? {
+        requestedModes.append(mode)
+        return result
+    }
+}
+
+private func settings(dir: String = "/shots", format: ImageFormat = .png) -> Settings {
+    var s = SettingsStore(defaults: UserDefaults(suiteName: "sshot.tests.\(UUID().uuidString)")!).load()
+    s.saveDirectory = URL(fileURLWithPath: dir)
+    s.format = format
+    return s
+}
+
+// MARK: - ScreenshotSaver (FR-10, 12, 13)
+
+final class ScreenshotSaverTests: XCTestCase {
+    func testCreatesDirectoryAndWritesFile() throws {
+        let fs = FakeFileSystem()
+        let saver = ScreenshotSaver(fileSystem: fs, now: { Date(timeIntervalSince1970: 0) }, timeZone: TimeZone(identifier: "UTC")!)
+        let url = try saver.save(makeSolidImage(width: 10, height: 10), settings: settings())
+        XCTAssertTrue(fs.directories.contains("/shots"))
+        XCTAssertEqual(url.path, "/shots/S-Shot 1970-01-01 00.00.00.png")
+        XCTAssertNotNil(fs.files[url.path])
+    }
+
+    func testSameSecondDoesNotOverwrite() throws {
+        let fs = FakeFileSystem()
+        let saver = ScreenshotSaver(fileSystem: fs, now: { Date(timeIntervalSince1970: 0) }, timeZone: TimeZone(identifier: "UTC")!)
+        let a = try saver.save(makeSolidImage(width: 10, height: 10), settings: settings())
+        let b = try saver.save(makeSolidImage(width: 10, height: 10), settings: settings())
+        XCTAssertNotEqual(a, b)
+        XCTAssertEqual(fs.files.count, 2)
+    }
+
+    func testJpgSetting() throws {
+        let fs = FakeFileSystem()
+        let saver = ScreenshotSaver(fileSystem: fs, now: { Date(timeIntervalSince1970: 0) }, timeZone: TimeZone(identifier: "UTC")!)
+        let url = try saver.save(makeSolidImage(width: 10, height: 10), settings: settings(format: .jpg))
+        XCTAssertEqual(url.pathExtension, "jpg")
+    }
+}
+
+// MARK: - CaptureCoordinator (FR-1/6/10)
+
+final class CaptureCoordinatorTests: XCTestCase {
+    private func make(permission: Bool = true, image: CGImage? = makeSolidImage(width: 50, height: 40))
+        -> (CaptureCoordinator, FakeEngine, FakeClipboard, FakeFileSystem) {
+        let engine = FakeEngine(); engine.permission = permission; engine.result = image
+        let clip = FakeClipboard(); let fs = FakeFileSystem()
+        let saver = ScreenshotSaver(fileSystem: fs, now: { Date(timeIntervalSince1970: 0) }, timeZone: TimeZone(identifier: "UTC")!)
+        return (CaptureCoordinator(engine: engine, clipboard: clip, saver: saver, settings: { settings() }), engine, clip, fs)
+    }
+
+    func testPermissionDeniedThrowsAndDoesNotCapture() async {
+        let (c, engine, _, _) = make(permission: false)
+        do { _ = try await c.capture(mode: .region); XCTFail("expected throw") }
+        catch { XCTAssertEqual(error as? CaptureError, .permissionDenied) }
+        XCTAssertTrue(engine.requestedModes.isEmpty)
+    }
+
+    func testCancelledCaptureReturnsNil() async throws {
+        let (c, _, _, fs) = make(image: nil)
+        let img = try await c.capture(mode: .region)
+        XCTAssertNil(img)
+        XCTAssertTrue(fs.files.isEmpty)
+    }
+
+    func testCaptureForwardsMode() async throws {
+        let (c, engine, _, _) = make()
+        _ = try await c.capture(mode: .window)
+        XCTAssertEqual(engine.requestedModes, [.window])
+    }
+
+    // FR-10: finish copies to clipboard AND saves
+    func testCompleteCopiesAndSaves() throws {
+        let (c, _, clip, fs) = make()
+        let url = try c.complete(image: makeSolidImage(width: 50, height: 40), annotations: [])
+        XCTAssertEqual(clip.copied.count, 1)
+        XCTAssertNotNil(fs.files[url.path])
+    }
+
+    func testCompleteOutputIncludesAnnotationsAtFullPixelSize() throws {
+        let (c, _, clip, _) = make()
+        let a = Annotation(tool: .pen, style: .default, points: [CGPoint(x: 5, y: 20), CGPoint(x: 45, y: 20)])
+        _ = try c.complete(image: makeSolidImage(width: 50, height: 40), annotations: [a])
+        XCTAssertEqual(clip.copied[0].width, 50)
+        XCTAssertLessThan(pixel(clip.copied[0], x: 25, y: 20).g, 60)
+    }
+
+    // FR-10: cancel leaves no trace
+    func testCancelProducesNothing() {
+        let (c, _, clip, fs) = make()
+        c.cancel()
+        XCTAssertTrue(clip.copied.isEmpty)
+        XCTAssertTrue(fs.files.isEmpty)
+    }
+}
