@@ -33,6 +33,23 @@ final class SelectionGeometryTests: XCTestCase {
         let r = SelectionGeometry.clipped(CGRect(x: 900, y: 700, width: 300, height: 300), to: display)
         XCTAssertEqual(r, CGRect(x: 900, y: 700, width: 100, height: 100))
     }
+
+    // Review gap: selections partly left/above the display (negative coordinates)
+    func testClippedHandlesNegativeOrigin() {
+        let display = CGRect(x: 0, y: 0, width: 1000, height: 800)
+        let r = SelectionGeometry.clipped(CGRect(x: -50, y: -20, width: 100, height: 60), to: display)
+        XCTAssertEqual(r, CGRect(x: 0, y: 0, width: 50, height: 40))
+    }
+
+    func testClippedOutsideDisplayIsEmpty() {
+        let display = CGRect(x: 0, y: 0, width: 1000, height: 800)
+        XCTAssertTrue(SelectionGeometry.clipped(CGRect(x: 2000, y: 2000, width: 10, height: 10), to: display).isEmpty)
+    }
+
+    func testPixelRectWithNegativeOriginExpandsOutward() {
+        let r = SelectionGeometry.pixelRect(for: CGRect(x: -0.3, y: -0.3, width: 1, height: 1), scale: 2)
+        XCTAssertEqual(r, CGRect(x: -1, y: -1, width: 3, height: 3))
+    }
 }
 
 final class FileNamerTests: XCTestCase {
@@ -64,5 +81,18 @@ final class FileNamerTests: XCTestCase {
         XCTAssertEqual(FileNamer.fileName(date: date(), format: .png,
                                           existing: [base, "S-Shot 2026-10-05 14.30.09 (2).png"], timeZone: tz),
                        "S-Shot 2026-10-05 14.30.09 (3).png")
+    }
+
+    func testCollisionSkipsToFirstFreeCounter() {
+        let tz = TimeZone(identifier: "UTC")!
+        let stem = "S-Shot 2026-10-05 14.30.09"
+        let existing: Set<String> = ["\(stem).png", "\(stem) (2).png", "\(stem) (3).png", "\(stem) (4).png"]
+        XCTAssertEqual(FileNamer.fileName(date: date(), format: .png, existing: existing, timeZone: tz), "\(stem) (5).png")
+    }
+
+    func testOtherExtensionDoesNotCollide() {
+        let tz = TimeZone(identifier: "UTC")!
+        XCTAssertEqual(FileNamer.fileName(date: date(), format: .png, existing: ["S-Shot 2026-10-05 14.30.09.jpg"], timeZone: tz),
+                       "S-Shot 2026-10-05 14.30.09.png")
     }
 }

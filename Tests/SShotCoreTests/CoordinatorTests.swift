@@ -15,6 +15,13 @@ final class FakeFileSystem: FileSystem, @unchecked Sendable {
     }
 }
 
+final class FailingFileSystem: FileSystem {
+    struct Failure: Error {}
+    func createDirectory(at url: URL) throws {}
+    func write(_ data: Data, to url: URL) throws { throw Failure() }
+    func fileNames(in url: URL) -> Set<String> { [] }
+}
+
 final class FakeClipboard: Clipboard {
     struct Failure: Error {}
     var copied: [CGImage] = []
@@ -62,6 +69,14 @@ final class ScreenshotSaverTests: XCTestCase {
         let b = try saver.save(makeSolidImage(width: 10, height: 10), settings: settings())
         XCTAssertNotEqual(a, b)
         XCTAssertEqual(fs.files.count, 2)
+    }
+
+    // Review gap: write failures propagate to the caller
+    func testWriteFailureThrows() {
+        let saver = ScreenshotSaver(fileSystem: FailingFileSystem())
+        XCTAssertThrowsError(try saver.save(makeSolidImage(width: 10, height: 10), settings: settings())) {
+            XCTAssertTrue($0 is FailingFileSystem.Failure)
+        }
     }
 
     func testJpgSetting() throws {

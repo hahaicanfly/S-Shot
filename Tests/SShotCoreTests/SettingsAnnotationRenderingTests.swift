@@ -53,6 +53,13 @@ final class SettingsTests: XCTestCase {
         XCTAssertEqual(store.load(), s)
     }
 
+    // Review gap: corrupt stored data falls back to defaults instead of crashing
+    func testCorruptDataFallsBackToDefaults() {
+        let d = freshDefaults()
+        d.set(Data("not json".utf8), forKey: "sshot.settings.v1")
+        XCTAssertEqual(SettingsStore(defaults: d).load(), .defaults())
+    }
+
     func testSystemConflictDetection() {
         XCTAssertTrue(HotkeyConflicts.isSystemShortcut(Hotkey(keyCode: 20, modifiers: [.command, .shift])))
         XCTAssertTrue(HotkeyConflicts.isSystemShortcut(Hotkey(keyCode: 21, modifiers: [.command, .shift])))
