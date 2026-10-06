@@ -2,7 +2,7 @@
 
 | Field | Value |
 |------|-----|
-| Status | in-progress |
+| Status | review |
 | Owner Agent | tech-lead |
 | Branch | feat/sshot-mvp(使用者 2026-10-06 指示先不開 remote;INV-GIT-005 禁疊分支,沿用同一分支) |
 | Created | 2026-10-06 |
@@ -61,7 +61,7 @@ Scope Baseline: target user=S-Shot 使用者 / success metric=§5 acceptance 全
 14. [x] 工具列:選取中改顏色/線寬/字級/遮蔽效果套用到選取標註
 15. [x] 雙擊文字:開啟預填內容的輸入框,確認後替換原標註(一步復原),清空內容等同刪除
 16. [x] MANUAL-CHECKLIST 新增 #42 起的實機項目(各工具移動、角落縮放、箭頭端點、Delete、雙擊文字、改樣式、復原/重做、模糊移動後重新取樣)
-17. [ ] 批次 2 審查、重新打包 `build/S-Shot.app`、文件同步
+17. [x] 批次 2 審查、重新打包 `build/S-Shot.app`、文件同步
 
 ## 5. Verification Strategy
 ```acceptance
@@ -77,7 +77,7 @@ negative: swift build --product NoSuchProductXYZ expect-fail
 - 2026-10-06:批次 1 步驟 1–9 完成(commit a159435)。新增 `Sources/SShotCore/AnnotationEditing.swift`(AnnotationGeometry:命中、控制點、位移、縮放、改樣式);`AnnotationDocument` 改快照式歷史;`DrawingSession` 加編輯手勢/選取/刪除/改樣式/文字重編;`TextDrawing.blockFrame`;App 層僅補 `.replace/.remove` 接線。與原計畫的偏差(已改寫 §4 步驟 5、8):縮放過小改為放棄變更而非夾住;選取在文件變動時一律清除。
 - 2026-10-06:批次 1 審查(`docs/reviews/F-009-batch1-code-review.md`)FAIL,2 個 Warning:W1 復原/重做後選取索引可能指向別的標註;W2 扁橢圓長軸方向命中範圍過大;I4 本進度紀錄未寫入 commit(寫入腳本比對失敗未察覺)。修正:新增 `DrawingSession.documentDidChange()`、橢圓改沿射線估距,各補回歸測試;補寫本紀錄。swift build 0 警告;swift test 154/154。 驗證:fresh-context 複驗 PASS(步驟 10 完成)。
 - 2026-10-06:批次 2 步驟 11–16 完成。`CanvasView`:拖曳中標註以 `hiddenIndex` 排除於已提交圖層、即時預覽;選取虛線框與控制點(螢幕尺寸固定,不隨縮放);追蹤區域 + 懸停游標(macOS 14 無公開斜向縮放游標,控制點用十字游標);`undo()/redo()` 先 `documentDidChange()`;`.remove` 一律清除選取。視窗:Delete/Backspace 刪除(`AnnotatorKeymap.delete`)、Esc 先取消選取、色票/線寬/字級/效果經 `StyleChange` 套用至選取、工具列依選取標註顯示適用選項、雙擊文字重編(編輯中隱藏原標註)。MANUAL-CHECKLIST #42–#50。`build/S-Shot.app` 已重新打包(cdhash 改變,需重新授權螢幕錄製)。swift build 0 警告;swift test 155/155。
-- 2026-10-06:批次 2 審查(`docs/reviews/F-009-batch2-code-review.md`)PASS 但有 3 個 Warning:W1 雙擊文字後原文字與輸入框重疊;W2 重編文字時按工具列撤銷可能覆寫別的標註;W3 選取後換工具/進入 OCR 仍沿用舊選取。修正:`clickHandedOff`、輸入框開著時工具列復原/重做不動文件、`DrawingSession.selectTool` + OCR 開始時取消選取。swift test 156/156。
+- 2026-10-06:批次 2 審查(`docs/reviews/F-009-batch2-code-review.md`)PASS 但有 3 個 Warning:W1 雙擊文字後原文字與輸入框重疊;W2 重編文字時按工具列撤銷可能覆寫別的標註;W3 選取後換工具/進入 OCR 仍沿用舊選取。修正:`clickHandedOff`、輸入框開著時工具列復原/重做不動文件、`DrawingSession.selectTool` + OCR 開始時取消選取。swift test 156/156。 fresh-context 複驗 PASS;採納其 Low 建議(mouseDown 開頭重設 `clickHandedOff`)。收尾:clean build 0 警告;swift test 156/156;acceptance 3/3;`build/S-Shot.app` 重新打包。程式碼完成,待使用者實機跑 MANUAL-CHECKLIST #42–#50。
 
 ## 7. Decision Log
 - DEC-1:復原改為快照式(每步存整份標註陣列)。理由:移動、縮放、刪除、改樣式、改文字都能用同一機制表達,不需為每種操作寫反向操作;標註數量少,記憶體成本可忽略。
@@ -90,6 +90,6 @@ negative: swift build --product NoSuchProductXYZ expect-fail
 - Q2: 編號被刪除後,下一個編號延續最大值 +1(現行行為),不自動重排。如需重排請使用者另提。
 
 ## 9. Handoff Manifest
-- Next agent: tech-lead(批次 1 實作)
+- Next agent: human(重新授權螢幕錄製後實機跑 MANUAL-CHECKLIST #42–#50)
 - Required reading before resuming: 本檔, docs/plans/active/F-008-sshot-v1-1.md §3/§7, Sources/SShotCore/Annotation.swift, Sources/SShotCore/Annotator.swift
-- Current state marker: [HANDOFF: tech-lead-batch1]
+- Current state marker: [HANDOFF: human-manual-verification]

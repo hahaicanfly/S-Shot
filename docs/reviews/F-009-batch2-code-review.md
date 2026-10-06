@@ -26,4 +26,4 @@
 - W2:輸入框開著時工具列復原/重做不動文件(鍵盤 ⌘Z 原本就交給輸入框自己的復原)。
 - W3:新增 `DrawingSession.selectTool(_:)`(換工具即取消選取,測試 `testChoosingAToolDropsTheSelection`),鍵盤與工具列都經由它;進入 OCR 框選時取消選取。
 - 未處理:工具列反映選取標註的樣式(建議項,非計畫範圍,已告知使用者)。
-- 結果:swift build 0 警告;swift test 156/156。待 fresh-context 驗證。
+- 結果:swift build 0 警告;swift test 156/156。fresh-context 複驗 PASS(2026-10-06)。複驗提出 Low:`clickHandedOff` 若 mouseUp 未送達畫布會殘留一次;已於 mouseDown 開頭重設。

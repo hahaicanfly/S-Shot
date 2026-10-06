@@ -79,6 +79,7 @@ final class CanvasView: NSView {
     private func imagePoint(_ e: NSEvent) -> CGPoint { imagePoint(convert(e.locationInWindow, from: nil)) }
 
     override func mouseDown(with event: NSEvent) {
+        clickHandedOff = false // a new press ends any earlier click, even if its mouseUp went elsewhere
         let p = imagePoint(event)
         if event.clickCount == 2, !session.isSelectingText,
            let i = session.textEditTarget(at: p, annotations: document.annotations) {
