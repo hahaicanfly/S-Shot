@@ -30,6 +30,7 @@ final class OverlayController {
 
     private func present() {
         let mouse = NSEvent.mouseLocation
+        var key: (OverlayWindow, OverlayView)?
         for screen in NSScreen.screens {
             guard let display = machine.displays.first(where: { $0.id == SCKEngine.displayID(of: screen) }) else { continue }
             let view = OverlayView(frame: CGRect(origin: .zero, size: screen.frame.size), display: display, controller: self)
@@ -44,13 +45,13 @@ final class OverlayController {
             w.setFrame(screen.frame, display: true)
             windows.append(w)
             w.orderFrontRegardless()
-            if NSMouseInRect(mouse, screen.frame, false) {
-                NSApp.activate(ignoringOtherApps: true)
-                w.makeKeyAndOrderFront(nil)
-                w.makeFirstResponder(view)
-            }
+            if key == nil || NSMouseInRect(mouse, screen.frame, false) { key = (w, view) }
         }
-        if windows.isEmpty { finish(.cancelled) }
+        // The overlay under the pointer takes keyboard focus (Esc); any overlay if the pointer is on no screen frame.
+        guard let (keyWindow, keyView) = key else { return finish(.cancelled) }
+        NSApp.activate(ignoringOtherApps: true)
+        keyWindow.makeKeyAndOrderFront(nil)
+        keyWindow.makeFirstResponder(keyView)
     }
 
     // MARK: Event forwarding (global points)
@@ -74,7 +75,7 @@ final class OverlayController {
     private func finish(_ result: SelectionResult) {
         guard let continuation else { return }
         self.continuation = nil
-        windows.forEach { $0.orderOut(nil) }
+        windows.forEach { $0.orderOut(nil); $0.contentView = nil } // views hold the controller strongly
         windows.removeAll()
         NSCursor.arrow.set()
         continuation.resume(returning: result)
@@ -103,7 +104,9 @@ final class OverlayWindow: NSWindow {
 @MainActor
 final class OverlayView: NSView {
     private let display: DisplayInfo
-    private unowned let controller: OverlayController
+    /// Strong on purpose: while the overlay is up, its views are the only owners of the controller
+    /// (`run` returns only when it finishes). `finish()` drops the windows, which breaks the cycle.
+    private let controller: OverlayController
     private static let magnifierSource: CGFloat = 16   // points sampled around the pointer
     private static let magnifierSize: CGFloat = 128    // points on screen
 
