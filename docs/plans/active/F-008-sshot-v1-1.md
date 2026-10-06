@@ -59,14 +59,14 @@ Scope Baseline: target user=S-Shot 使用者 / success metric=§5 acceptance 全
 16. [x] 批次 2 審查
 
 ### 批次 3 — 擷取與輸出(清單 6、7、10、11、12、15、16)
-17. [ ] [23] `SelectionStateMachine`(Core):拖曳/Esc/最小尺寸/視窗命中測試,覆蓋層只轉送事件與繪製
-18. [ ] [7] 跨螢幕區域選取:每個螢幕一個覆蓋層,全域座標選取;Core 計算各螢幕裁切與合成位置(混合縮放以最高 scale 輸出)
-19. [ ] [6] 選取時顯示尺寸(像素)與游標放大鏡;區域模式改為「先凍結畫面再選取」(見 DEC-1)
-20. [ ] [10] 完成後動作設定:複製+存檔 / 只複製 / 只存檔;可選跳過標註直接輸出
-21. [ ] [11] 選單列「最近截圖」(5 筆,點擊在 Finder 顯示,檔案已刪除時自動移除);`RecentCaptures` 放 Core
-22. [ ] [12] 視窗截圖陰影選項(預設不含)
-23. [ ] [16] 延時截圖 3 / 5 / 10 秒(選單觸發;區域模式先選範圍再倒數);`CountdownTimer` 放 Core,選單列圖示顯示倒數
-24. [ ] [15] 開機自動啟動(SMAppService,設定頁開關)
+17. [x] [23] `SelectionStateMachine`(Core):拖曳/Esc/最小尺寸/視窗命中測試,覆蓋層只轉送事件與繪製
+18. [x] [7] 跨螢幕區域選取:每個螢幕一個覆蓋層,全域座標選取;Core 計算各螢幕裁切與合成位置(混合縮放以最高 scale 輸出)
+19. [x] [6] 選取時顯示尺寸(像素)與游標放大鏡;區域模式改為「先凍結畫面再選取」(見 DEC-1)
+20. [x] [10] 完成後動作設定:複製+存檔 / 只複製 / 只存檔;可選跳過標註直接輸出
+21. [x] [11] 選單列「最近截圖」(5 筆,點擊在 Finder 顯示,檔案已刪除時自動移除);`RecentCaptures` 放 Core
+22. [x] [12] 視窗截圖陰影選項(預設不含)
+23. [x] [16] 延時截圖 3 / 5 / 10 秒(選單觸發;區域模式先選範圍再倒數);`CountdownTimer` 放 Core,選單列圖示顯示倒數
+24. [x] [15] 開機自動啟動(SMAppService,設定頁開關)
 25. [ ] 批次 3 審查、MANUAL-CHECKLIST 重整(標註哪些已改為自動測試)、文件同步
 
 ## 5. Verification Strategy
@@ -85,12 +85,15 @@ negative: swift build --product NoSuchProductXYZ expect-fail
 - [2026-10-06 11:00] code-reviewer 批次 1 Pass(0/0/5,docs/reviews/F-008-batch1-code-review.md,Core 覆蓋率 94.59%);採納建議 2/3/5;65 tests 綠燈
 - [2026-10-06 13:30] tech-lead 批次 2 步驟 8-15 完成:DrawingSession/AnnotatorKeymap/Zoom/Redaction/OCR 於 Core,98 tests 綠燈;手動清單新增 #27-#33;待批次 2 審查
 - [2026-10-06 14:30] code-reviewer 批次 2 Conditional Pass(0/3/8,Core 覆蓋率 95.60%);3 項 Warning 修正並經 fresh-context 驗證 PASS;101 tests 綠燈
+- [2026-10-06 16:30] tech-lead 批次 3 步驟 17-24 完成:SelectionStateMachine/RegionComposer/Countdown/OutputAction/RecentCaptures 於 Core,124 tests 綠燈,Core 行覆蓋率 96.05%;MANUAL-CHECKLIST 重整(標示已自動化邏輯)並新增 #34-#41;TECHNICAL-REFERENCE 同步;待批次 3 審查
 
 ## 7. Decision Log
 - DEC-1: 區域模式改為「先凍結畫面再選取」:放大鏡需要畫面影像、跨螢幕合成需要所有螢幕影像,且可省去覆蓋層消失前的 150ms 等待;代價是選取期間畫面不再即時更新(下拉選單類畫面反而更容易截到)。
 - DEC-2: 完成提示用 App 內 HUD,不用系統通知(免通知權限,ad-hoc 簽章下也穩定)。
 - DEC-3: 視窗截圖預設不綁快捷鍵(使用者 2026-10-06 決定);⌥⇧5 保留給未來的螢幕錄影,指定時提示。
 - DEC-5: 標註手勢(拖曳→標註、編號、文字放置、OCR 框選)與按鍵對應放 Core(DrawingSession / AnnotatorKeymap),畫布與視窗只轉送事件;OCR 辨識底圖(不含標註)。
+- DEC-6: CaptureEngine 拆為 select / capture,延時流程(先選再倒數再擷取新畫面)由 CaptureCoordinator 決定;倒數結束送 tick(0) 讓 UI 在擷取前恢復圖示。
+- DEC-7: 開機自啟狀態以 SMAppService 為準,不寫入 Settings(避免兩份真相)。
 - DEC-4: 已儲存在 UserDefaults 的舊快捷鍵設定不強制覆寫(尊重使用者自訂);僅未儲存過的安裝套用新預設。設定頁提供「恢復預設」。
 
 ## 8. Open Questions
