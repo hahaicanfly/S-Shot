@@ -71,19 +71,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func showAnnotator(_ image: CGImage, scale: CGFloat) {
+        let session = coordinator.makeOutputSession(image: image, scale: scale)
         let controller = AnnotationWindowController(image: image, scale: scale) { [weak self] annotations in
             guard let self else { return false }
             do {
-                _ = try self.coordinator.complete(image: image, annotations: annotations, scale: scale)
+                let result = try session.complete(annotations: annotations)
+                self.showOutputHUD(result)
                 return true
             } catch {
-                self.showError("輸出失敗(視窗保留,可重試):\(error.localizedDescription)")
+                self.showError("輸出失敗(視窗保留,重試只會補做失敗的步驟):\(error.localizedDescription)")
                 return false
             }
         }
         controller.onClose = { [weak self] in self?.annotator = nil }
         annotator = controller
         controller.show()
+    }
+
+    private func showOutputHUD(_ result: OutputResult) {
+        guard let url = result.savedURL else {
+            HUD.shared.show("已複製到剪貼簿")
+            return
+        }
+        HUD.shared.show(result.copied ? "已複製並儲存" : "已儲存", actionTitle: "在 Finder 中顯示", duration: .seconds(5)) {
+            NSWorkspace.shared.activateFileViewerSelecting([url])
+        }
     }
 
     private func showPermissionAlert() {
