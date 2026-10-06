@@ -2,7 +2,7 @@
 
 | Field | Value |
 |------|-----|
-| Status | in_progress |
+| Status | review |
 | Owner Agent | tech-lead |
 | Branch | feat/sshot-mvp(使用者 2026-10-06 選「單一計畫,分批但不開 PR」;無 remote,INV-GIT-005 禁疊分支) |
 | Created | 2026-10-06 |
@@ -67,7 +67,7 @@ Scope Baseline: target user=S-Shot 使用者 / success metric=§5 acceptance 全
 22. [x] [12] 視窗截圖陰影選項(預設不含)
 23. [x] [16] 延時截圖 3 / 5 / 10 秒(選單觸發;區域模式先選範圍再倒數);`CountdownTimer` 放 Core,選單列圖示顯示倒數
 24. [x] [15] 開機自動啟動(SMAppService,設定頁開關)
-25. [ ] 批次 3 審查、MANUAL-CHECKLIST 重整(標註哪些已改為自動測試)、文件同步
+25. [x] 批次 3 審查、MANUAL-CHECKLIST 重整(標註哪些已改為自動測試)、文件同步
 
 ## 5. Verification Strategy
 ```acceptance
@@ -86,6 +86,7 @@ negative: swift build --product NoSuchProductXYZ expect-fail
 - [2026-10-06 13:30] tech-lead 批次 2 步驟 8-15 完成:DrawingSession/AnnotatorKeymap/Zoom/Redaction/OCR 於 Core,98 tests 綠燈;手動清單新增 #27-#33;待批次 2 審查
 - [2026-10-06 14:30] code-reviewer 批次 2 Conditional Pass(0/3/8,Core 覆蓋率 95.60%);3 項 Warning 修正並經 fresh-context 驗證 PASS;101 tests 綠燈
 - [2026-10-06 16:30] tech-lead 批次 3 步驟 17-24 完成:SelectionStateMachine/RegionComposer/Countdown/OutputAction/RecentCaptures 於 Core,124 tests 綠燈,Core 行覆蓋率 96.05%;MANUAL-CHECKLIST 重整(標示已自動化邏輯)並新增 #34-#41;TECHNICAL-REFERENCE 同步;待批次 3 審查
+- [2026-10-06 17:30] code-reviewer 批次 3 Conditional Pass(0/2/6,docs/reviews/F-008-batch3-code-review.md);2 項 Warning 修正並經 fresh-context 驗證 PASS(含覆蓋層物件生命週期分析);126 tests 綠燈,Core 行覆蓋率 96%;狀態改 review,待人工 MANUAL-CHECKLIST 與開 PR
 
 ## 7. Decision Log
 - DEC-1: 區域模式改為「先凍結畫面再選取」:放大鏡需要畫面影像、跨螢幕合成需要所有螢幕影像,且可省去覆蓋層消失前的 150ms 等待;代價是選取期間畫面不再即時更新(下拉選單類畫面反而更容易截到)。
@@ -101,6 +102,6 @@ negative: swift build --product NoSuchProductXYZ expect-fail
 - Q2: SMAppService 對 ad-hoc 簽章、放在 build/ 的 App 是否可註冊 [UNCONFIRMED];不可行時設定頁顯示原因,並列入第 19 項正式簽章後再驗。
 
 ## 9. Handoff Manifest
-- Next agent: tech-lead
+- Next agent: human(MANUAL-CHECKLIST #1-#41 → 設定 git remote → F-006/F-007/F-008 合併 PR → merge 後三份計畫歸檔)
 - Required reading before resuming: 本檔, docs/specs/SPEC-sshot.md, docs/reviews/F-007-code-review.md
-- Current state marker: [HANDOFF: tech-lead]
+- Current state marker: [HANDOFF: human-pr-review]

@@ -50,3 +50,11 @@
 - Tests: PASS (124 passed, 0 failed)
 
 [HANDOFF: implementer]
+
+## Fix verification
+
+- W1 已修復:`Coordinator.swift` 倒數 catch 路徑呼叫 `engine.discardSelection()` 後再 rethrow;`SCKEngine.swift:50` 實作為 `frozen.take()`;新測試 `testCancelledCountdownDiscardsSelectionAndSkipsCapture` 驗證 log 為 select, discard。其他路徑:delay==0 時 `capture(.region)` 於任何 throw 前先 `frozen.take()`(SCKEngine.swift:60);權限檢查在 select 之前;select 內 `captureDisplays` 丟錯發生在 `store` 之前;overlay 不回應 Task 取消(continuation 必回傳)。無殘留洩漏,僅「delay>0 且 select 後、倒數前」無其他 await 點。
+- W2 已修復:`Overlay.swift` present() 以 `key == nil || 滑鼠在該螢幕` 選定鍵盤焦點視窗,迴圈後統一 activate/makeKey;無視窗則 finish(.cancelled)。
+- 生命週期:修改前 controller 只被 `run` 的區域變數持有,最後使用在 await 之前,Swift 可提前釋放,unowned 視圖有 use-after-free 風險;修改後 window→view→controller 強參考,finish 以 `contentView = nil` + `windows.removeAll()` 斷環。finish 以 `guard continuation` 保證僅 resume 一次;resume 後 controller 於 run 返回後釋放。mouseUp→finish 中視圖被 contentView=nil 釋放時,AppKit 事件分派仍持有該視圖,且 `controller.up` 之後視圖不再存取 self,安全(此項為推論,未做執行期驗證)。
+- 新測試 testActionChangedBetweenRetriesAddsOnlyMissingStep 正確。
+- swift build 0 warning;swift test 126 通過 0 失敗;acceptance-run 3/3 PASS。結論:PASS。
