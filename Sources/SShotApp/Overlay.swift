@@ -2,42 +2,82 @@ import AppKit
 import CoreGraphics
 import SShotCore
 
-/// Full-screen transparent overlay used for region selection (FR-1) and window picking (FR-3).
+/// One transparent overlay window per display (FR-1, FR-3, FR-22, FR-27). Selection logic lives in
+/// `SelectionStateMachine` (SShotCore); the views only convert coordinates, forward events and draw.
 @MainActor
 final class OverlayController {
-    enum Result { case region(CGRect), window(CGWindowID), cancelled }
+    private var machine: SelectionStateMachine
+    private let frozen: [UInt32: CGImage]
+    private var windows: [OverlayWindow] = []
+    private var continuation: CheckedContinuation<SelectionResult, Never>?
 
-    struct WindowInfo { let id: CGWindowID; let bounds: CGRect } // bounds in global top-left coordinates
+    private init(machine: SelectionStateMachine, frozen: [UInt32: CGImage]) {
+        self.machine = machine
+        self.frozen = frozen
+    }
 
-    private var window: OverlayWindow?
+    /// Shows overlays on every display and returns the user's choice.
+    /// `frozen` holds per-display captures to show instead of the live screen (region mode).
+    static func run(mode: CaptureMode, displays: [DisplayInfo], frozen: [UInt32: CGImage] = [:],
+                    windows: [WindowInfo] = []) async -> SelectionResult {
+        let controller = OverlayController(machine: SelectionStateMachine(mode: mode, displays: displays, windows: windows),
+                                           frozen: frozen)
+        return await withCheckedContinuation { cont in
+            controller.continuation = cont
+            controller.present()
+        }
+    }
 
-    func run(mode: CaptureMode, on screen: NSScreen) async -> Result {
-        await withCheckedContinuation { cont in
-            let displayID = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as! CGDirectDisplayID
-            let origin = CGDisplayBounds(displayID).origin
-            let view = OverlayView(frame: CGRect(origin: .zero, size: screen.frame.size))
-            view.mode = mode
-            view.screenOrigin = origin
-            view.windows = mode == .window ? Self.visibleWindows() : []
+    private func present() {
+        let mouse = NSEvent.mouseLocation
+        for screen in NSScreen.screens {
+            guard let display = machine.displays.first(where: { $0.id == SCKEngine.displayID(of: screen) }) else { continue }
+            let view = OverlayView(frame: CGRect(origin: .zero, size: screen.frame.size), display: display, controller: self)
             let w = OverlayWindow(contentRect: screen.frame, styleMask: .borderless, backing: .buffered, defer: false)
             w.level = .screenSaver
             w.isOpaque = false
             w.backgroundColor = .clear
             w.hasShadow = false
             w.acceptsMouseMovedEvents = true
+            w.isReleasedWhenClosed = false
             w.contentView = view
             w.setFrame(screen.frame, display: true)
-            self.window = w
-            view.onFinish = { [weak self] result in
-                self?.window?.orderOut(nil)
-                self?.window = nil
-                NSCursor.arrow.set()
-                cont.resume(returning: result)
+            windows.append(w)
+            w.orderFrontRegardless()
+            if NSMouseInRect(mouse, screen.frame, false) {
+                NSApp.activate(ignoringOtherApps: true)
+                w.makeKeyAndOrderFront(nil)
+                w.makeFirstResponder(view)
             }
-            NSApp.activate(ignoringOtherApps: true)
-            w.makeKeyAndOrderFront(nil)
-            w.makeFirstResponder(view)
         }
+        if windows.isEmpty { finish(.cancelled) }
+    }
+
+    // MARK: Event forwarding (global points)
+
+    var state: SelectionStateMachine { machine }
+    func frozenImage(for id: UInt32) -> CGImage? { frozen[id] }
+
+    func moved(_ p: CGPoint) { machine.mouseMoved(to: p); redraw() }
+    func down(_ p: CGPoint) { if let r = machine.mouseDown(at: p) { finish(r) } else { redraw() } }
+    func dragged(_ p: CGPoint) { machine.mouseDragged(to: p); redraw() }
+    func up(_ p: CGPoint) { if let r = machine.mouseUp(at: p) { finish(r) } }
+    func key(_ code: UInt16) -> Bool {
+        guard let r = machine.keyDown(keyCode: code) else { return false }
+        finish(r)
+        return true
+    }
+    func rightDown() { finish(machine.rightMouseDown()) }
+
+    private func redraw() { windows.forEach { $0.contentView?.needsDisplay = true } }
+
+    private func finish(_ result: SelectionResult) {
+        guard let continuation else { return }
+        self.continuation = nil
+        windows.forEach { $0.orderOut(nil) }
+        windows.removeAll()
+        NSCursor.arrow.set()
+        continuation.resume(returning: result)
     }
 
     static func visibleWindows() -> [WindowInfo] {
@@ -60,73 +100,109 @@ final class OverlayWindow: NSWindow {
     override var canBecomeKey: Bool { true }
 }
 
+@MainActor
 final class OverlayView: NSView {
-    var mode: CaptureMode = .region
-    var screenOrigin: CGPoint = .zero
-    var windows: [OverlayController.WindowInfo] = []
-    var onFinish: ((OverlayController.Result) -> Void)?
+    private let display: DisplayInfo
+    private unowned let controller: OverlayController
+    private static let magnifierSource: CGFloat = 16   // points sampled around the pointer
+    private static let magnifierSize: CGFloat = 128    // points on screen
 
-    private var start: CGPoint?
-    private var current: CGPoint?
-    private var hovered: OverlayController.WindowInfo?
+    init(frame: CGRect, display: DisplayInfo, controller: OverlayController) {
+        self.display = display
+        self.controller = controller
+        super.init(frame: frame)
+        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseMoved, .activeAlways, .inVisibleRect], owner: self))
+    }
+    required init?(coder: NSCoder) { fatalError() }
 
     override var isFlipped: Bool { true }
     override var acceptsFirstResponder: Bool { true }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     override func resetCursorRects() { addCursorRect(bounds, cursor: .crosshair) }
 
-    private func point(_ e: NSEvent) -> CGPoint { convert(e.locationInWindow, from: nil) }
+    /// View points are this display's points; global = local + display origin (both top-left origin).
+    /// This also holds for drags that leave the window, so a selection can span displays.
+    private func global(_ e: NSEvent) -> CGPoint {
+        let p = convert(e.locationInWindow, from: nil)
+        return CGPoint(x: p.x + display.bounds.minX, y: p.y + display.bounds.minY)
+    }
+    private func local(_ r: CGRect) -> CGRect { r.offsetBy(dx: -display.bounds.minX, dy: -display.bounds.minY) }
 
     override func keyDown(with event: NSEvent) {
-        if event.keyCode == 53 { onFinish?(.cancelled) } else { super.keyDown(with: event) }
+        if !controller.key(event.keyCode) { super.keyDown(with: event) }
     }
-
-    override func mouseMoved(with event: NSEvent) {
-        guard mode == .window else { return }
-        let p = point(event)
-        let global = CGPoint(x: p.x + screenOrigin.x, y: p.y + screenOrigin.y)
-        hovered = windows.first { $0.bounds.contains(global) }
-        needsDisplay = true
-    }
-
-    override func mouseDown(with event: NSEvent) {
-        if mode == .window {
-            if let h = hovered { onFinish?(.window(h.id)) } else { onFinish?(.cancelled) }
-            return
-        }
-        start = point(event); current = start
-        needsDisplay = true
-    }
-
-    override func mouseDragged(with event: NSEvent) {
-        guard mode == .region else { return }
-        current = point(event)
-        needsDisplay = true
-    }
-
-    override func mouseUp(with event: NSEvent) {
-        guard mode == .region, let s = start else { return }
-        let rect = SelectionGeometry.normalizedRect(from: s, to: point(event))
-        if SelectionGeometry.isValid(rect) { onFinish?(.region(rect)) } else { onFinish?(.cancelled) }
-    }
-
-    override func rightMouseDown(with event: NSEvent) { onFinish?(.cancelled) }
+    override func mouseMoved(with event: NSEvent) { controller.moved(global(event)) }
+    override func mouseDown(with event: NSEvent) { controller.down(global(event)) }
+    override func mouseDragged(with event: NSEvent) { controller.dragged(global(event)) }
+    override func mouseUp(with event: NSEvent) { controller.up(global(event)) }
+    override func rightMouseDown(with event: NSEvent) { controller.rightDown() }
 
     override func draw(_ dirtyRect: NSRect) {
-        var highlight: CGRect?
-        if mode == .region, let s = start, let c = current { highlight = SelectionGeometry.normalizedRect(from: s, to: c) }
-        if mode == .window, let h = hovered {
-            highlight = CGRect(x: h.bounds.minX - screenOrigin.x, y: h.bounds.minY - screenOrigin.y,
-                               width: h.bounds.width, height: h.bounds.height)
+        let state = controller.state
+        let frozen = controller.frozenImage(for: display.id)
+        if let frozen {
+            NSImage(cgImage: frozen, size: bounds.size).draw(in: bounds, from: .zero, operation: .copy,
+                                                             fraction: 1, respectFlipped: true, hints: nil)
+        }
+        let highlight: CGRect? = switch state.mode {
+        case .window: state.hovered.map { local($0.bounds) }
+        default: state.dragRect.map(local)
         }
         let dim = NSBezierPath(rect: bounds)
         if let r = highlight { dim.append(NSBezierPath(rect: r)); dim.windingRule = .evenOdd }
         NSColor.black.withAlphaComponent(0.3).setFill()
         dim.fill()
         if let r = highlight {
-            (mode == .window ? NSColor.systemBlue : NSColor.white).setStroke()
+            (state.mode == .window ? NSColor.systemBlue : NSColor.white).setStroke()
             let border = NSBezierPath(rect: r); border.lineWidth = 1.5; border.stroke()
-            if mode == .window { NSColor.systemBlue.withAlphaComponent(0.15).setFill(); NSBezierPath(rect: r).fill() }
+            if state.mode == .window { NSColor.systemBlue.withAlphaComponent(0.15).setFill(); NSBezierPath(rect: r).fill() }
         }
+        if let r = highlight, let label = state.sizeLabel { drawLabel(label, below: r) }
+        if state.mode == .region, let frozen, let p = state.pointer, display.bounds.contains(p) {
+            drawMagnifier(frozen, at: CGPoint(x: p.x - display.bounds.minX, y: p.y - display.bounds.minY))
+        }
+    }
+
+    /// FR-22: "W × H" under the selection's bottom-right corner (kept inside the screen).
+    private func drawLabel(_ text: String, below r: CGRect) {
+        let attrs: [NSAttributedString.Key: Any] = [.font: NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .medium),
+                                                    .foregroundColor: NSColor.white]
+        let size = (text as NSString).size(withAttributes: attrs)
+        var box = CGRect(x: r.maxX - size.width - 12, y: r.maxY + 6, width: size.width + 12, height: size.height + 6)
+        if box.maxY > bounds.maxY { box.origin.y = r.maxY - box.height - 6 }
+        box.origin.x = max(bounds.minX + 4, box.origin.x)
+        NSColor.black.withAlphaComponent(0.75).setFill()
+        NSBezierPath(roundedRect: box, xRadius: 4, yRadius: 4).fill()
+        (text as NSString).draw(at: CGPoint(x: box.minX + 6, y: box.minY + 3), withAttributes: attrs)
+    }
+
+    /// FR-22: enlarged pixels around the pointer, offset so it never covers the pointer itself.
+    private func drawMagnifier(_ frozen: CGImage, at p: CGPoint) {
+        let s = Self.magnifierSource, m = Self.magnifierSize
+        let source = SelectionGeometry.clipped(
+            SelectionGeometry.pixelRect(for: CGRect(x: p.x - s / 2, y: p.y - s / 2, width: s, height: s), scale: display.scale),
+            to: CGRect(x: 0, y: 0, width: frozen.width, height: frozen.height))
+        guard !source.isEmpty, let crop = frozen.cropping(to: source),
+              let ctx = NSGraphicsContext.current?.cgContext else { return }
+        var frame = CGRect(x: p.x + 20, y: p.y + 20, width: m, height: m)
+        if frame.maxX > bounds.maxX { frame.origin.x = p.x - 20 - m }
+        if frame.maxY > bounds.maxY { frame.origin.y = p.y - 20 - m }
+        ctx.saveGState()
+        ctx.addEllipse(in: frame)
+        ctx.clip()
+        ctx.interpolationQuality = .none
+        // Flipped view: draw the image upright by flipping locally around the frame.
+        ctx.translateBy(x: 0, y: frame.minY + frame.maxY)
+        ctx.scaleBy(x: 1, y: -1)
+        ctx.draw(crop, in: frame)
+        ctx.restoreGState()
+        NSColor.systemRed.withAlphaComponent(0.8).setStroke()
+        let cross = NSBezierPath()
+        cross.move(to: CGPoint(x: frame.midX, y: frame.minY)); cross.line(to: CGPoint(x: frame.midX, y: frame.maxY))
+        cross.move(to: CGPoint(x: frame.minX, y: frame.midY)); cross.line(to: CGPoint(x: frame.maxX, y: frame.midY))
+        cross.lineWidth = 1
+        cross.stroke()
+        NSColor.white.setStroke()
+        let ring = NSBezierPath(ovalIn: frame); ring.lineWidth = 2; ring.stroke()
     }
 }

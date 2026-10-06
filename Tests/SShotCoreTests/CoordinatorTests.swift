@@ -4,6 +4,8 @@ import CoreGraphics
 
 // MARK: - Fakes
 
+final class Recorder: @unchecked Sendable { var items: [String] = [] }
+
 final class FakeFileSystem: FileSystem, @unchecked Sendable {
     var directories: Set<String> = []
     var files: [String: Data] = [:]
@@ -41,9 +43,18 @@ final class FakeEngine: CaptureEngine, @unchecked Sendable {
     var result: CGImage?
     var scale: CGFloat = 1
     var requestedModes: [CaptureMode] = []
+    var target: CaptureTarget? = .display(1)
+    var captures: [(CaptureTarget, Bool)] = []
+    var log: [String] = []
     func hasPermission() -> Bool { permission }
-    func capture(mode: CaptureMode) async throws -> CapturedImage? {
+    func select(mode: CaptureMode) async throws -> CaptureTarget? {
         requestedModes.append(mode)
+        log.append("select")
+        return result == nil ? nil : target
+    }
+    func capture(_ target: CaptureTarget, fresh: Bool) async throws -> CapturedImage? {
+        captures.append((target, fresh))
+        log.append("capture(fresh: \(fresh))")
         return result.map { CapturedImage(image: $0, scale: scale) }
     }
 }
@@ -124,6 +135,37 @@ final class CaptureCoordinatorTests: XCTestCase {
         let captured = try await c.capture(mode: .fullScreen)
         XCTAssertEqual(captured?.scale, 2)
         XCTAssertEqual(captured?.image.width, 50)
+    }
+
+    // FR-26: select first, then count down, then capture a fresh frame.
+    func testDelayedCaptureSelectsThenCountsDownThenCapturesFresh() async throws {
+        let (c, engine, _, _) = make()
+        engine.target = .region(CGRect(x: 1, y: 2, width: 30, height: 40))
+        let sleeps = Recorder()
+        let countdown = Countdown(sleep: { sleeps.items.append("\($0)") })
+        var ticks: [Int] = []
+        _ = try await c.capture(mode: .region, delay: 3, countdown: countdown) { n in
+            ticks.append(n); engine.log.append("tick \(n)")
+        }
+        XCTAssertEqual(ticks, [3, 2, 1])
+        XCTAssertEqual(sleeps.items.count, 3)
+        XCTAssertEqual(engine.log, ["select", "tick 3", "tick 2", "tick 1", "capture(fresh: true)"])
+        XCTAssertEqual(engine.captures.first?.0, .region(CGRect(x: 1, y: 2, width: 30, height: 40)))
+    }
+
+    func testImmediateCaptureReusesWhatWasSelected() async throws {
+        let (c, engine, _, _) = make()
+        _ = try await c.capture(mode: .fullScreen)
+        XCTAssertEqual(engine.log, ["select", "capture(fresh: false)"])
+    }
+
+    func testCancelledSelectionSkipsCountdown() async throws {
+        let (c, engine, _, _) = make(image: nil)
+        var ticks: [Int] = []
+        let out = try await c.capture(mode: .region, delay: 5, countdown: Countdown(sleep: { _ in })) { ticks.append($0) }
+        XCTAssertNil(out)
+        XCTAssertTrue(ticks.isEmpty)
+        XCTAssertTrue(engine.captures.isEmpty)
     }
 
     func testCaptureForwardsMode() async throws {

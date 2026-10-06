@@ -18,10 +18,35 @@ public struct CapturedImage: Sendable {
     public init(image: CGImage, scale: CGFloat) { self.image = image; self.scale = scale }
 }
 
+/// What the user chose to capture. Regions are in global coordinates (top-left origin, points).
+public enum CaptureTarget: Equatable, Sendable {
+    case display(UInt32)
+    case region(CGRect)
+    case window(UInt32)
+}
+
 public protocol CaptureEngine: Sendable {
     func hasPermission() -> Bool
-    /// Returns nil when the user cancelled.
-    func capture(mode: CaptureMode) async throws -> CapturedImage?
+    /// Lets the user pick a target (overlay for region/window; full screen resolves at once). nil = cancelled.
+    func select(mode: CaptureMode) async throws -> CaptureTarget?
+    /// `fresh` re-samples the screen (after a delay) instead of reusing the frame shown while selecting.
+    func capture(_ target: CaptureTarget, fresh: Bool) async throws -> CapturedImage?
+}
+
+/// Delayed-capture countdown (FR-26); sleep is injectable for tests.
+public struct Countdown: Sendable {
+    private let sleep: @Sendable (Duration) async throws -> Void
+    public init(sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }) {
+        self.sleep = sleep
+    }
+
+    /// Calls `tick(n)` for n = seconds…1, waiting one second after each.
+    public func run(seconds: Int, isolation: isolated (any Actor)? = #isolation, tick: (Int) -> Void) async throws {
+        for n in stride(from: seconds, through: 1, by: -1) {
+            tick(n)
+            try await sleep(.seconds(1))
+        }
+    }
 }
 
 public enum CaptureError: Error, Equatable { case permissionDenied }
@@ -79,10 +104,16 @@ public final class CaptureCoordinator {
         self.engine = engine; self.clipboard = clipboard; self.saver = saver; self.settings = settings
     }
 
-    /// Runs on the caller's actor so the (non-Sendable) coordinator never crosses isolation domains.
-    public func capture(mode: CaptureMode, isolation: isolated (any Actor)? = #isolation) async throws -> CapturedImage? {
+    /// Select → optional countdown → capture (FR-26). Runs on the caller's actor so the
+    /// (non-Sendable) coordinator never crosses isolation domains; `onTick` is called there too.
+    public func capture(mode: CaptureMode, delay: Int = 0, countdown: Countdown = Countdown(),
+                        isolation: isolated (any Actor)? = #isolation,
+                        onTick: (Int) -> Void = { _ in }) async throws -> CapturedImage? {
         guard engine.hasPermission() else { throw CaptureError.permissionDenied }
-        return try await engine.capture(mode: mode)
+        guard let target = try await engine.select(mode: mode) else { return nil }
+        guard delay > 0 else { return try await engine.capture(target, fresh: false) }
+        try await countdown.run(seconds: delay, tick: onTick)
+        return try await engine.capture(target, fresh: true)
     }
 
     /// One "Done" flow per annotator window; supports retrying after a partial failure (FR-10).

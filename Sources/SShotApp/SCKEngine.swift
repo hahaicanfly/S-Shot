@@ -2,71 +2,106 @@ import AppKit
 import ScreenCaptureKit
 import SShotCore
 
-enum EngineError: Error { case displayNotFound, windowNotFound }
+enum EngineError: Error { case displayNotFound, windowNotFound, regionOutsideDisplays }
 
-/// ScreenCaptureKit-backed engine (macOS 14+).
+/// Frames captured just before region selection, shown frozen under the overlay and cropped afterwards.
+private actor FrozenFrames {
+    private var displays: [DisplayInfo] = []
+    private var images: [UInt32: CGImage] = [:]
+    func store(_ displays: [DisplayInfo], _ images: [UInt32: CGImage]) { self.displays = displays; self.images = images }
+    func take() -> ([DisplayInfo], [UInt32: CGImage]) {
+        defer { displays = []; images = [:] }
+        return (displays, images)
+    }
+}
+
+/// ScreenCaptureKit-backed engine (macOS 14+). Decisions about what to capture live in SShotCore
+/// (`SelectionStateMachine`, `RegionComposer`, `CaptureCoordinator`); this is the system adapter.
 final class SCKEngine: CaptureEngine, Sendable {
+    private let frozen = FrozenFrames()
+
     func hasPermission() -> Bool { CGPreflightScreenCaptureAccess() }
 
-    func capture(mode: CaptureMode) async throws -> CapturedImage? {
-        // Only Sendable values (display id, scale) leave the main actor; NSScreen stays on it.
-        let (displayID, scale) = await MainActor.run { () -> (CGDirectDisplayID, CGFloat) in
-            let screen = Self.screenUnderMouse()
-            return (Self.displayID(of: screen), screen.backingScaleFactor)
-        }
-
+    func select(mode: CaptureMode) async throws -> CaptureTarget? {
         switch mode {
         case .fullScreen:
-            return CapturedImage(image: try await captureDisplay(displayID, scale: scale), scale: scale)
-
+            return .display(await MainActor.run { Self.displayID(of: Self.screenUnderMouse()) })
         case .region:
-            let result = await Self.pick(.region, displayID: displayID)
-            guard case .region(let rect) = result else { return nil }
-            try? await Task.sleep(nanoseconds: 150_000_000) // let the overlay disappear
-            let full = try await captureDisplay(displayID, scale: scale)
-            let px = SelectionGeometry.clipped(SelectionGeometry.pixelRect(for: rect, scale: scale),
-                                               to: CGRect(x: 0, y: 0, width: full.width, height: full.height))
-            return full.cropping(to: px).map { CapturedImage(image: $0, scale: scale) }
-
+            // DEC-1: freeze first so the magnifier and cross-display composition use what the user sees.
+            let displays = await MainActor.run { Self.displays() }
+            let images = try await captureDisplays(displays)
+            await frozen.store(displays, images)
+            let result = await OverlayController.run(mode: .region, displays: displays, frozen: images)
+            guard case .region(let rect) = result else { _ = await frozen.take(); return nil }
+            return .region(rect)
         case .window:
-            let result = await Self.pick(.window, displayID: displayID)
-            guard case .window(let id) = result else { return nil }
-            try? await Task.sleep(nanoseconds: 150_000_000)
+            let (displays, windows) = await MainActor.run { (Self.displays(), OverlayController.visibleWindows()) }
+            guard case .window(let id) = await OverlayController.run(mode: .window, displays: displays, windows: windows)
+            else { return nil }
+            return .window(id)
+        }
+    }
+
+    func capture(_ target: CaptureTarget, fresh: Bool) async throws -> CapturedImage? {
+        switch target {
+        case .display(let id):
+            let display = await MainActor.run { Self.displays() }.first { $0.id == id }
+            guard let display else { throw EngineError.displayNotFound }
+            return CapturedImage(image: try await captureDisplay(id, scale: display.scale), scale: display.scale)
+
+        case .region(let rect):
+            var (displays, images) = await frozen.take()
+            if fresh || images.isEmpty {
+                displays = await MainActor.run { Self.displays() }.filter { $0.bounds.intersects(rect) }
+                images = try await captureDisplays(displays)
+            }
+            guard let out = RegionComposer.compose(rect, displays: displays, images: images) else {
+                throw EngineError.regionOutsideDisplays
+            }
+            return out
+
+        case .window(let id):
             let content = try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: true)
             guard let w = content.windows.first(where: { $0.windowID == id }) else { throw EngineError.windowNotFound }
             // Use the scale of the display holding most of the window, not the one under the mouse.
-            let displays = content.displays.map { (id: $0.displayID, bounds: CGDisplayBounds($0.displayID)) }
-            let windowScale = await Self.scale(of: SelectionGeometry.display(for: w.frame, in: displays)) ?? scale
-            let size = SelectionGeometry.pixelSize(for: w.frame.size, scale: windowScale)
+            let displays = await MainActor.run { Self.displays() }
+            let windowDisplay = SelectionGeometry.display(for: w.frame, in: displays.map { (id: $0.id, bounds: $0.bounds) })
+            let scale = displays.first { $0.id == windowDisplay }?.scale ?? displays.map(\.scale).max() ?? 2
+            let size = SelectionGeometry.pixelSize(for: w.frame.size, scale: scale)
             let cfg = SCStreamConfiguration()
             cfg.width = size.width
             cfg.height = size.height
             cfg.showsCursor = false
             let image = try await SCScreenshotManager.captureImage(contentFilter: SCContentFilter(desktopIndependentWindow: w),
                                                                    configuration: cfg)
-            return CapturedImage(image: image, scale: windowScale)
+            return CapturedImage(image: image, scale: scale)
         }
+    }
+
+    private func captureDisplays(_ displays: [DisplayInfo]) async throws -> [UInt32: CGImage] {
+        var images: [UInt32: CGImage] = [:]
+        for d in displays { images[d.id] = try await captureDisplay(d.id, scale: d.scale) }
+        return images
     }
 
     private func captureDisplay(_ id: CGDirectDisplayID, scale: CGFloat) async throws -> CGImage {
         let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
         guard let display = content.displays.first(where: { $0.displayID == id }) else { throw EngineError.displayNotFound }
+        let size = SelectionGeometry.pixelSize(for: CGSize(width: display.width, height: display.height), scale: scale)
         let cfg = SCStreamConfiguration()
-        cfg.width = Int(CGFloat(display.width) * scale)
-        cfg.height = Int(CGFloat(display.height) * scale)
+        cfg.width = size.width
+        cfg.height = size.height
         cfg.showsCursor = false
         return try await SCScreenshotManager.captureImage(contentFilter: SCContentFilter(display: display, excludingWindows: []),
                                                           configuration: cfg)
     }
 
-    @MainActor private static func pick(_ mode: CaptureMode, displayID: CGDirectDisplayID) async -> OverlayController.Result {
-        let screen = NSScreen.screens.first { Self.displayID(of: $0) == displayID } ?? screenUnderMouse()
-        return await OverlayController().run(mode: mode, on: screen)
-    }
-
-    @MainActor private static func scale(of displayID: CGDirectDisplayID?) -> CGFloat? {
-        guard let displayID else { return nil }
-        return NSScreen.screens.first { Self.displayID(of: $0) == displayID }?.backingScaleFactor
+    /// All displays in global top-left coordinates with their backing scale.
+    @MainActor static func displays() -> [DisplayInfo] {
+        NSScreen.screens.map { s in
+            let id = displayID(of: s)
+            return DisplayInfo(id: id, bounds: CGDisplayBounds(id), scale: s.backingScaleFactor)
+        }
     }
 
     @MainActor static func screenUnderMouse() -> NSScreen {
@@ -78,7 +113,6 @@ final class SCKEngine: CaptureEngine, Sendable {
         screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as! CGDirectDisplayID
     }
 }
-
 
 /// Writes the finished image to the system pasteboard as PNG (full pixel size).
 struct SystemClipboard: Clipboard {
