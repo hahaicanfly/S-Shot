@@ -205,6 +205,31 @@ final class CaptureCoordinatorTests: XCTestCase {
         XCTAssertEqual(clip.copied.count, 1)
     }
 
+    func testReplacingIsIgnoredWhenFormatChanged() throws {
+        let fs = FakeFileSystem()
+        let saver = ScreenshotSaver(fileSystem: fs, now: { Date(timeIntervalSince1970: 0) }, timeZone: TimeZone(identifier: "UTC")!)
+        let png = try saver.save(makeSolidImage(width: 10, height: 10), settings: settings())
+        let jpg = try saver.save(makeSolidImage(width: 10, height: 10), settings: settings(format: .jpg), replacing: png)
+        XCTAssertNotEqual(png, jpg)
+        XCTAssertEqual(fs.files.count, 2)
+    }
+
+    func testReplacingIsIgnoredWhenFolderChanged() throws {
+        let fs = FakeFileSystem()
+        let saver = ScreenshotSaver(fileSystem: fs, now: { Date(timeIntervalSince1970: 0) }, timeZone: TimeZone(identifier: "UTC")!)
+        let a = try saver.save(makeSolidImage(width: 10, height: 10), settings: settings(dir: "/a"))
+        let b = try saver.save(makeSolidImage(width: 10, height: 10), settings: settings(dir: "/b"), replacing: a)
+        XCTAssertEqual(b.path, "/b/S-Shot 1970-01-01 00.00.00.png")
+    }
+
+    // FR-10: HUD wording comes from the result, not from App-layer branching.
+    func testOutputResultMessage() {
+        let url = URL(fileURLWithPath: "/x.png")
+        XCTAssertEqual(OutputResult(savedURL: url, copied: true).message, "已複製並儲存")
+        XCTAssertEqual(OutputResult(savedURL: url, copied: false).message, "已儲存")
+        XCTAssertEqual(OutputResult(savedURL: nil, copied: true).message, "已複製到剪貼簿")
+    }
+
     // FR-10: cancel leaves no trace
     func testCancelProducesNothing() {
         let (c, _, clip, fs) = make()

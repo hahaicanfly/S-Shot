@@ -104,6 +104,15 @@ public final class CaptureCoordinator {
 public struct OutputResult: Equatable, Sendable {
     public let savedURL: URL?
     public let copied: Bool
+
+    /// Confirmation shown after "Done" (FR-10).
+    public var message: String {
+        switch (savedURL != nil, copied) {
+        case (true, true): "已複製並儲存"
+        case (true, false): "已儲存"
+        case (false, _): "已複製到剪貼簿"
+        }
+    }
 }
 
 /// Copies and saves an annotated capture, remembering what already succeeded so a retry

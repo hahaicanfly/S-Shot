@@ -90,10 +90,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func showOutputHUD(_ result: OutputResult) {
         guard let url = result.savedURL else {
-            HUD.shared.show("已複製到剪貼簿")
+            HUD.shared.show(result.message)
             return
         }
-        HUD.shared.show(result.copied ? "已複製並儲存" : "已儲存", actionTitle: "在 Finder 中顯示", duration: .seconds(5)) {
+        HUD.shared.show(result.message, actionTitle: "在 Finder 中顯示", duration: .seconds(5)) {
             NSWorkspace.shared.activateFileViewerSelecting([url])
         }
     }
@@ -126,7 +126,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         permissionWatch?.cancel()
         permissionWatch = Task { @MainActor in
             let granted = await PermissionWatcher(probe: { CGPreflightScreenCaptureAccess() }).waitForGrant()
-            if granted { HUD.shared.show("螢幕錄製權限已生效,可以開始截圖") }
+            if granted {
+                HUD.shared.show("螢幕錄製權限已生效,可以開始截圖")
+            } else if !Task.isCancelled {
+                HUD.shared.show("尚未偵測到權限;若已授權,請重新啟動 S-Shot", actionTitle: "重新啟動", duration: .seconds(8)) {
+                    self.relaunch()
+                }
+            }
         }
     }
 
