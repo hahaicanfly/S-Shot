@@ -31,14 +31,14 @@ public struct Settings: Equatable, Codable, Sendable {
     public static func defaults() -> Settings {
         let pictures = FileManager.default.urls(for: .picturesDirectory, in: .userDomainMask).first
             ?? URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Pictures")
-        let cs: HotkeyModifiers = [.command, .shift]
+        let os: HotkeyModifiers = [.option, .shift]
         return Settings(
             format: .png,
             saveDirectory: pictures.appendingPathComponent("S-Shot"),
             hotkeys: [
-                .region: Hotkey(keyCode: 23, modifiers: cs),     // ⌘⇧5
-                .fullScreen: Hotkey(keyCode: 20, modifiers: cs), // ⌘⇧3
-                .window: Hotkey(keyCode: 21, modifiers: cs),     // ⌘⇧4
+                .fullScreen: Hotkey(keyCode: 20, modifiers: os), // ⌥⇧3
+                .region: Hotkey(keyCode: 21, modifiers: os),     // ⌥⇧4
+                // .window: unassigned by default; ⌥⇧5 is reserved for screen recording.
             ])
     }
 }
@@ -66,6 +66,11 @@ public enum HotkeyConflicts {
     /// macOS built-in screenshot shortcuts (FR-5).
     public static func isSystemShortcut(_ h: Hotkey) -> Bool {
         h.modifiers == [.command, .shift] && systemKeyCodes.contains(h.keyCode)
+    }
+
+    /// ⌥⇧5 is reserved for future screen recording (FR-5).
+    public static func isReserved(_ h: Hotkey) -> Bool {
+        h.modifiers == [.option, .shift] && h.keyCode == 23
     }
 
     /// Modes whose hotkey is shared with another mode.

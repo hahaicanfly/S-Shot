@@ -38,9 +38,11 @@ final class SettingsTests: XCTestCase {
         let s = SettingsStore(defaults: freshDefaults()).load()
         XCTAssertEqual(s.format, .png)
         XCTAssertTrue(s.saveDirectory.path.hasSuffix("Pictures/S-Shot"))
-        XCTAssertEqual(s.hotkeys[.region], Hotkey(keyCode: 23, modifiers: [.command, .shift]))
-        XCTAssertEqual(s.hotkeys[.fullScreen], Hotkey(keyCode: 20, modifiers: [.command, .shift]))
-        XCTAssertEqual(s.hotkeys[.window], Hotkey(keyCode: 21, modifiers: [.command, .shift]))
+        // FR-5 (v1.1): ⌥⇧3 full screen, ⌥⇧4 region, window unassigned.
+        XCTAssertEqual(s.hotkeys[.fullScreen], Hotkey(keyCode: 20, modifiers: [.option, .shift]))
+        XCTAssertEqual(s.hotkeys[.region], Hotkey(keyCode: 21, modifiers: [.option, .shift]))
+        XCTAssertNil(s.hotkeys[.window])
+        XCTAssertFalse(s.hotkeys.values.contains(where: HotkeyConflicts.isSystemShortcut))
     }
 
     func testRoundTrip() {
@@ -65,6 +67,22 @@ final class SettingsTests: XCTestCase {
         XCTAssertTrue(HotkeyConflicts.isSystemShortcut(Hotkey(keyCode: 21, modifiers: [.command, .shift])))
         XCTAssertTrue(HotkeyConflicts.isSystemShortcut(Hotkey(keyCode: 23, modifiers: [.command, .shift])))
         XCTAssertFalse(HotkeyConflicts.isSystemShortcut(Hotkey(keyCode: 1, modifiers: [.control, .option])))
+    }
+
+    // FR-5: ⌥⇧5 is reserved for future screen recording.
+    func testReservedShortcutDetection() {
+        XCTAssertTrue(HotkeyConflicts.isReserved(Hotkey(keyCode: 23, modifiers: [.option, .shift])))
+        XCTAssertFalse(HotkeyConflicts.isReserved(Hotkey(keyCode: 21, modifiers: [.option, .shift])))
+        XCTAssertFalse(HotkeyConflicts.isReserved(Hotkey(keyCode: 23, modifiers: [.command, .shift])))
+    }
+
+    // DEC-4: settings saved before v1.1 keep the user's hotkeys.
+    func testStoredHotkeysAreNotOverwrittenByNewDefaults() {
+        let store = SettingsStore(defaults: freshDefaults())
+        var s = store.load()
+        s.hotkeys = [.region: Hotkey(keyCode: 23, modifiers: [.command, .shift])]
+        store.save(s)
+        XCTAssertEqual(store.load().hotkeys, [.region: Hotkey(keyCode: 23, modifiers: [.command, .shift])])
     }
 
     func testDuplicateDetection() {

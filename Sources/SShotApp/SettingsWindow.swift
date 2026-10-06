@@ -20,7 +20,7 @@ func displayString(_ h: Hotkey) -> String {
 
 struct HotkeyRow: View {
     let title: String
-    @Binding var hotkey: Hotkey
+    @Binding var hotkey: Hotkey?
     let warning: String?
     @State private var recording = false
     @State private var monitor: Any?
@@ -28,8 +28,11 @@ struct HotkeyRow: View {
     var body: some View {
         HStack {
             Text(title).frame(width: 90, alignment: .leading)
-            Button(recording ? "請按下新快捷鍵…" : displayString(hotkey)) { toggle() }
+            Button(recording ? "請按下新快捷鍵…" : hotkey.map(displayString) ?? "未設定") { toggle() }
                 .frame(minWidth: 140)
+            if hotkey != nil, !recording {
+                Button("清除") { hotkey = nil }
+            }
             if let warning { Text(warning).foregroundStyle(.orange).font(.caption) }
         }
         .onDisappear { if recording { stop() } } // never leave hotkeys suspended
@@ -72,14 +75,14 @@ struct SettingsView: View {
         _settings = State(initialValue: store.load())
     }
 
-    private func binding(_ mode: CaptureMode) -> Binding<Hotkey> {
-        Binding(get: { settings.hotkeys[mode] ?? SShotCore.Settings.defaults().hotkeys[mode]! },
-                set: { settings.hotkeys[mode] = $0; commit() })
+    private func binding(_ mode: CaptureMode) -> Binding<Hotkey?> {
+        Binding(get: { settings.hotkeys[mode] }, set: { settings.hotkeys[mode] = $0; commit() })
     }
 
     private func warning(_ mode: CaptureMode) -> String? {
         if HotkeyConflicts.duplicates(in: settings).contains(mode) { return "與其他截圖快捷鍵重複" }
         if let h = settings.hotkeys[mode], HotkeyConflicts.isSystemShortcut(h) { return "可能與 macOS 系統截圖快捷鍵衝突" }
+        if let h = settings.hotkeys[mode], HotkeyConflicts.isReserved(h) { return "⌥⇧5 保留給未來的螢幕錄影" }
         return nil
     }
 
@@ -103,6 +106,10 @@ struct SettingsView: View {
             HotkeyRow(title: "區域截圖", hotkey: binding(.region), warning: warning(.region))
             HotkeyRow(title: "全螢幕截圖", hotkey: binding(.fullScreen), warning: warning(.fullScreen))
             HotkeyRow(title: "視窗截圖", hotkey: binding(.window), warning: warning(.window))
+            Button("恢復預設快捷鍵") {
+                settings.hotkeys = SShotCore.Settings.defaults().hotkeys
+                commit()
+            }
         }
         .padding(20)
         .frame(width: 520)
