@@ -117,6 +117,13 @@ final class AnnotationPreferencesTests: XCTestCase {
         XCTAssertFalse(s.includeWindowShadow)
     }
 
+    func testEraserAsLastToolSurvivesARoundTrip() throws {
+        var p = AnnotationPreferences()
+        p.tool = .eraser
+        let decoded = try JSONDecoder().decode(AnnotationPreferences.self, from: JSONEncoder().encode(p))
+        XCTAssertEqual(decoded.tool, .eraser)
+    }
+
     func testInvalidStoredLineWidthFallsBack() {
         var p = AnnotationPreferences()
         p.style.lineWidth = 5

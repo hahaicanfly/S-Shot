@@ -337,6 +337,16 @@ final class EraserTests: XCTestCase {
         XCTAssertNil(s.selectedIndex)
     }
 
+    // Batch 3 review W1: both ends miss the redaction (200...260); only the sampled path crosses it.
+    func testFastEraserJumpStillSweepsWhatLiesBetween() {
+        var s = DrawingSession()
+        s.tool = .eraser
+        _ = s.begin(at: CGPoint(x: 150, y: 230), nextNumber: 2, annotations: shapes)
+        XCTAssertTrue(s.erasing.isEmpty)
+        s.move(to: CGPoint(x: 320, y: 230))
+        XCTAssertEqual(s.erasing, [1])
+    }
+
     func testEraserNeverMovesAndEmptySweepDoesNothing() {
         var s = DrawingSession()
         s.tool = .eraser
