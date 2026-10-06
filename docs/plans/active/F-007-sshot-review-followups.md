@@ -7,7 +7,7 @@
 | Branch | feat/sshot-mvp（F-006 未 merge，依 INV-GIT-005 不疊新分支，與 F-006 同一 PR） |
 | Created | 2026-10-05 |
 | Last Updated | 2026-10-05 |
-| Linked PR | 待開（同 F-006，專案尚未設定 git remote） |
+| Linked PR | 待開(F-006/F-007/F-008 同一 PR;origin 為 Harness 範本 repo,PR 目的地待使用者決定) |
 
 ## 1. Goal
 收斂 `docs/reviews/F-006-code-review.md` 的 Suggestions：標註拖曳不再整張重繪、標註視窗可 Esc 取消、視窗截圖使用視窗所在螢幕的 scale 且尺寸不截斷、錄製快捷鍵時可錄回已註冊的組合、補齊 5 項核心測試缺口。成果：`swift test` 全綠且新增測試涵蓋上述核心行為。

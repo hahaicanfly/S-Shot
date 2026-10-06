@@ -7,7 +7,7 @@
 | Branch | feat/sshot-mvp |
 | Created | 2026-10-05 |
 | Last Updated | 2026-10-05 |
-| Linked PR | 待開(專案尚未設定 git remote) |
+| Linked PR | 待開(F-006/F-007/F-008 同一 PR;origin 為 Harness 範本 repo,PR 目的地待使用者決定) |
 
 ## 1. Goal
 交付可運作的 macOS 14+ 選單列截圖 App(區域/全螢幕/視窗 + 畫筆/箭頭/矩形標註 + 剪貼簿與存檔),規格見 `docs/specs/SPEC-sshot.md`,核心邏輯以 TDD 開發。

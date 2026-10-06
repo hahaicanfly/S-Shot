@@ -28,7 +28,7 @@
 2. 根據手動清單失敗項修 bug:
    - 核心邏輯照 TDD,先寫失敗測試。
    - 每批修完由新開的 code-reviewer 驗證。
-3. 使用者設定 git remote 後:開 F-006、F-007、F-008 的合併 PR(base master)。merge 後依 `.claude/protocols/execplan-lifecycle.md` Phase 8,把三份計畫移到 `docs/plans/completed/`,並更新 `state/feature-list.json`。
+3. 使用者決定 PR 要推去哪裡後:開 F-006、F-007、F-008 的合併 PR(base master)。注意:現有的 `origin` 指向 Harness 範本 repo `hahaicanfly/BaseAIProject`,不是 S-Shot 專屬 repo,**未經使用者確認不要 push**。merge 後依 `.claude/protocols/execplan-lifecycle.md` Phase 8,把三份計畫移到 `docs/plans/completed/`,並更新 `state/feature-list.json`。
 
 **Scope Baseline(取自 F-008 §1):**
 - target user=S-Shot 使用者
@@ -57,7 +57,7 @@
 
 **相關資訊:**
 - 分支:`feat/sshot-mvp`,收尾前最新 commit 為 86d7086,之後只有一筆 /last-word 的文件 commit。
-- Linked PR:尚無,專案沒有 git remote。
+- Linked PR:尚無。`origin` = https://github.com/hahaicanfly/BaseAIProject.git(範本 repo,master 追蹤 origin/master)。要不要推到這裡、或另建 S-Shot repo,需使用者決定。
 - 相關規則:INV-GIT-001、INV-GIT-002(不 commit master)、INV-GIT-005(不疊分支)。`invariants.md` 仍有未填的佔位符,未填的槽位一律略過。
 - 已知風險:
   - ad-hoc 簽章每次重新打包,可能要重新授權螢幕錄製。
@@ -67,7 +67,7 @@
 ## 本 session 歸檔摘要
 - invariants.md 新增:0 條。沒有需要立即機械化的規則;invariants 屬 Red tier,異動須經使用者確認。
 - ERRORS.md Pending Review 新增 4 條:
-  - 無 remote 導致功能堆在同一分支
+  - 沒有確認 PR 目的地,導致功能堆在同一分支
   - continuation 與控制器的物件生命週期
   - 交接文件宣稱的檔案其實不存在
   - 成功模式:邏輯下沉 Core 加每批獨立審查

@@ -95,10 +95,10 @@ Non-blocking suggestion: consider updating the acceptance-criteria snapshot time
 [VERIFY_FAILED: D3 en/zh heading+table parity gaps and D4 one newly-introduced check-doc-refs.py ERROR in CLAUDE_zh.md:30]
   ```
 
-### [2026-10-06] 沒有 git remote 時,INV-GIT-005 讓三個功能全堆在同一分支
-- 情境:S-Shot 專案沒有 remote,F-006 無法開 PR、無法 merge。F-007 想開新分支時,`verify-branch-base.py` 判定為疊加分支(FAIL),只好退回 `feat/sshot-mvp`;F-008 亦同。結果 F-006/F-007/F-008 共 49 個 commit 擠在一個分支,將成為一個很大的 PR
-- 錯誤:問題不在規則,而在「沒有 remote」這個前提一直沒被當成阻塞項處理,直到要開第二個功能才浮現
-- 教訓:專案第一個功能進入 review 時,若沒有 remote 就應立即以 `[HUMAN_ATTENTION_REQUIRED]` 提出,並說明不處理的代價(後續功能只能堆疊在同一分支、PR 變大、審查與回退變難),讓使用者及早決定
+### [2026-10-06] PR 目的地未確認時,INV-GIT-005 讓三個功能全堆在同一分支
+- 情境:交接文件寫「未設 remote」,我照單全收;實際上 `origin` 指向 Harness 範本 repo(BaseAIProject),不適合直接推 S-Shot。F-006 因此沒開 PR、沒 merge。F-007 想開新分支時,`verify-branch-base.py` 判定為疊加分支(FAIL),只好退回 `feat/sshot-mvp`;F-008 亦同。結果 F-006/F-007/F-008 共 49 個 commit 擠在一個分支,將成為一個很大的 PR
+- 錯誤:問題不在規則,而在「PR 要推去哪」這個前提一直沒被查證、也沒被當成阻塞項處理(直到 /last-word 才發現 remote 其實存在),直到要開第二個功能才浮現
+- 教訓:先用 `git remote -v` 查證,不要沿用交接文件的說法;專案第一個功能進入 review 時,若沒有合適的 remote 就應立即以 `[HUMAN_ATTENTION_REQUIRED]` 提出,並說明不處理的代價(後續功能只能堆疊在同一分支、PR 變大、審查與回退變難),讓使用者及早決定
 - 建議去向:留在 ERRORS;可考慮在 execplan-lifecycle Phase 7 前加「remote 存在」檢查(Red tier,需人審)
 
 ### [2026-10-06] 只被 continuation 閉包捕獲的控制器,可能在等待期間被釋放

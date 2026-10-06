@@ -7,7 +7,7 @@
 | Branch | feat/sshot-mvp(使用者 2026-10-06 選「單一計畫,分批但不開 PR」;無 remote,INV-GIT-005 禁疊分支) |
 | Created | 2026-10-06 |
 | Last Updated | 2026-10-06 |
-| Linked PR | 待開(與 F-006/F-007 同一 PR,待使用者設定 remote) |
+| Linked PR | 待開(F-006/F-007/F-008 同一 PR;origin 為 Harness 範本 repo,PR 目的地待使用者決定) |
 
 ## 1. Goal
 完成產品優化清單第 1–18 項,並以「邏輯下沉 SShotCore、App 層只當轉接器」為核心原則邊開發邊重構(清單第 23 項)。可量測成果:§5 acceptance 全 PASS;核心覆蓋率 ≥ 80%;覆蓋層選取、視窗命中、快捷鍵註冊/暫停、延時倒數、輸出重試、最近截圖等邏輯皆有單元測試;MANUAL-CHECKLIST 中可改由單元測試覆蓋的項目標註為「自動」,剩餘手動項目只驗證系統整合本身。
