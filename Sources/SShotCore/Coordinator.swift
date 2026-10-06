@@ -12,8 +12,8 @@ public protocol Clipboard {
 }
 
 /// A captured image plus the backing scale of the display it came from (pixels per point).
-public struct CapturedImage: @unchecked Sendable {
-    public let image: CGImage // immutable CF type
+public struct CapturedImage: Sendable {
+    public let image: CGImage
     public let scale: CGFloat
     public init(image: CGImage, scale: CGFloat) { self.image = image; self.scale = scale }
 }
