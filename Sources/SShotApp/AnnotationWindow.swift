@@ -65,6 +65,8 @@ final class CanvasView: NSView {
         case .add(let a): document.add(a)
         case .placeText(let p): onPlaceText?(p)
         case .recognizeText(let rect): onRecognizeText?(rect)
+        case .replace(let i, let a): document.replace(at: i, with: a)
+        case .remove(let i): document.remove(at: i)
         }
     }
 

@@ -65,6 +65,9 @@ public enum GestureOutcome: Equatable, Sendable {
     case placeText(at: CGPoint)
     /// OCR region chosen (image pixels); tiny regions mean "whole image" (see `OCRText.region`).
     case recognizeText(CGRect)
+    /// An existing annotation was moved, resized, restyled or re-edited (FR-29).
+    case replace(Int, Annotation)
+    case remove(Int)
 }
 
 /// Turns canvas mouse events (in image pixels) into annotations; holds the toolbar state.
@@ -79,7 +82,22 @@ public struct DrawingSession: Sendable {
     public private(set) var current: Annotation?
     /// In-progress OCR region for live preview.
     public private(set) var selection: CGRect?
+    /// Backing scale of the image; sizes grab distances (FR-29).
+    public var scale: CGFloat = 1
+    /// The annotation picked for editing (FR-29); new annotations are not auto-selected (F-009 DEC-3).
+    public private(set) var selectedIndex: Int?
+    /// Live preview of the annotation being moved or resized; the canvas hides `editingIndex` meanwhile.
+    public private(set) var editPreview: Annotation?
+    public var editingIndex: Int? { editPreview == nil ? nil : edit?.index }
     private var anchor: CGPoint?
+    private var edit: Edit?
+
+    private struct Edit {
+        enum Kind { case move(from: CGPoint), handle(AnnotationHandle) }
+        let index: Int
+        let original: Annotation
+        let kind: Kind
+    }
 
     public init() {}
 
@@ -93,12 +111,27 @@ public struct DrawingSession: Sendable {
         return p
     }
 
-    public mutating func begin(at p: CGPoint, nextNumber: Int) -> GestureOutcome {
+    /// Pressing on an existing annotation edits it (priority: a handle of the selection, the
+    /// selection itself, the topmost hit); anywhere else draws with the current tool (F-009 DEC-3).
+    public mutating func begin(at p: CGPoint, nextNumber: Int, annotations: [Annotation] = []) -> GestureOutcome {
         anchor = p
         if isSelectingText {
             selection = CGRect(origin: p, size: .zero)
             return .none
         }
+        if let i = selectedIndex, annotations.indices.contains(i) {
+            if let h = AnnotationGeometry.handle(of: annotations[i], at: p, scale: scale) {
+                return startEdit(i, annotations[i], .handle(h))
+            }
+            if AnnotationGeometry.hits(annotations[i], at: p, scale: scale) {
+                return startEdit(i, annotations[i], .move(from: p))
+            }
+        }
+        if let i = AnnotationGeometry.topmost(in: annotations, at: p, scale: scale) {
+            selectedIndex = i
+            return startEdit(i, annotations[i], .move(from: p))
+        }
+        selectedIndex = nil
         switch tool {
         case .number:
             anchor = nil
@@ -114,7 +147,23 @@ public struct DrawingSession: Sendable {
         return .none
     }
 
+    private mutating func startEdit(_ index: Int, _ a: Annotation, _ kind: Edit.Kind) -> GestureOutcome {
+        anchor = nil
+        edit = Edit(index: index, original: a, kind: kind)
+        return .none
+    }
+
     public mutating func move(to p: CGPoint) {
+        if let edit {
+            switch edit.kind {
+            case .move(let from):
+                guard editPreview != nil || p != from else { return } // a click only selects
+                editPreview = AnnotationGeometry.translated(edit.original, by: CGVector(dx: p.x - from.x, dy: p.y - from.y))
+            case .handle(let h):
+                editPreview = AnnotationGeometry.resized(edit.original, handle: h, to: p)
+            }
+            return
+        }
         if isSelectingText, let anchor {
             selection = SelectionGeometry.normalizedRect(from: anchor, to: p)
             return
@@ -126,6 +175,12 @@ public struct DrawingSession: Sendable {
 
     public mutating func end(at p: CGPoint) -> GestureOutcome {
         defer { anchor = nil }
+        if let e = edit {
+            move(to: p)
+            defer { edit = nil; editPreview = nil }
+            guard let a = editPreview, a != e.original, Self.isMeaningful(a) else { return .none }
+            return .replace(e.index, a)
+        }
         if isSelectingText, let anchor {
             isSelectingText = false
             selection = nil
@@ -143,6 +198,55 @@ public struct DrawingSession: Sendable {
         isSelectingText = false
         selection = nil
         anchor = nil
+    }
+
+    /// Drops the selection; false when there was none (so Esc can fall through to closing).
+    @discardableResult
+    public mutating func clearSelection() -> Bool {
+        defer { selectedIndex = nil }
+        return selectedIndex != nil
+    }
+
+    public mutating func deleteSelection() -> GestureOutcome {
+        guard let i = selectedIndex else { return .none }
+        selectedIndex = nil
+        return .remove(i)
+    }
+
+    /// Makes `change` the default for new annotations and applies it to the selection, if it fits.
+    public mutating func apply(_ change: StyleChange, annotations: [Annotation]) -> GestureOutcome {
+        switch change {
+        case .color(let c): style.color = c
+        case .lineWidth(let w): style.lineWidth = w
+        case .textSize(let s): textSize = s
+        case .redactEffect(let e): redactEffect = e
+        }
+        guard let i = selectedIndex, annotations.indices.contains(i),
+              let a = AnnotationGeometry.restyled(annotations[i], change) else { return .none }
+        return .replace(i, a)
+    }
+
+    public func hover(at p: CGPoint, annotations: [Annotation]) -> HoverTarget {
+        if let i = selectedIndex, annotations.indices.contains(i),
+           let h = AnnotationGeometry.handle(of: annotations[i], at: p, scale: scale) { return .handle(h) }
+        return AnnotationGeometry.topmost(in: annotations, at: p, scale: scale) == nil ? .none : .body
+    }
+
+    /// Index of the text annotation a double-click at `p` should re-open, if the topmost hit is text.
+    public func textEditTarget(at p: CGPoint, annotations: [Annotation]) -> Int? {
+        guard let i = AnnotationGeometry.topmost(in: annotations, at: p, scale: scale),
+              annotations[i].tool == .text else { return nil }
+        return i
+    }
+
+    /// Result of re-editing text annotation `index`: replaced, removed when blank, or nothing when unchanged.
+    public func editedText(_ text: String, replacing index: Int, in annotations: [Annotation]) -> GestureOutcome {
+        guard annotations.indices.contains(index), case .text(let old, let size) = annotations[index].payload else { return .none }
+        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return .remove(index) }
+        guard text != old else { return .none }
+        var a = annotations[index]
+        a.payload = .text(text, size)
+        return .replace(index, a)
     }
 
     /// The annotation for text typed at `point`, or nil when the text is blank.

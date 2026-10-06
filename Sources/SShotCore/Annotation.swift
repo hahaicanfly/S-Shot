@@ -72,23 +72,48 @@ public struct Annotation: Equatable, Sendable {
     }
 }
 
+/// Snapshot history (F-009 DEC-1): every step stores the whole list, so add, move, resize,
+/// restyle and delete all undo the same way.
 public struct AnnotationDocument: Sendable {
     public private(set) var annotations: [Annotation] = []
-    private var redoStack: [Annotation] = []
+    private var undoStack: [[Annotation]] = []
+    private var redoStack: [[Annotation]] = []
     public init() {}
 
-    public var canUndo: Bool { !annotations.isEmpty }
+    public var canUndo: Bool { !undoStack.isEmpty }
     public var canRedo: Bool { !redoStack.isEmpty }
 
     public mutating func add(_ a: Annotation) {
-        annotations.append(a)
-        redoStack.removeAll()
+        commit(annotations + [a])
+    }
+    /// Ignored when `index` is out of range or nothing would change.
+    public mutating func replace(at index: Int, with a: Annotation) {
+        guard annotations.indices.contains(index), annotations[index] != a else { return }
+        var next = annotations
+        next[index] = a
+        commit(next)
+    }
+    public mutating func remove(at index: Int) {
+        guard annotations.indices.contains(index) else { return }
+        var next = annotations
+        next.remove(at: index)
+        commit(next)
     }
     public mutating func undo() {
-        if let last = annotations.popLast() { redoStack.append(last) }
+        guard let previous = undoStack.popLast() else { return }
+        redoStack.append(annotations)
+        annotations = previous
     }
     public mutating func redo() {
-        if let a = redoStack.popLast() { annotations.append(a) }
+        guard let next = redoStack.popLast() else { return }
+        undoStack.append(annotations)
+        annotations = next
+    }
+
+    private mutating func commit(_ next: [Annotation]) {
+        undoStack.append(annotations)
+        annotations = next
+        redoStack.removeAll()
     }
 
     /// Number for the next marker: one past the highest placed marker (FR-16).
@@ -278,15 +303,29 @@ enum TextDrawing {
         ctx.restoreGState()
     }
 
+    static func lineHeight(fontSize: CGFloat) -> CGFloat { fontSize * 1.25 }
+
     /// Multi-line text whose first line's top edge sits at `topLeft`.
     static func drawBlock(_ text: String, topLeft: CGPoint, fontSize: CGFloat, color: CGColor, in ctx: CGContext) {
-        let lineHeight = fontSize * 1.25
         for (i, s) in text.components(separatedBy: "\n").enumerated() {
             let l = line(s, fontSize: fontSize, color: color)
             var ascent: CGFloat = 0
             CTLineGetTypographicBounds(l, &ascent, nil, nil)
-            draw(l, baseline: CGPoint(x: topLeft.x, y: topLeft.y + ascent + CGFloat(i) * lineHeight), in: ctx)
+            draw(l, baseline: CGPoint(x: topLeft.x, y: topLeft.y + ascent + CGFloat(i) * lineHeight(fontSize: fontSize)), in: ctx)
         }
+    }
+
+    /// The area `drawBlock` covers, from typographic metrics (used for hit testing and the selection frame).
+    static func blockFrame(_ text: String, topLeft: CGPoint, fontSize: CGFloat) -> CGRect {
+        let lines = text.components(separatedBy: "\n")
+        var width: CGFloat = 0, ascent: CGFloat = 0, descent: CGFloat = 0
+        for s in lines {
+            var a: CGFloat = 0, d: CGFloat = 0
+            width = max(width, CGFloat(CTLineGetTypographicBounds(line(s, fontSize: fontSize, color: CGColor(gray: 0, alpha: 1)), &a, &d, nil)))
+            ascent = max(ascent, a); descent = max(descent, d)
+        }
+        let height = ascent + CGFloat(lines.count - 1) * lineHeight(fontSize: fontSize) + descent
+        return CGRect(x: topLeft.x, y: topLeft.y, width: width, height: height)
     }
 
     static func drawCentered(_ text: String, at center: CGPoint, fontSize: CGFloat, color: CGColor, in ctx: CGContext) {

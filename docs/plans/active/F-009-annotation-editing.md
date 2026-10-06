@@ -43,15 +43,15 @@ Scope Baseline: target user=S-Shot 使用者 / success metric=§5 acceptance 全
 ## 4. Step-by-step Plan
 
 ### 批次 1 — Core:編輯模型(純邏輯,全部 TDD)
-1. [ ] Spec 新增 FR-29「標註編輯」,寫入 §1 的行為與 §7 的 DEC
-2. [ ] `AnnotationDocument` 改為快照式歷史:新增 `replace(at:with:)`、`remove(at:)`,保留 `add/undo/redo/canUndo/canRedo/nextNumber` 介面與行為(DEC-1)
-3. [ ] 命中測試 `AnnotationHitTest`:依工具判定(DEC-2),由上往下找最上層的標註;容差依 scale 換算
-4. [ ] 控制點 `AnnotationHandles`:長方形/橢圓/遮蔽回傳四角,箭頭回傳兩端點,其他無;控制點命中優先於標註本體
-5. [ ] 變形 `AnnotationTransform`:整體位移、拖角縮放(以對角為錨點,允許翻轉後正規化)、拖箭頭端點;遮蔽縮放後低於最小尺寸時夾住
-6. [ ] 文字外框量測:`TextDrawing` 提供與繪製一致的多行文字外框(命中測試與選取框共用)
-7. [ ] `DrawingSession` 加入編輯手勢:按下時先問命中(控制點 > 已選標註 > 最上層標註 > 空白),命中則進入移動/縮放,否則照原本畫新標註;放開時回傳 `.replace(index, Annotation)`,一次拖曳只產生一筆歷史;單擊命中只選取不改動
-8. [ ] 選取狀態:`selectedIndex`;Esc/點空白取消選取;復原/重做後若索引失效則清除;`.delete` 指令移除選取標註
-9. [ ] 改樣式:選取中改顏色/線寬/字級/遮蔽效果時,回傳替換後的標註(同時保留為下一筆的預設值,沿用 F-008 記住偏好的行為)
+1. [x] Spec 新增 FR-29「標註編輯」,寫入 §1 的行為與 §7 的 DEC
+2. [x] `AnnotationDocument` 改為快照式歷史:新增 `replace(at:with:)`、`remove(at:)`,保留 `add/undo/redo/canUndo/canRedo/nextNumber` 介面與行為(DEC-1)
+3. [x] 命中測試 `AnnotationHitTest`:依工具判定(DEC-2),由上往下找最上層的標註;容差依 scale 換算
+4. [x] 控制點 `AnnotationHandles`:長方形/橢圓/遮蔽回傳四角,箭頭回傳兩端點,其他無;控制點命中優先於標註本體
+5. [x] 變形 `AnnotationTransform`:整體位移、拖角縮放(以對角為錨點,允許翻轉後正規化)、拖箭頭端點;遮蔽縮放後低於最小尺寸時夾住
+6. [x] 文字外框量測:`TextDrawing` 提供與繪製一致的多行文字外框(命中測試與選取框共用)
+7. [x] `DrawingSession` 加入編輯手勢:按下時先問命中(控制點 > 已選標註 > 最上層標註 > 空白),命中則進入移動/縮放,否則照原本畫新標註;放開時回傳 `.replace(index, Annotation)`,一次拖曳只產生一筆歷史;單擊命中只選取不改動
+8. [x] 選取狀態:`selectedIndex`;Esc/點空白取消選取;復原/重做後若索引失效則清除;`.delete` 指令移除選取標註
+9. [x] 改樣式:選取中改顏色/線寬/字級/遮蔽效果時,回傳替換後的標註(同時保留為下一筆的預設值,沿用 F-008 記住偏好的行為)
 10. [ ] 批次 1 審查
 
 ### 批次 2 — App 轉接與互動
