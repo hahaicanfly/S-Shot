@@ -28,12 +28,46 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(withTitle: "區域截圖", action: #selector(region), keyEquivalent: "")
         menu.addItem(withTitle: "全螢幕截圖", action: #selector(fullScreen), keyEquivalent: "")
         menu.addItem(withTitle: "視窗截圖", action: #selector(window), keyEquivalent: "")
+        let delayed = NSMenuItem(title: "延時截圖", action: nil, keyEquivalent: "")
+        delayed.submenu = buildDelayMenu()
+        menu.addItem(delayed)
         menu.addItem(.separator())
         menu.addItem(withTitle: "設定…", action: #selector(openSettings), keyEquivalent: ",")
         menu.addItem(.separator())
         menu.addItem(withTitle: "結束 S-Shot", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         menu.items.forEach { $0.target = $0.action == #selector(NSApplication.terminate(_:)) ? NSApp : self }
         return menu
+    }
+
+    /// FR-26: one section per mode, 3 / 5 / 10 seconds each. The tag encodes mode index and delay.
+    private func buildDelayMenu() -> NSMenu {
+        let menu = NSMenu()
+        for (i, mode) in [CaptureMode.fullScreen, .region, .window].enumerated() {
+            menu.addItem(NSMenuItem.sectionHeader(title: Self.modeName(mode)))
+            for seconds in [3, 5, 10] {
+                let item = NSMenuItem(title: "\(seconds) 秒", action: #selector(delayedCapture(_:)), keyEquivalent: "")
+                item.target = self
+                item.tag = i * 100 + seconds
+                menu.addItem(item)
+            }
+        }
+        return menu
+    }
+
+    @objc private func delayedCapture(_ item: NSMenuItem) {
+        let mode = [CaptureMode.fullScreen, .region, .window][item.tag / 100]
+        startCapture(mode, delay: item.tag % 100)
+    }
+
+    private func showCountdown(_ n: Int?) {
+        guard let button = statusItem.button else { return }
+        if let n {
+            button.image = nil
+            button.title = "\(n)"
+        } else {
+            button.title = ""
+            button.image = NSImage(systemSymbolName: "camera.viewfinder", accessibilityDescription: "S-Shot")
+        }
     }
 
     private static func modeName(_ mode: CaptureMode) -> String {
@@ -51,15 +85,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         settingsWindow.show(store: store) { s in HotkeyManager.shared.apply(s.hotkeys) }
     }
 
-    private func startCapture(_ mode: CaptureMode) {
+    private func startCapture(_ mode: CaptureMode, delay: Int = 0) {
         guard !capturing, annotator == nil else { return }
         capturing = true
         Task { @MainActor in
-            defer { capturing = false }
+            defer {
+                capturing = false
+                showCountdown(nil)
+            }
             do {
                 // Menu dismissal needs a beat before the screen is sampled.
                 try? await Task.sleep(nanoseconds: 200_000_000)
-                guard let captured = try await coordinator.capture(mode: mode) else { return }
+                guard let captured = try await coordinator.capture(mode: mode, delay: delay, onTick: { [weak self] n in
+                    self?.showCountdown(n > 0 ? n : nil) // 0 = done: restore the icon before capturing
+                }) else { return }
                 showAnnotator(captured.image, scale: captured.scale)
             } catch CaptureError.permissionDenied {
                 _ = CGRequestScreenCaptureAccess()

@@ -147,9 +147,9 @@ final class CaptureCoordinatorTests: XCTestCase {
         _ = try await c.capture(mode: .region, delay: 3, countdown: countdown) { n in
             ticks.append(n); engine.log.append("tick \(n)")
         }
-        XCTAssertEqual(ticks, [3, 2, 1])
+        XCTAssertEqual(ticks, [3, 2, 1, 0])
         XCTAssertEqual(sleeps.items.count, 3)
-        XCTAssertEqual(engine.log, ["select", "tick 3", "tick 2", "tick 1", "capture(fresh: true)"])
+        XCTAssertEqual(engine.log, ["select", "tick 3", "tick 2", "tick 1", "tick 0", "capture(fresh: true)"])
         XCTAssertEqual(engine.captures.first?.0, .region(CGRect(x: 1, y: 2, width: 30, height: 40)))
     }
 

@@ -40,12 +40,14 @@ public struct Countdown: Sendable {
         self.sleep = sleep
     }
 
-    /// Calls `tick(n)` for n = seconds…1, waiting one second after each.
+    /// Calls `tick(n)` for n = seconds…1, waiting one second after each, then `tick(0)` just before
+    /// returning so the UI can remove the countdown before the screen is captured.
     public func run(seconds: Int, isolation: isolated (any Actor)? = #isolation, tick: (Int) -> Void) async throws {
         for n in stride(from: seconds, through: 1, by: -1) {
             tick(n)
             try await sleep(.seconds(1))
         }
+        tick(0)
     }
 }
 
