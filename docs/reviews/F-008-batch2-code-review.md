@@ -21,7 +21,7 @@
 2. **Annotation.swift:230 `pixelate`** `interpolationQuality = .medium` 縮小 12 倍並非嚴格的區塊平均,馬賽克色值為近似;且 block 格線以遮蔽區左上角為原點而非整張圖的全域格線(不同遮蔽重疊時格線不對齊)。屬畫質取捨。
 3. **Annotation.swift:180 數字標記** 字級 `r*1.1`,三位數(100+)寬度近乎等於圓盤直徑(實測 `n10` 字寬 16px / 圓盤 32px,三位數約 24px+);可依位數縮小字級。已實測單位數與 10 的數字置中(圓盤 x84-115/y84-115,數字 y94-106 中心=100)。
 4. **AnnotationWindow.swift:262-266 縮放** 連按 ⌘+ 時以動畫中途的 `scrollView.magnification` 取下一檔,可能停在同一檔;可記錄目標倍率或改用非動畫 setter。純 UI 手感,需手動確認。
-5. **AnnotationWindow.swift:246-269 `handleKey`** 規則(OCR 模式 Return/Esc、文字編輯放行、其餘 Return=完成)為純邏輯,可下沉 Core(例如 `AnnotatorKeymap.command(..., context:)` 回傳 `.finish/.cancelSelection/.recognizeAll`),以便測試 Return/Esc 優先序(核心原則,DEC-5)。另 NSPopUpButton 取得焦點時按 Return 亦會觸發「完成」,是否符合預期請產品確認。
+5. **AnnotationWindow.swift:246-269 `handleKey`** 規則(OCR 模式 Return/Esc、文字編輯放行、其餘 Return=完成)為純邏輯,可下沉 Core(例如 `AnnotatorKeymap.command(..., context:)` 回傳 `.finish`、`.cancelSelection`、`.recognizeAll` 等指令),以便測試 Return/Esc 優先序(核心原則,DEC-5)。另 NSPopUpButton 取得焦點時按 Return 亦會觸發「完成」,是否符合預期請產品確認。
 6. **VisionTextRecognizer(TextRecognition.swift:22-24)** 結果順序依 Vision 回傳,未依 `boundingBox` 由上而下排序;多欄/不規則版面的行序可能顛倒。可排序後再 join(`OCRText.joined` 可吃已排序結果)。
 7. **文字標註多行**:渲染支援 `\n`(drawBlock),但 NSTextField 的 Enter 直接提交(AnnotationWindow.swift:342),UI 上無法輸入換行(⌥Return 行為未驗證)。FR-17 未要求多行,但 commit 訊息宣稱 multi-line;請於手動清單確認或補 `insertNewlineIgnoringFieldEditor` 處理。
 8. **Commits** a2dea8a 單一 commit 含新工具、色票、縮放、文字輸入、OCR(+297/-64,僅 App 層),不符「一個 commit 一個功能」;f458050 起至 0ca137e 之間(Settings 先新增 annotation、SettingsView 後修正)存在 SettingsView 覆寫 annotation 的短暫中間狀態。另 `agent_docs/TECHNICAL-REFERENCE.md` 無任何標註/OCR 內容,Phase 3 文件同步尚缺。corrupt `annotation` 子物件的解碼回退(Settings.swift:76,`try?`)程式上正確,但無對應測試。
