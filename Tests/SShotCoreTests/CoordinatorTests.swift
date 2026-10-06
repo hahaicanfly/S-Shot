@@ -7,8 +7,12 @@ import CoreGraphics
 final class FakeFileSystem: FileSystem, @unchecked Sendable {
     var directories: Set<String> = []
     var files: [String: Data] = [:]
+    var failWrites = false
     func createDirectory(at url: URL) throws { directories.insert(url.path) }
-    func write(_ data: Data, to url: URL) throws { files[url.path] = data }
+    func write(_ data: Data, to url: URL) throws {
+        if failWrites { throw FailingFileSystem.Failure() }
+        files[url.path] = data
+    }
     func fileNames(in url: URL) -> Set<String> {
         Set(files.keys.filter { URL(fileURLWithPath: $0).deletingLastPathComponent().path == url.path }
             .map { URL(fileURLWithPath: $0).lastPathComponent })
@@ -160,6 +164,45 @@ final class CaptureCoordinatorTests: XCTestCase {
         let a = Annotation(tool: .pen, style: .default, points: [CGPoint(x: 5, y: 20), CGPoint(x: 95, y: 20)])
         _ = try c.complete(image: makeSolidImage(width: 100, height: 40), annotations: [a], scale: 2)
         XCTAssertLessThan(pixel(clip.copied[0], x: 50, y: 23).g, 60)
+    }
+
+    // FR-10 (v1.1): a retry only redoes the step that failed — no duplicate "(2)" file.
+    func testRetryAfterClipboardFailureDoesNotSaveAgain() throws {
+        let (c, _, clip, fs) = make()
+        let session = c.makeOutputSession(image: makeSolidImage(width: 50, height: 40), scale: 1)
+        clip.shouldFail = true
+        XCTAssertThrowsError(try session.complete(annotations: []))
+        clip.shouldFail = false
+        let result = try session.complete(annotations: [])
+        XCTAssertEqual(fs.files.count, 1)
+        XCTAssertEqual(clip.copied.count, 1)
+        XCTAssertEqual(result.savedURL.map { fs.files[$0.path] != nil }, true)
+    }
+
+    func testRetryAfterSaveFailureDoesNotCopyAgain() throws {
+        let (c, _, clip, fs) = make()
+        let session = c.makeOutputSession(image: makeSolidImage(width: 50, height: 40), scale: 1)
+        fs.failWrites = true
+        XCTAssertThrowsError(try session.complete(annotations: []))
+        fs.failWrites = false
+        _ = try session.complete(annotations: [])
+        XCTAssertEqual(clip.copied.count, 1)
+        XCTAssertEqual(fs.files.count, 1)
+    }
+
+    func testRetryWithEditedAnnotationsRewritesSameFileAndRecopies() throws {
+        let (c, _, clip, fs) = make()
+        let session = c.makeOutputSession(image: makeSolidImage(width: 50, height: 40), scale: 1)
+        clip.shouldFail = true
+        XCTAssertThrowsError(try session.complete(annotations: []))
+        let first = try XCTUnwrap(fs.files.first)
+        clip.shouldFail = false
+        let a = Annotation(tool: .pen, style: .default, points: [CGPoint(x: 5, y: 20), CGPoint(x: 45, y: 20)])
+        let result = try session.complete(annotations: [a])
+        XCTAssertEqual(fs.files.count, 1)
+        XCTAssertEqual(result.savedURL?.path, first.key)
+        XCTAssertNotEqual(fs.files[first.key], first.value)
+        XCTAssertEqual(clip.copied.count, 1)
     }
 
     // FR-10: cancel leaves no trace

@@ -49,13 +49,20 @@ public struct ScreenshotSaver {
         self.fileSystem = fileSystem; self.now = now; self.timeZone = timeZone
     }
 
+    /// Writes a new file, or overwrites `replacing` when it is in the current folder with the current format.
     @discardableResult
-    public func save(_ image: CGImage, settings: Settings) throws -> URL {
+    public func save(_ image: CGImage, settings: Settings, replacing: URL? = nil) throws -> URL {
         let data = try ImageEncoder.encode(image, format: settings.format)
         try fileSystem.createDirectory(at: settings.saveDirectory)
-        let name = FileNamer.fileName(date: now(), format: settings.format,
-                                      existing: fileSystem.fileNames(in: settings.saveDirectory), timeZone: timeZone)
-        let url = settings.saveDirectory.appendingPathComponent(name)
+        let url: URL
+        if let replacing, replacing.pathExtension == settings.format.fileExtension,
+           replacing.deletingLastPathComponent().standardizedFileURL.path == settings.saveDirectory.standardizedFileURL.path {
+            url = replacing
+        } else {
+            let name = FileNamer.fileName(date: now(), format: settings.format,
+                                          existing: fileSystem.fileNames(in: settings.saveDirectory), timeZone: timeZone)
+            url = settings.saveDirectory.appendingPathComponent(name)
+        }
         try fileSystem.write(data, to: url)
         return url
     }
@@ -78,19 +85,65 @@ public final class CaptureCoordinator {
         return try await engine.capture(mode: mode)
     }
 
-    /// "Done": render annotations, copy to clipboard and save.
-    /// `scale` is the capture's backingScaleFactor (annotation widths are in points).
-    /// A clipboard failure does not prevent saving; it is rethrown after the file is written.
+    /// One "Done" flow per annotator window; supports retrying after a partial failure (FR-10).
+    public func makeOutputSession(image: CGImage, scale: CGFloat) -> OutputSession {
+        OutputSession(image: image, scale: scale, clipboard: clipboard, saver: saver, settings: settings)
+    }
+
+    /// One-shot "Done" (no retry state). `scale` is the capture's backingScaleFactor.
     @discardableResult
     public func complete(image: CGImage, annotations: [Annotation], scale: CGFloat = 1) throws -> URL {
-        let output = AnnotationRenderer.render(base: image, annotations: annotations, scale: scale)
-        var clipboardError: Error?
-        do { try clipboard.copy(output) } catch { clipboardError = error }
-        let url = try saver.save(output, settings: settings())
-        if let clipboardError { throw clipboardError }
-        return url
+        let result = try makeOutputSession(image: image, scale: scale).complete(annotations: annotations)
+        return result.savedURL!
     }
 
     /// "Cancel": nothing is written anywhere.
     public func cancel() {}
+}
+
+public struct OutputResult: Equatable, Sendable {
+    public let savedURL: URL?
+    public let copied: Bool
+}
+
+/// Copies and saves an annotated capture, remembering what already succeeded so a retry
+/// only redoes the failed step. Edited annotations invalidate both steps; the file is then
+/// rewritten in place instead of creating a "(2)" duplicate.
+public final class OutputSession {
+    private let image: CGImage
+    private let scale: CGFloat
+    private let clipboard: Clipboard
+    private let saver: ScreenshotSaver
+    private let settings: () -> Settings
+    private var lastAnnotations: [Annotation]?
+    private var copied = false
+    private var savedURL: URL?
+    private var saveIsCurrent = false
+
+    init(image: CGImage, scale: CGFloat, clipboard: Clipboard, saver: ScreenshotSaver, settings: @escaping () -> Settings) {
+        self.image = image; self.scale = scale; self.clipboard = clipboard; self.saver = saver; self.settings = settings
+    }
+
+    /// Clipboard and file are both attempted; the first error is rethrown after both ran.
+    public func complete(annotations: [Annotation]) throws -> OutputResult {
+        if annotations != lastAnnotations {
+            copied = false
+            saveIsCurrent = false
+            lastAnnotations = annotations
+        }
+        guard !copied || !saveIsCurrent else { return OutputResult(savedURL: savedURL, copied: true) }
+        let output = AnnotationRenderer.render(base: image, annotations: annotations, scale: scale)
+        var firstError: Error?
+        if !copied {
+            do { try clipboard.copy(output); copied = true } catch { firstError = error }
+        }
+        if !saveIsCurrent {
+            do {
+                savedURL = try saver.save(output, settings: settings(), replacing: savedURL)
+                saveIsCurrent = true
+            } catch { firstError = firstError ?? error }
+        }
+        if let firstError { throw firstError }
+        return OutputResult(savedURL: savedURL, copied: copied)
+    }
 }
