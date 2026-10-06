@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import ServiceManagement
 import SShotCore
 
 private let keyNames: [UInt32: String] = [
@@ -66,6 +67,8 @@ struct HotkeyRow: View {
 
 struct SettingsView: View {
     @State private var settings: SShotCore.Settings
+    @State private var loginStatus = SMAppService.mainApp.status
+    @State private var loginError: String?
     let store: SettingsStore
     let onChange: (SShotCore.Settings) -> Void
 
@@ -120,6 +123,7 @@ struct SettingsView: View {
                                                        set: { settings.skipAnnotation = $0; commit() }))
             Toggle("視窗截圖包含陰影", isOn: Binding(get: { settings.includeWindowShadow },
                                                  set: { settings.includeWindowShadow = $0; commit() }))
+            loginItemRow
             Divider()
             HotkeyRow(title: "區域截圖", hotkey: binding(.region), warning: warning(.region))
             HotkeyRow(title: "全螢幕截圖", hotkey: binding(.fullScreen), warning: warning(.fullScreen))
@@ -131,6 +135,30 @@ struct SettingsView: View {
         }
         .padding(20)
         .frame(width: 520)
+    }
+
+    /// FR-28. The system owns this state (SMAppService), so nothing is stored in Settings and
+    /// there is no logic to move into SShotCore; the toggle reflects and changes the system state.
+    @ViewBuilder private var loginItemRow: some View {
+        Toggle("開機時自動啟動", isOn: Binding(get: { loginStatus == .enabled || loginStatus == .requiresApproval },
+                                         set: { setLaunchAtLogin($0) }))
+        if loginStatus == .requiresApproval {
+            HStack {
+                Text("需在「系統設定 > 一般 > 登入項目」中允許").font(.caption).foregroundStyle(.orange)
+                Button("開啟") { SMAppService.openSystemSettingsLoginItems() }
+            }
+        }
+        if let loginError { Text(loginError).font(.caption).foregroundStyle(.red) }
+    }
+
+    private func setLaunchAtLogin(_ on: Bool) {
+        do {
+            if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
+            loginError = nil
+        } catch {
+            loginError = "無法變更開機啟動:\(error.localizedDescription)"
+        }
+        loginStatus = SMAppService.mainApp.status
     }
 
     private func chooseFolder() {
