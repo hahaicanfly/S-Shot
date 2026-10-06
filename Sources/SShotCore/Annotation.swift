@@ -1,6 +1,7 @@
 import Foundation
 import CoreGraphics
 import ImageIO
+import CoreText
 import UniformTypeIdentifiers
 
 // MARK: - Model (FR-7, 8, 9)
@@ -20,15 +21,25 @@ public struct AnnotationStyle: Equatable, Sendable {
     public init(color: RGBAColor, lineWidth: CGFloat) { self.color = color; self.lineWidth = lineWidth }
 }
 
-public enum AnnotationTool: Sendable { case pen, arrow, rectangle }
+public enum AnnotationTool: String, Codable, CaseIterable, Sendable {
+    case pen, arrow, rectangle, ellipse, highlighter, number
+}
 
-/// Points are in image-pixel space, origin top-left. Pen uses all points; arrow/rectangle use first and last.
+/// Tool-specific data carried by an annotation.
+public enum AnnotationPayload: Equatable, Sendable {
+    case none
+    case number(Int)
+}
+
+/// Points are in image-pixel space, origin top-left. Pen/highlighter use all points;
+/// arrow/rectangle/ellipse use first and last; number uses the first point as its centre.
 public struct Annotation: Equatable, Sendable {
     public var tool: AnnotationTool
     public var style: AnnotationStyle
     public var points: [CGPoint]
-    public init(tool: AnnotationTool, style: AnnotationStyle, points: [CGPoint]) {
-        self.tool = tool; self.style = style; self.points = points
+    public var payload: AnnotationPayload
+    public init(tool: AnnotationTool, style: AnnotationStyle, points: [CGPoint], payload: AnnotationPayload = .none) {
+        self.tool = tool; self.style = style; self.points = points; self.payload = payload
     }
 }
 
@@ -50,6 +61,16 @@ public struct AnnotationDocument: Sendable {
     public mutating func redo() {
         if let a = redoStack.popLast() { annotations.append(a) }
     }
+
+    /// Number for the next marker: one past the highest placed marker (FR-16).
+    public var nextNumber: Int {
+        annotations.compactMap { if case .number(let n) = $0.payload { n } else { nil } }.max().map { $0 + 1 } ?? 1
+    }
+}
+
+public enum NumberMarker {
+    /// Disc radius in pixels; grows with the chosen line width.
+    public static func radius(lineWidth: CGFloat, scale: CGFloat) -> CGFloat { (8 + lineWidth * 2) * scale }
 }
 
 public enum ArrowGeometry {
@@ -83,30 +104,87 @@ public enum AnnotationRenderer {
         return ctx.makeImage() ?? base
     }
 
+    /// Highlighter strokes are this many times wider than the chosen line width, at this opacity.
+    public static let highlighterWidthFactor: CGFloat = 4
+    public static let highlighterAlpha: CGFloat = 0.35
+
     /// Strokes annotations into `ctx`, whose user space must be image pixels with a top-left origin.
     public static func draw(_ annotations: [Annotation], in ctx: CGContext, scale: CGFloat = 1) {
-        ctx.saveGState()
-        defer { ctx.restoreGState() }
+        for a in annotations {
+            ctx.saveGState()
+            draw(a, in: ctx, scale: scale)
+            ctx.restoreGState()
+        }
+    }
+
+    private static func draw(_ a: Annotation, in ctx: CGContext, scale: CGFloat) {
+        guard let first = a.points.first, let last = a.points.last else { return }
+        let c = a.style.color
+        let color = CGColor(srgbRed: c.red, green: c.green, blue: c.blue, alpha: c.alpha)
         ctx.setLineCap(.round)
         ctx.setLineJoin(.round)
-        for a in annotations {
-            guard let first = a.points.first, let last = a.points.last else { continue }
-            ctx.setStrokeColor(red: a.style.color.red, green: a.style.color.green, blue: a.style.color.blue, alpha: a.style.color.alpha)
-            ctx.setLineWidth(a.style.lineWidth * scale)
-            switch a.tool {
-            case .pen:
-                ctx.beginPath(); ctx.move(to: first)
-                a.points.dropFirst().forEach { ctx.addLine(to: $0) }
-                ctx.strokePath()
-            case .rectangle:
-                ctx.stroke(SelectionGeometry.normalizedRect(from: first, to: last))
-            case .arrow:
-                let (l, r) = ArrowGeometry.headPoints(from: first, to: last, lineWidth: a.style.lineWidth, scale: scale)
-                ctx.beginPath(); ctx.move(to: first); ctx.addLine(to: last)
-                ctx.move(to: l); ctx.addLine(to: last); ctx.addLine(to: r)
-                ctx.strokePath()
-            }
+        ctx.setStrokeColor(color)
+        ctx.setLineWidth(a.style.lineWidth * scale)
+        switch a.tool {
+        case .pen:
+            strokePolyline(a.points, in: ctx)
+        case .highlighter:
+            ctx.setBlendMode(.multiply)
+            ctx.setStrokeColor(color.copy(alpha: highlighterAlpha) ?? color)
+            ctx.setLineCap(.butt)
+            ctx.setLineWidth(a.style.lineWidth * highlighterWidthFactor * scale)
+            strokePolyline(a.points, in: ctx)
+        case .rectangle:
+            ctx.stroke(SelectionGeometry.normalizedRect(from: first, to: last))
+        case .ellipse:
+            ctx.strokeEllipse(in: SelectionGeometry.normalizedRect(from: first, to: last))
+        case .arrow:
+            let (l, r) = ArrowGeometry.headPoints(from: first, to: last, lineWidth: a.style.lineWidth, scale: scale)
+            ctx.beginPath(); ctx.move(to: first); ctx.addLine(to: last)
+            ctx.move(to: l); ctx.addLine(to: last); ctx.addLine(to: r)
+            ctx.strokePath()
+        case .number:
+            guard case .number(let n) = a.payload else { return }
+            let r = NumberMarker.radius(lineWidth: a.style.lineWidth, scale: scale)
+            ctx.setFillColor(color)
+            ctx.fillEllipse(in: CGRect(x: first.x - r, y: first.y - r, width: 2 * r, height: 2 * r))
+            TextDrawing.drawCentered("\(n)", at: first, fontSize: r * 1.1, color: CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 1), in: ctx)
         }
+    }
+
+    private static func strokePolyline(_ points: [CGPoint], in ctx: CGContext) {
+        guard let first = points.first else { return }
+        ctx.beginPath(); ctx.move(to: first)
+        points.dropFirst().forEach { ctx.addLine(to: $0) }
+        ctx.strokePath()
+    }
+}
+
+/// CoreText helpers for contexts whose user space has a top-left origin (y grows downward).
+enum TextDrawing {
+    static func line(_ text: String, fontSize: CGFloat, color: CGColor) -> CTLine {
+        let font = CTFontCreateUIFontForLanguage(.system, fontSize, nil) ?? CTFontCreateWithName("Helvetica" as CFString, fontSize, nil)
+        let attrs: [NSAttributedString.Key: Any] = [
+            NSAttributedString.Key(kCTFontAttributeName as String): font,
+            NSAttributedString.Key(kCTForegroundColorAttributeName as String): color,
+        ]
+        return CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: attrs))
+    }
+
+    /// Draws `line` with its baseline at `baseline`, un-flipping locally so glyphs are upright.
+    static func draw(_ line: CTLine, baseline: CGPoint, in ctx: CGContext) {
+        ctx.saveGState()
+        ctx.translateBy(x: baseline.x, y: baseline.y)
+        ctx.scaleBy(x: 1, y: -1)
+        ctx.textPosition = .zero
+        CTLineDraw(line, ctx)
+        ctx.restoreGState()
+    }
+
+    static func drawCentered(_ text: String, at center: CGPoint, fontSize: CGFloat, color: CGColor, in ctx: CGContext) {
+        let l = line(text, fontSize: fontSize, color: color)
+        let bounds = CTLineGetImageBounds(l, ctx)
+        draw(l, baseline: CGPoint(x: center.x - bounds.midX, y: center.y + bounds.midY), in: ctx)
     }
 }
 

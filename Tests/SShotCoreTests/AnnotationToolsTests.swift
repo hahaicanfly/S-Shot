@@ -1,0 +1,59 @@
+import XCTest
+import CoreGraphics
+@testable import SShotCore
+
+private let red = RGBAColor(red: 1, green: 0, blue: 0, alpha: 1)
+
+// FR-16: ellipse, highlighter, numbered markers.
+final class AnnotationToolsTests: XCTestCase {
+    func testEllipseOutlineTouchesEdgesButNotCorners() {
+        let a = Annotation(tool: .ellipse, style: AnnotationStyle(color: red, lineWidth: 8),
+                           points: [CGPoint(x: 20, y: 20), CGPoint(x: 80, y: 80)])
+        let out = AnnotationRenderer.render(base: makeSolidImage(width: 100, height: 100), annotations: [a])
+        XCTAssertLessThan(pixel(out, x: 20, y: 50).g, 60)  // leftmost point of the ellipse
+        XCTAssertEqual(pixel(out, x: 22, y: 22).g, 255)    // bounding-box corner stays clear
+        XCTAssertEqual(pixel(out, x: 50, y: 50).g, 255)    // hollow
+    }
+
+    func testHighlighterIsTranslucent() {
+        let a = Annotation(tool: .highlighter, style: AnnotationStyle(color: red, lineWidth: 4),
+                           points: [CGPoint(x: 10, y: 50), CGPoint(x: 90, y: 50)])
+        let p = pixel(AnnotationRenderer.render(base: makeSolidImage(width: 100, height: 100), annotations: [a]), x: 50, y: 50)
+        XCTAssertGreaterThan(p.r, 200)
+        XCTAssertGreaterThan(p.g, 100)   // tinted, not opaque
+        XCTAssertLessThan(p.g, 230)
+    }
+
+    func testHighlighterIsWiderThanPen() {
+        let pen = Annotation(tool: .pen, style: AnnotationStyle(color: red, lineWidth: 4),
+                             points: [CGPoint(x: 10, y: 50), CGPoint(x: 90, y: 50)])
+        var hl = pen; hl.tool = .highlighter
+        let base = makeSolidImage(width: 100, height: 100)
+        XCTAssertEqual(pixel(AnnotationRenderer.render(base: base, annotations: [pen]), x: 50, y: 56).g, 255)
+        XCTAssertLessThan(pixel(AnnotationRenderer.render(base: base, annotations: [hl]), x: 50, y: 56).g, 250)
+    }
+
+    func testNumberMarkerDrawsFilledDisc() {
+        let a = Annotation(tool: .number, style: AnnotationStyle(color: red, lineWidth: 4),
+                           points: [CGPoint(x: 50, y: 50)], payload: .number(1))
+        let out = AnnotationRenderer.render(base: makeSolidImage(width: 100, height: 100), annotations: [a])
+        let r = NumberMarker.radius(lineWidth: 4, scale: 1)
+        XCTAssertLessThan(pixel(out, x: 50 + Int(r) - 3, y: 50).g, 60) // inside the disc, away from the digit
+        XCTAssertEqual(pixel(out, x: 50 + Int(r) + 3, y: 50).g, 255)   // outside
+        let inner = Int(r * 0.6)
+        let digitPixels = (50 - inner...50 + inner).flatMap { x in (50 - inner...50 + inner).map { pixel(out, x: x, y: $0) } }
+            .filter { $0.g > 200 }
+        XCTAssertFalse(digitPixels.isEmpty, "white digit should be drawn inside the disc")
+    }
+
+    func testNextNumberFollowsPlacedMarkersAndUndo() {
+        var doc = AnnotationDocument()
+        XCTAssertEqual(doc.nextNumber, 1)
+        doc.add(Annotation(tool: .number, style: .default, points: [.zero], payload: .number(1)))
+        doc.add(Annotation(tool: .pen, style: .default, points: [.zero, CGPoint(x: 1, y: 1)]))
+        doc.add(Annotation(tool: .number, style: .default, points: [.zero], payload: .number(2)))
+        XCTAssertEqual(doc.nextNumber, 3)
+        doc.undo()
+        XCTAssertEqual(doc.nextNumber, 2)
+    }
+}
