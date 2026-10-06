@@ -19,4 +19,4 @@
 ## 修正(2026-10-06)
 - W1:新增 `testFastEraserJumpStillSweepsWhatLiesBetween`(起終點皆在目標外)。突變檢查:把取樣迴圈改為只取終點後此測試失敗,還原後通過。
 - S1:`testEraserAsLastToolSurvivesARoundTrip`。S2:雙擊文字重編加 `session.tool != .eraser`。
-- 結果:swift build 0 警告;swift test 163/163。待 fresh-context 驗證。
+- 結果:swift build 0 警告;swift test 163/163。fresh-context 複驗 PASS(2026-10-06,含突變檢查,無新發現)。

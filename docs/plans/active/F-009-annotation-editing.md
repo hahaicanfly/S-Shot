@@ -68,7 +68,7 @@ Scope Baseline v2 (2026-10-06): 新增橡皮擦工具——拖曳經過的標註
 18. [x] 修正:編號、文字拖曳後退回原位(MANUAL #42)——`isMeaningful` 以「起點≠終點」判斷,單點標註永遠不成立;加回歸測試
 19. [x] 橡皮擦(FR-30):`AnnotationTool.eraser`、`DrawingSession` 沿拖曳路徑取樣收集命中的標註、`GestureOutcome.removeAll`、`AnnotationDocument.remove(at: [Int])` 一步復原、懸停 `.erase`、快捷鍵 X
 20. [x] App:工具列「橡皮擦」、拖曳中被擦到的標註即時消失、游標 `disappearingItem`;MANUAL #51–#52
-21. [ ] 批次 3 審查、重新打包
+21. [x] 批次 3 審查、重新打包
 
 ## 5. Verification Strategy
 ```acceptance
@@ -86,7 +86,7 @@ negative: swift build --product NoSuchProductXYZ expect-fail
 - 2026-10-06:批次 2 步驟 11–16 完成。`CanvasView`:拖曳中標註以 `hiddenIndex` 排除於已提交圖層、即時預覽;選取虛線框與控制點(螢幕尺寸固定,不隨縮放);追蹤區域 + 懸停游標(macOS 14 無公開斜向縮放游標,控制點用十字游標);`undo()/redo()` 先 `documentDidChange()`;`.remove` 一律清除選取。視窗:Delete/Backspace 刪除(`AnnotatorKeymap.delete`)、Esc 先取消選取、色票/線寬/字級/效果經 `StyleChange` 套用至選取、工具列依選取標註顯示適用選項、雙擊文字重編(編輯中隱藏原標註)。MANUAL-CHECKLIST #42–#50。`build/S-Shot.app` 已重新打包(cdhash 改變,需重新授權螢幕錄製)。swift build 0 警告;swift test 155/155。
 - 2026-10-06:批次 2 審查(`docs/reviews/F-009-batch2-code-review.md`)PASS 但有 3 個 Warning:W1 雙擊文字後原文字與輸入框重疊;W2 重編文字時按工具列撤銷可能覆寫別的標註;W3 選取後換工具/進入 OCR 仍沿用舊選取。修正:`clickHandedOff`、輸入框開著時工具列復原/重做不動文件、`DrawingSession.selectTool` + OCR 開始時取消選取。swift test 156/156。 fresh-context 複驗 PASS;採納其 Low 建議(mouseDown 開頭重設 `clickHandedOff`)。收尾:clean build 0 警告;swift test 156/156;acceptance 3/3;`build/S-Shot.app` 重新打包。程式碼完成,待使用者實機跑 MANUAL-CHECKLIST #42–#50。
 - 2026-10-06:[SCOPE-CHANGE: v1→v2] 使用者實機回報 MANUAL #42–#50:畫筆、形狀框、箭頭、模糊、螢光筆可移動;編號、文字拖曳後退回原位。並要求新增橡皮擦。批次 3:根因為 `DrawingSession.isMeaningful` 對單點標註回 false(批次 1 測試只用遮蔽測拖曳,未涵蓋單點標註);修正並加 `testNumberAndTextCanBeMoved`(修正前紅燈已確認)。橡皮擦 FR-30 完成;既有測試 `testModifiedLettersAreNotTools` 原以 "x" 作為未對應按鍵範例,改用 "q"(X 現為橡皮擦,測試意圖不變)。swift build 0 警告;swift test 161/161。
-- 2026-10-06:批次 3 審查(`docs/reviews/F-009-batch3-code-review.md`)FAIL:W1 快速拖曳測試無鑑別力。補 `testFastEraserJumpStillSweepsWhatLiesBetween`(突變檢查確認可抓到取樣失效)、偏好來回測試、橡皮擦下不觸發文字重編。swift test 163/163。
+- 2026-10-06:批次 3 審查(`docs/reviews/F-009-batch3-code-review.md`)FAIL:W1 快速拖曳測試無鑑別力。補 `testFastEraserJumpStillSweepsWhatLiesBetween`(突變檢查確認可抓到取樣失效)、偏好來回測試、橡皮擦下不觸發文字重編。swift test 163/163。 fresh-context 複驗 PASS(突變檢查重現失敗後還原)。`build/S-Shot.app` 重新打包;待使用者實機跑 MANUAL #42(編號/文字移動)、#51–#52(橡皮擦)。
 
 ## 7. Decision Log
 - DEC-1:復原改為快照式(每步存整份標註陣列)。理由:移動、縮放、刪除、改樣式、改文字都能用同一機制表達,不需為每種操作寫反向操作;標註數量少,記憶體成本可忽略。
@@ -99,6 +99,6 @@ negative: swift build --product NoSuchProductXYZ expect-fail
 - Q2: 編號被刪除後,下一個編號延續最大值 +1(現行行為),不自動重排。如需重排請使用者另提。
 
 ## 9. Handoff Manifest
-- Next agent: human(重新授權螢幕錄製後實機跑 MANUAL-CHECKLIST #42–#50)
+- Next agent: human(重新授權螢幕錄製後實機跑 MANUAL-CHECKLIST #42、#51–#52,並確認橡皮擦為元件級)
 - Required reading before resuming: 本檔, docs/plans/active/F-008-sshot-v1-1.md §3/§7, Sources/SShotCore/Annotation.swift, Sources/SShotCore/Annotator.swift
 - Current state marker: [HANDOFF: human-manual-verification]
