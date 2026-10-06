@@ -34,6 +34,8 @@ public struct AnnotationStyle: Equatable, Codable, Sendable {
 
 public enum AnnotationTool: String, Codable, CaseIterable, Sendable {
     case pen, arrow, rectangle, ellipse, highlighter, number, text, redact
+    /// Removes whole annotations it touches; never stored in a document.
+    case eraser
 }
 
 /// How a redaction hides what is underneath (FR-18).
@@ -98,6 +100,12 @@ public struct AnnotationDocument: Sendable {
         var next = annotations
         next.remove(at: index)
         commit(next)
+    }
+    /// Removes several annotations as one step (eraser); ignored when none of the indices is valid.
+    public mutating func remove(at indices: [Int]) {
+        let drop = Set(indices.filter { annotations.indices.contains($0) })
+        guard !drop.isEmpty else { return }
+        commit(annotations.enumerated().filter { !drop.contains($0.offset) }.map(\.element))
     }
     public mutating func undo() {
         guard let previous = undoStack.popLast() else { return }
@@ -209,6 +217,8 @@ public enum AnnotationRenderer {
         case .text:
             guard case .text(let text, let size) = a.payload else { return }
             TextDrawing.drawBlock(text, topLeft: first, fontSize: size.points * scale, color: color, in: ctx)
+        case .eraser:
+            break
         }
     }
 

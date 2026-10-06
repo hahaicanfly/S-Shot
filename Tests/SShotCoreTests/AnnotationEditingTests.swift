@@ -194,6 +194,17 @@ final class DrawingSessionEditingTests: XCTestCase {
         XCTAssertEqual(s.selectedIndex, 1)
     }
 
+    // Manual #42: single-point annotations (number, text) snapped back after a drag.
+    func testNumberAndTextCanBeMoved() {
+        let n = Annotation(tool: .number, style: .default, points: [CGPoint(x: 50, y: 50)], payload: .number(1))
+        let t = Annotation(tool: .text, style: .default, points: [CGPoint(x: 200, y: 200)], payload: .text("Hi", .medium))
+        var s = DrawingSession()
+        _ = s.begin(at: CGPoint(x: 50, y: 50), nextNumber: 2, annotations: [n, t])
+        XCTAssertEqual(s.end(at: CGPoint(x: 80, y: 90)), .replace(0, AnnotationGeometry.translated(n, by: CGVector(dx: 30, dy: 40))))
+        _ = s.begin(at: CGPoint(x: 205, y: 210), nextNumber: 2, annotations: [n, t])
+        XCTAssertEqual(s.end(at: CGPoint(x: 215, y: 210)), .replace(1, AnnotationGeometry.translated(t, by: CGVector(dx: 10, dy: 0))))
+    }
+
     func testDraggingASelectedCornerResizes() {
         var s = DrawingSession()
         _ = s.begin(at: CGPoint(x: 10, y: 60), nextNumber: 1, annotations: shapes)
@@ -305,5 +316,55 @@ final class DrawingSessionEditingTests: XCTestCase {
                        .replace(1, Annotation(tool: .text, style: .default, points: [CGPoint(x: 10, y: 10)], payload: .text("Bye", .medium))))
         XCTAssertEqual(s.editedText("Hi", replacing: 1, in: list), .none)
         XCTAssertEqual(s.editedText("  ", replacing: 1, in: list), .remove(1))
+    }
+}
+
+// Eraser: dragging over annotations removes every one it touches, as one undoable step.
+final class EraserTests: XCTestCase {
+    private let shapes = [rect(10, 10, 110, 110), rect(200, 200, 260, 260, .redact),
+                          Annotation(tool: .number, style: .default, points: [CGPoint(x: 400, y: 50)], payload: .number(1))]
+
+    func testEraserRemovesEverythingAlongItsPathInOneStep() {
+        var s = DrawingSession()
+        s.tool = .eraser
+        XCTAssertEqual(s.begin(at: CGPoint(x: 10, y: 60), nextNumber: 2, annotations: shapes), .none)
+        XCTAssertEqual(s.erasing, [0])
+        s.move(to: CGPoint(x: 230, y: 230))   // a fast jump still sweeps the redaction in between
+        s.move(to: CGPoint(x: 230, y: 300))
+        XCTAssertEqual(s.erasing, [0, 1])
+        XCTAssertEqual(s.end(at: CGPoint(x: 230, y: 320)), .removeAll([0, 1]))
+        XCTAssertTrue(s.erasing.isEmpty)
+        XCTAssertNil(s.selectedIndex)
+    }
+
+    func testEraserNeverMovesAndEmptySweepDoesNothing() {
+        var s = DrawingSession()
+        s.tool = .eraser
+        _ = s.begin(at: CGPoint(x: 600, y: 600), nextNumber: 2, annotations: shapes)
+        s.move(to: CGPoint(x: 700, y: 600))
+        XCTAssertNil(s.editingIndex)
+        XCTAssertNil(s.current)
+        XCTAssertEqual(s.end(at: CGPoint(x: 700, y: 650)), .none)
+    }
+
+    func testEraserHoverAndKeymap() {
+        var s = DrawingSession()
+        s.tool = .eraser
+        XCTAssertEqual(s.hover(at: CGPoint(x: 400, y: 50), annotations: shapes), .erase)
+        XCTAssertEqual(s.hover(at: CGPoint(x: 600, y: 600), annotations: shapes), .none)
+        XCTAssertEqual(AnnotatorKeymap.command(characters: "x", modifiers: [], keyCode: 7), .tool(.eraser))
+    }
+
+    func testRemovingSeveralIsOneHistoryStep() {
+        var doc = AnnotationDocument()
+        shapes.forEach { doc.add($0) }
+        doc.remove(at: [2, 0])
+        XCTAssertEqual(doc.annotations, [shapes[1]])
+        doc.undo()
+        XCTAssertEqual(doc.annotations, shapes)
+        doc.remove(at: [7])
+        doc.remove(at: [])
+        doc.undo()
+        XCTAssertEqual(doc.annotations.count, 2, "out-of-range and empty removals record nothing")
     }
 }

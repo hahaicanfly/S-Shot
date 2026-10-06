@@ -46,7 +46,7 @@ final class AnnotatorKeymapTests: XCTestCase {
         XCTAssertNil(cmd("p", [.command]))
         XCTAssertNil(cmd("p", [.option]))
         XCTAssertNil(cmd("p", [.control]))
-        XCTAssertNil(cmd("x"))
+        XCTAssertNil(cmd("q")) // unmapped letter ("x" became the eraser)
     }
 }
 

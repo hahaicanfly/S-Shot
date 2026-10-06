@@ -39,7 +39,8 @@ final class CanvasView: NSView {
     override var acceptsFirstResponder: Bool { true }
 
     private func refreshCommitted() {
-        let shown = document.annotations.enumerated().filter { $0.offset != hiddenIndex }.map(\.element)
+        let shown = document.annotations.enumerated()
+            .filter { $0.offset != hiddenIndex && !session.erasing.contains($0.offset) }.map(\.element)
         committed = NSImage(cgImage: AnnotationRenderer.render(base: base, annotations: shown, scale: scale), size: bounds.size)
         needsDisplay = true
     }
@@ -59,6 +60,7 @@ final class CanvasView: NSView {
         case .none: NSCursor.arrow.set()
         case .body: NSCursor.openHand.set()
         case .handle: NSCursor.crosshair.set()
+        case .erase: NSCursor.disappearingItem.set()
         }
     }
 
@@ -88,13 +90,16 @@ final class CanvasView: NSView {
             return
         }
         apply(session.begin(at: p, nextNumber: document.nextNumber, annotations: document.annotations))
+        if !session.erasing.isEmpty { refreshCommitted() }
         onSelectionChange?()
         needsDisplay = true
     }
     override func mouseDragged(with event: NSEvent) {
         guard !clickHandedOff else { return }
+        let erased = session.erasing.count
         session.move(to: imagePoint(event))
         if let i = session.editingIndex { hiddenIndex = i }
+        if session.erasing.count != erased { refreshCommitted() } // swept items disappear as the eraser passes
         needsDisplay = true
     }
     override func mouseUp(with event: NSEvent) {
@@ -115,6 +120,10 @@ final class CanvasView: NSView {
         case .remove(let i):
             session.documentDidChange() // later indices shift, so no selection survives a removal
             document.remove(at: i)
+            onSelectionChange?()
+        case .removeAll(let indices):
+            session.documentDidChange()
+            document.remove(at: indices)
             onSelectionChange?()
         }
     }
@@ -176,7 +185,7 @@ final class CenteringClipView: NSClipView {
 final class AnnotationWindowController: NSObject, NSWindowDelegate, NSTextFieldDelegate {
     private static let toolOrder: [(AnnotationTool, String)] = [
         (.pen, "畫筆"), (.arrow, "箭頭"), (.rectangle, "矩形"), (.ellipse, "橢圓"),
-        (.highlighter, "螢光筆"), (.number, "編號"), (.text, "文字"), (.redact, "遮蔽"),
+        (.highlighter, "螢光筆"), (.number, "編號"), (.text, "文字"), (.redact, "遮蔽"), (.eraser, "橡皮擦"),
     ]
 
     private let window: NSWindow
@@ -309,7 +318,7 @@ final class AnnotationWindowController: NSObject, NSWindowDelegate, NSTextFieldD
         let kind = s.selectedIndex.flatMap { annotations.indices.contains($0) ? annotations[$0].tool : nil } ?? s.tool
         textSizePopup.isHidden = kind != .text
         redactPopup.isHidden = kind != .redact
-        widthPopup.isHidden = kind == .text || kind == .redact
+        widthPopup.isHidden = kind == .text || kind == .redact || kind == .eraser
     }
 
     // MARK: Lifecycle

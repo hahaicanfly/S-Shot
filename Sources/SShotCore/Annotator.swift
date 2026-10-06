@@ -11,7 +11,7 @@ public enum AnnotatorCommand: Equatable, Sendable {
 public enum AnnotatorKeymap {
     private static let tools: [String: AnnotationTool] = [
         "p": .pen, "a": .arrow, "r": .rectangle, "e": .ellipse,
-        "h": .highlighter, "t": .text, "m": .redact, "n": .number,
+        "h": .highlighter, "t": .text, "m": .redact, "n": .number, "x": .eraser,
     ]
     private static let escapeKeyCode: UInt16 = 53
     /// Backspace and forward delete.
@@ -71,6 +71,8 @@ public enum GestureOutcome: Equatable, Sendable {
     /// An existing annotation was moved, resized, restyled or re-edited (FR-29).
     case replace(Int, Annotation)
     case remove(Int)
+    /// Annotations swept by the eraser, ascending; applied as one undo step.
+    case removeAll([Int])
 }
 
 /// Turns canvas mouse events (in image pixels) into annotations; holds the toolbar state.
@@ -92,8 +94,11 @@ public struct DrawingSession: Sendable {
     /// Live preview of the annotation being moved or resized; the canvas hides `editingIndex` meanwhile.
     public private(set) var editPreview: Annotation?
     public var editingIndex: Int? { editPreview == nil ? nil : edit?.index }
+    /// Indices the eraser has touched during the current drag; the canvas hides them meanwhile.
+    public private(set) var erasing: Set<Int> = []
     private var anchor: CGPoint?
     private var edit: Edit?
+    private var eraser: (annotations: [Annotation], last: CGPoint)?
 
     private struct Edit {
         enum Kind { case move(from: CGPoint), handle(AnnotationHandle) }
@@ -120,6 +125,14 @@ public struct DrawingSession: Sendable {
         anchor = p
         if isSelectingText {
             selection = CGRect(origin: p, size: .zero)
+            return .none
+        }
+        if tool == .eraser {
+            anchor = nil
+            selectedIndex = nil
+            eraser = (annotations, p)
+            erasing = []
+            sweepEraser(to: p)
             return .none
         }
         if let i = selectedIndex, annotations.indices.contains(i) {
@@ -150,6 +163,22 @@ public struct DrawingSession: Sendable {
         return .none
     }
 
+    /// Adds every annotation hit between the last eraser point and `p`, sampled finely enough
+    /// that a fast drag does not jump over thin strokes.
+    private mutating func sweepEraser(to p: CGPoint) {
+        guard let (annotations, last) = eraser else { return }
+        let step = max(1, 3 * scale)
+        let samples = max(1, Int((hypot(p.x - last.x, p.y - last.y) / step).rounded(.up)))
+        for k in 0...samples {
+            let t = CGFloat(k) / CGFloat(samples)
+            let q = CGPoint(x: last.x + (p.x - last.x) * t, y: last.y + (p.y - last.y) * t)
+            for i in annotations.indices where !erasing.contains(i) && AnnotationGeometry.hits(annotations[i], at: q, scale: scale) {
+                erasing.insert(i)
+            }
+        }
+        eraser = (annotations, p)
+    }
+
     private mutating func startEdit(_ index: Int, _ a: Annotation, _ kind: Edit.Kind) -> GestureOutcome {
         anchor = nil
         edit = Edit(index: index, original: a, kind: kind)
@@ -157,6 +186,7 @@ public struct DrawingSession: Sendable {
     }
 
     public mutating func move(to p: CGPoint) {
+        if eraser != nil { return sweepEraser(to: p) }
         if let edit {
             switch edit.kind {
             case .move(let from):
@@ -178,6 +208,11 @@ public struct DrawingSession: Sendable {
 
     public mutating func end(at p: CGPoint) -> GestureOutcome {
         defer { anchor = nil }
+        if eraser != nil {
+            sweepEraser(to: p)
+            defer { eraser = nil; erasing = [] }
+            return erasing.isEmpty ? .none : .removeAll(erasing.sorted())
+        }
         if let e = edit {
             move(to: p)
             defer { edit = nil; editPreview = nil }
@@ -206,6 +241,8 @@ public struct DrawingSession: Sendable {
     /// Call after the document changes outside a gesture (undo/redo): the same index may now name a
     /// different annotation, so the selection and any drag in progress are dropped.
     public mutating func documentDidChange() {
+        eraser = nil
+        erasing = []
         selectedIndex = nil
         edit = nil
         editPreview = nil
@@ -244,6 +281,9 @@ public struct DrawingSession: Sendable {
     }
 
     public func hover(at p: CGPoint, annotations: [Annotation]) -> HoverTarget {
+        if tool == .eraser {
+            return AnnotationGeometry.topmost(in: annotations, at: p, scale: scale) == nil ? .none : .erase
+        }
         if let i = selectedIndex, annotations.indices.contains(i),
            let h = AnnotationGeometry.handle(of: annotations[i], at: p, scale: scale) { return .handle(h) }
         return AnnotationGeometry.topmost(in: annotations, at: p, scale: scale) == nil ? .none : .body
@@ -276,6 +316,8 @@ public struct DrawingSession: Sendable {
         guard let first = a.points.first, let last = a.points.last else { return false }
         switch a.tool {
         case .pen, .highlighter: return true
+        case .number, .text: return true // a single point by design (manual #42: moves were dropped)
+        case .eraser: return false
         case .redact: return SelectionGeometry.isValid(SelectionGeometry.normalizedRect(from: first, to: last))
         default: return first != last
         }

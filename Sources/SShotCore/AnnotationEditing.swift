@@ -18,6 +18,8 @@ public struct HandlePoint: Equatable, Sendable {
 /// What the pointer is over, for cursor feedback.
 public enum HoverTarget: Equatable, Sendable {
     case none, body
+    /// The eraser is over something it would remove.
+    case erase
     case handle(AnnotationHandle)
 }
 
@@ -61,6 +63,8 @@ public enum AnnotationGeometry {
             return frame(of: a, scale: scale).insetBy(dx: -scale, dy: -scale).contains(p)
         case .arrow:
             return distance(from: p, toSegment: first, last) <= tol
+        case .eraser:
+            return false
         case .pen, .highlighter:
             guard a.points.count > 1 else { return hypot(p.x - first.x, p.y - first.y) <= tol }
             return zip(a.points, a.points.dropFirst()).contains { distance(from: p, toSegment: $0, $1) <= tol }
@@ -84,6 +88,8 @@ public enum AnnotationGeometry {
         case .text:
             guard case .text(let text, let size) = a.payload else { return .null }
             return TextDrawing.blockFrame(text, topLeft: first, fontSize: size.points * scale)
+        case .eraser:
+            return .null
         case .arrow, .pen, .highlighter:
             let xs = a.points.map(\.x), ys = a.points.map(\.y)
             return CGRect(x: xs.min()!, y: ys.min()!, width: xs.max()! - xs.min()!, height: ys.max()! - ys.min()!)
