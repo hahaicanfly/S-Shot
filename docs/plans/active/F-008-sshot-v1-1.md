@@ -40,11 +40,11 @@ Scope Baseline: target user=S-Shot 使用者 / success metric=§5 acceptance 全
 1. [x] Spec 更新:新預設快捷鍵、⌥⇧5 保留、移除已納入的 Non-Goals、新增 FR(對應清單 1–18)
 
 ### 批次 1 — 體驗修正 + 重構地基(清單 1–4、23)
-2. [ ] [23] `HotkeyRegistry`(Core):模式↔ID 對應、差異註冊、失敗回報、suspend/resume,透過 `HotkeyBackend` 協定;Carbon 僅剩轉接器
-3. [ ] [1] 預設快捷鍵:全螢幕 ⌥⇧3、區域 ⌥⇧4、視窗無預設(設定頁可清除/指定);⌥⇧5 指定時提示「保留給螢幕錄影」;Settings 支援未指定快捷鍵
-4. [ ] [2] 授權後免重開:`PermissionWatcher`(Core,可注入時鐘與探測函式)輪詢;仍無效時提供「重新啟動 S-Shot」一鍵重開
-5. [ ] [3] `OutputSession`(Core):記住本次已完成的步驟,重試只補做失敗的步驟,不再產生 (2) 檔
-6. [ ] [4] 完成後 HUD 提示「已儲存・在 Finder 中顯示」(App 內浮動提示,不需通知權限)
+2. [x] [23] `HotkeyRegistry`(Core):模式↔ID 對應、差異註冊、失敗回報、suspend/resume,透過 `HotkeyBackend` 協定;Carbon 僅剩轉接器
+3. [x] [1] 預設快捷鍵:全螢幕 ⌥⇧3、區域 ⌥⇧4、視窗無預設(設定頁可清除/指定);⌥⇧5 指定時提示「保留給螢幕錄影」;Settings 支援未指定快捷鍵
+4. [x] [2] 授權後免重開:`PermissionWatcher`(Core,可注入時鐘與探測函式)輪詢;仍無效時提供「重新啟動 S-Shot」一鍵重開
+5. [x] [3] `OutputSession`(Core):記住本次已完成的步驟,重試只補做失敗的步驟,不再產生 (2) 檔
+6. [x] [4] 完成後 HUD 提示「已儲存・在 Finder 中顯示」(App 內浮動提示,不需通知權限)
 7. [ ] 批次 1 審查
 
 ### 批次 2 — 標註強化(清單 5、8、9、13、14、17、18)
@@ -81,6 +81,7 @@ negative: swift build --product NoSuchProductXYZ expect-fail
 ## 6. Progress Log
 - [2026-10-06 09:30] tech-lead 建立 F-008,等待使用者核准
 - [2026-10-06 09:40] human 核准(「同意按照計劃執行」);批次 0 完成:Spec v1.1(FR-16~28)
+- [2026-10-06 10:40] tech-lead 批次 1 步驟 2-6 完成:HotkeyRegistry/PermissionWatcher/OutputSession 下沉 Core,62 tests 綠燈,手動清單新增 #22-#26;待批次 1 審查
 
 ## 7. Decision Log
 - DEC-1: 區域模式改為「先凍結畫面再選取」:放大鏡需要畫面影像、跨螢幕合成需要所有螢幕影像,且可省去覆蓋層消失前的 150ms 等待;代價是選取期間畫面不再即時更新(下拉選單類畫面反而更容易截到)。
