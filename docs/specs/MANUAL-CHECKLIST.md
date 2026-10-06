@@ -26,7 +26,7 @@
 | 16 | NFR-2 | 快捷鍵到選取介面 | 體感 < 300ms | — | [ ] |
 | 17 | FR-10 | 標註視窗按 Esc | 視窗關閉,剪貼簿不變,無新檔案 | AnnotatorKeymapTests (Esc) | [ ] |
 | 18 | NFR-2 | 4K/5K 螢幕全螢幕截圖後快速拖曳畫筆 | 筆劃跟手,無明顯延遲 | — | [ ] |
-| 19 | FR-3/14 | 混合縮放多螢幕(Retina + 外接 1x):在另一螢幕上做視窗截圖 | 輸出像素 = 視窗大小 × 該螢幕縮放;標註線寬視覺一致 | GeometryAndNamingTests, RegionComposerTests | [ ] |
+| 19 | FR-3/14 | 混合縮放多螢幕(Retina + 外接 1x):在另一螢幕上做視窗截圖 | 輸出像素 = 視窗大小 × 該螢幕縮放;標註線寬視覺一致 | SelectionGeometryTests, RegionComposerTests | [ ] |
 | 20 | FR-5 | 設定頁錄製快捷鍵,按下目前已使用的同一組合 | 可錄回;錄製結束後全域快捷鍵仍可用 | HotkeyRegistryTests (suspend/resume) | [ ] |
 | 21 | FR-10 | 存檔資料夾設為唯讀後按「完成」 | 出現錯誤提示,標註視窗保留 | CaptureCoordinatorTests (write failure) | [ ] |
 | 22 | FR-5 | 刪除設定(`defaults delete com.sshot.app`)後啟動,按 ⌥⇧3 / ⌥⇧4 | 分別觸發全螢幕、區域截圖;設定頁視窗截圖顯示「未設定」 | SettingsTests.testDefaults | [ ] |
