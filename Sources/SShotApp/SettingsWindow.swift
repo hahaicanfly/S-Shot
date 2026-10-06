@@ -95,6 +95,7 @@ struct SettingsView: View {
         latest.hotkeys = settings.hotkeys
         latest.outputAction = settings.outputAction
         latest.skipAnnotation = settings.skipAnnotation
+        latest.includeWindowShadow = settings.includeWindowShadow
         store.save(latest)
         onChange(latest)
     }
@@ -117,6 +118,8 @@ struct SettingsView: View {
             }.pickerStyle(.segmented)
             Toggle("截圖後跳過標註,直接輸出", isOn: Binding(get: { settings.skipAnnotation },
                                                        set: { settings.skipAnnotation = $0; commit() }))
+            Toggle("視窗截圖包含陰影", isOn: Binding(get: { settings.includeWindowShadow },
+                                                 set: { settings.includeWindowShadow = $0; commit() }))
             Divider()
             HotkeyRow(title: "區域截圖", hotkey: binding(.region), warning: warning(.region))
             HotkeyRow(title: "全螢幕截圖", hotkey: binding(.fullScreen), warning: warning(.fullScreen))

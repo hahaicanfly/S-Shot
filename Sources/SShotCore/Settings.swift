@@ -54,6 +54,8 @@ public struct Settings: Equatable, Codable, Sendable {
     public var outputAction = OutputAction.copyAndSave
     /// Output immediately after capture without opening the annotator (FR-25).
     public var skipAnnotation = false
+    /// Include the window's drop shadow in window captures (FR-24).
+    public var includeWindowShadow = false
 
     public static func defaults() -> Settings {
         let pictures = FileManager.default.urls(for: .picturesDirectory, in: .userDomainMask).first
@@ -71,7 +73,7 @@ public struct Settings: Equatable, Codable, Sendable {
 }
 
 extension Settings {
-    private enum CodingKeys: String, CodingKey { case format, saveDirectory, hotkeys, annotation, outputAction, skipAnnotation }
+    private enum CodingKeys: String, CodingKey { case format, saveDirectory, hotkeys, annotation, outputAction, skipAnnotation, includeWindowShadow }
 
     /// Fields added after v1 are optional on decode so older saved settings keep the user's choices.
     public init(from decoder: Decoder) throws {
@@ -83,6 +85,7 @@ extension Settings {
             ?? AnnotationPreferences()
         outputAction = (try? c.decodeIfPresent(OutputAction.self, forKey: .outputAction)) ?? .copyAndSave
         skipAnnotation = (try? c.decodeIfPresent(Bool.self, forKey: .skipAnnotation)) ?? false
+        includeWindowShadow = (try? c.decodeIfPresent(Bool.self, forKey: .includeWindowShadow)) ?? false
     }
 }
 

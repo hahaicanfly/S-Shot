@@ -104,6 +104,9 @@ final class AnnotationPreferencesTests: XCTestCase {
         XCTAssertEqual(s.format, .jpg)
         XCTAssertEqual(s.hotkeys, legacy.hotkeys)
         XCTAssertEqual(s.annotation, Settings.defaults().annotation)
+        XCTAssertEqual(s.outputAction, .copyAndSave)
+        XCTAssertFalse(s.skipAnnotation)
+        XCTAssertFalse(s.includeWindowShadow)
     }
 
     func testInvalidStoredLineWidthFallsBack() {

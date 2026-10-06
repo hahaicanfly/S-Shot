@@ -305,6 +305,7 @@ final class CaptureCoordinatorTests: XCTestCase {
         let s = Settings.defaults()
         XCTAssertEqual(s.outputAction, .copyAndSave)
         XCTAssertFalse(s.skipAnnotation)
+        XCTAssertFalse(s.includeWindowShadow) // FR-24
     }
 
     // FR-10: cancel leaves no trace

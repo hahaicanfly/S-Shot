@@ -11,7 +11,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var annotator: AnnotationWindowController?
     private var capturing = false
     private lazy var coordinator = CaptureCoordinator(
-        engine: SCKEngine(), clipboard: SystemClipboard(), saver: ScreenshotSaver(), settings: { [store] in store.load() })
+        engine: SCKEngine(includeWindowShadow: { SettingsStore().load().includeWindowShadow }), clipboard: SystemClipboard(), saver: ScreenshotSaver(), settings: { [store] in store.load() })
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)

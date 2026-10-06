@@ -19,6 +19,11 @@ private actor FrozenFrames {
 /// (`SelectionStateMachine`, `RegionComposer`, `CaptureCoordinator`); this is the system adapter.
 final class SCKEngine: CaptureEngine, Sendable {
     private let frozen = FrozenFrames()
+    private let includeWindowShadow: @Sendable () -> Bool
+
+    init(includeWindowShadow: @escaping @Sendable () -> Bool = { false }) {
+        self.includeWindowShadow = includeWindowShadow
+    }
 
     func hasPermission() -> Bool { CGPreflightScreenCaptureAccess() }
 
@@ -67,13 +72,16 @@ final class SCKEngine: CaptureEngine, Sendable {
             let displays = await MainActor.run { Self.displays() }
             let windowDisplay = SelectionGeometry.display(for: w.frame, in: displays.map { (id: $0.id, bounds: $0.bounds) })
             let scale = displays.first { $0.id == windowDisplay }?.scale ?? displays.map(\.scale).max() ?? 2
-            let size = SelectionGeometry.pixelSize(for: w.frame.size, scale: scale)
+            // FR-24: with the shadow, the filter's content rect (window + shadow) sets the output size.
+            let shadow = includeWindowShadow()
+            let filter = SCContentFilter(desktopIndependentWindow: w)
+            let size = SelectionGeometry.pixelSize(for: shadow ? filter.contentRect.size : w.frame.size, scale: scale)
             let cfg = SCStreamConfiguration()
             cfg.width = size.width
             cfg.height = size.height
             cfg.showsCursor = false
-            let image = try await SCScreenshotManager.captureImage(contentFilter: SCContentFilter(desktopIndependentWindow: w),
-                                                                   configuration: cfg)
+            cfg.ignoreShadowsSingleWindow = !shadow
+            let image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: cfg)
             return CapturedImage(image: image, scale: scale)
         }
     }
