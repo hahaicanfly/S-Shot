@@ -98,16 +98,48 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    private var permissionWatch: Task<Void, Never>?
+
     private func showPermissionAlert() {
         NSApp.activate(ignoringOtherApps: true)
         let a = NSAlert()
         a.messageText = "需要「螢幕錄製」權限"
-        a.informativeText = "請在 系統設定 > 隱私權與安全性 > 螢幕錄製 中允許 S-Shot,授權後請重新開啟 App。"
+        a.informativeText = "請在 系統設定 > 隱私權與安全性 > 螢幕錄製 中允許 S-Shot。授權後 S-Shot 會自動偵測;若授權後仍無法截圖,請按「重新啟動 S-Shot」。"
         a.addButton(withTitle: "開啟系統設定")
+        a.addButton(withTitle: "重新啟動 S-Shot")
         a.addButton(withTitle: "稍後")
-        if a.runModal() == .alertFirstButtonReturn,
-           let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture") {
-            NSWorkspace.shared.open(url)
+        switch a.runModal() {
+        case .alertFirstButtonReturn:
+            if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture") {
+                NSWorkspace.shared.open(url)
+            }
+            watchForPermission()
+        case .alertSecondButtonReturn:
+            relaunch()
+        default:
+            break
+        }
+    }
+
+    /// FR-6: notice the grant without a relaunch when macOS allows it.
+    private func watchForPermission() {
+        permissionWatch?.cancel()
+        permissionWatch = Task { @MainActor in
+            let granted = await PermissionWatcher(probe: { CGPreflightScreenCaptureAccess() }).waitForGrant()
+            if granted { HUD.shared.show("螢幕錄製權限已生效,可以開始截圖") }
+        }
+    }
+
+    /// Starts a fresh copy after this one quits, so the new instance can claim the global hotkeys.
+    private func relaunch() {
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/bin/sh")
+        p.arguments = ["-c", "sleep 1; /usr/bin/open \"$0\"", Bundle.main.bundlePath] // path passed as $0, not interpolated
+        do {
+            try p.run()
+            NSApp.terminate(nil)
+        } catch {
+            showError("無法重新啟動:\(error.localizedDescription)")
         }
     }
 
