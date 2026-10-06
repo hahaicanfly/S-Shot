@@ -23,10 +23,27 @@ public struct Hotkey: Codable, Hashable, Sendable {
     }
 }
 
+/// Last-used annotation tool and style, restored when the annotator opens (FR-8).
+public struct AnnotationPreferences: Equatable, Codable, Sendable {
+    public var tool: AnnotationTool = .pen
+    public var style: AnnotationStyle = .default
+    public var textSize: TextSize = .medium
+    public var redactEffect: RedactEffect = .mosaic
+    public init() {}
+
+    /// Replaces values that the UI cannot represent (e.g. a line width not offered any more).
+    public func sanitized() -> AnnotationPreferences {
+        var p = self
+        if !AnnotationStyle.allowedLineWidths.contains(p.style.lineWidth) { p.style.lineWidth = AnnotationStyle.default.lineWidth }
+        return p
+    }
+}
+
 public struct Settings: Equatable, Codable, Sendable {
     public var format: ImageFormat
     public var saveDirectory: URL
     public var hotkeys: [CaptureMode: Hotkey]
+    public var annotation = AnnotationPreferences()
 
     public static func defaults() -> Settings {
         let pictures = FileManager.default.urls(for: .picturesDirectory, in: .userDomainMask).first
@@ -40,6 +57,20 @@ public struct Settings: Equatable, Codable, Sendable {
                 .region: Hotkey(keyCode: 21, modifiers: os),     // ⌥⇧4
                 // .window: unassigned by default; ⌥⇧5 is reserved for screen recording.
             ])
+    }
+}
+
+extension Settings {
+    private enum CodingKeys: String, CodingKey { case format, saveDirectory, hotkeys, annotation }
+
+    /// Fields added after v1 are optional on decode so older saved settings keep the user's choices.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        format = try c.decode(ImageFormat.self, forKey: .format)
+        saveDirectory = try c.decode(URL.self, forKey: .saveDirectory)
+        hotkeys = try c.decode([CaptureMode: Hotkey].self, forKey: .hotkeys)
+        annotation = ((try? c.decodeIfPresent(AnnotationPreferences.self, forKey: .annotation)) ?? nil)?.sanitized()
+            ?? AnnotationPreferences()
     }
 }
 

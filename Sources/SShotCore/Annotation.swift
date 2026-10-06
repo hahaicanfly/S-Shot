@@ -14,11 +14,21 @@ public struct RGBAColor: Equatable, Codable, Sendable {
     }
 }
 
-public struct AnnotationStyle: Equatable, Sendable {
+public struct AnnotationStyle: Equatable, Codable, Sendable {
     public var color: RGBAColor
     public var lineWidth: CGFloat
     public static let allowedLineWidths: [CGFloat] = [2, 4, 8]
     public static let `default` = AnnotationStyle(color: RGBAColor(red: 1, green: 0, blue: 0, alpha: 1), lineWidth: 4)
+    /// One-click colours in the toolbar (FR-8); the first is the default.
+    public static let presetColors: [RGBAColor] = [
+        RGBAColor(red: 1, green: 0, blue: 0, alpha: 1),          // red
+        RGBAColor(red: 1, green: 0.58, blue: 0, alpha: 1),       // orange
+        RGBAColor(red: 1, green: 0.84, blue: 0, alpha: 1),       // yellow
+        RGBAColor(red: 0.2, green: 0.78, blue: 0.35, alpha: 1),  // green
+        RGBAColor(red: 0, green: 0.48, blue: 1, alpha: 1),       // blue
+        RGBAColor(red: 0, green: 0, blue: 0, alpha: 1),          // black
+        RGBAColor(red: 1, green: 1, blue: 1, alpha: 1),          // white
+    ]
     public init(color: RGBAColor, lineWidth: CGFloat) { self.color = color; self.lineWidth = lineWidth }
 }
 
