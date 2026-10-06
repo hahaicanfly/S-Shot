@@ -2,9 +2,11 @@ import AppKit
 import SShotCore
 
 @MainActor
-final class AppDelegate: NSObject, NSApplicationDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var statusItem: NSStatusItem!
     private let store = SettingsStore()
+    private let recentsStore = RecentCapturesStore()
+    private let recentsMenu = NSMenu()
     private let settingsWindow = SettingsWindowController()
     private var annotator: AnnotationWindowController?
     private var capturing = false
@@ -32,11 +34,40 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         delayed.submenu = buildDelayMenu()
         menu.addItem(delayed)
         menu.addItem(.separator())
+        let recents = NSMenuItem(title: "最近截圖", action: nil, keyEquivalent: "")
+        recentsMenu.delegate = self
+        recents.submenu = recentsMenu
+        menu.addItem(recents)
+        menu.addItem(.separator())
         menu.addItem(withTitle: "設定…", action: #selector(openSettings), keyEquivalent: ",")
         menu.addItem(.separator())
         menu.addItem(withTitle: "結束 S-Shot", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         menu.items.forEach { $0.target = $0.action == #selector(NSApplication.terminate(_:)) ? NSApp : self }
         return menu
+    }
+
+    /// FR-23: rebuilt each time it opens; entries whose file was deleted are dropped.
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        guard menu === recentsMenu else { return }
+        let recents = recentsStore.load().pruned { FileManager.default.fileExists(atPath: $0.path) }
+        recentsStore.save(recents)
+        menu.removeAllItems()
+        if recents.urls.isEmpty {
+            let empty = NSMenuItem(title: "(無)", action: nil, keyEquivalent: "")
+            empty.isEnabled = false
+            menu.addItem(empty)
+        }
+        for url in recents.urls {
+            let item = NSMenuItem(title: url.lastPathComponent, action: #selector(revealRecent(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = url
+            menu.addItem(item)
+        }
+    }
+
+    @objc private func revealRecent(_ item: NSMenuItem) {
+        guard let url = item.representedObject as? URL else { return }
+        NSWorkspace.shared.activateFileViewerSelecting([url])
     }
 
     /// FR-26: one section per mode, 3 / 5 / 10 seconds each. The tag encodes mode index and delay.
@@ -113,7 +144,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// FR-25 "skip annotation". Returns false on failure so the caller opens the annotator to retry.
     private func outputDirectly(_ captured: CapturedImage) -> Bool {
         do {
-            showOutputHUD(try coordinator.makeOutputSession(image: captured.image, scale: captured.scale).complete(annotations: []))
+            didOutput(try coordinator.makeOutputSession(image: captured.image, scale: captured.scale).complete(annotations: []))
             return true
         } catch {
             showError("輸出失敗,已開啟標註視窗以便重試:\(error.localizedDescription)")
@@ -128,7 +159,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             guard let self else { return false }
             do {
                 let result = try session.complete(annotations: annotations)
-                self.showOutputHUD(result)
+                self.didOutput(result)
                 return true
             } catch {
                 self.showError("輸出失敗(視窗保留,重試只會補做失敗的步驟):\(error.localizedDescription)")
@@ -146,7 +177,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         controller.show()
     }
 
-    private func showOutputHUD(_ result: OutputResult) {
+    /// Records the file in "recent captures" (FR-23) and shows the confirmation HUD (FR-10).
+    private func didOutput(_ result: OutputResult) {
+        if let url = result.savedURL {
+            var recents = recentsStore.load()
+            recents.add(url)
+            recentsStore.save(recents)
+        }
         guard let url = result.savedURL else {
             HUD.shared.show(result.message)
             return
