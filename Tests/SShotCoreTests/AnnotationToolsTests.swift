@@ -101,6 +101,25 @@ final class AnnotationToolsTests: XCTestCase {
         XCTAssertEqual(pixel(out, x: 70, y: 70).g, pixel(base, x: 70, y: 70).g) // outside untouched
     }
 
+    // Review F-008 b2 W1: a region that is not a multiple of the block size must stay fully opaque.
+    func testMosaicOfPartialBlocksIsOpaque() {
+        let base = checkerboard(96)
+        let a = Annotation(tool: .redact, style: .default, points: [CGPoint(x: 5, y: 7), CGPoint(x: 55, y: 47)],
+                           payload: .redact(.mosaic))
+        let out = AnnotationRenderer.render(base: base, annotations: [a])
+        for x in 5..<55 { for y in 7..<47 { XCTAssertEqual(alpha(out, x: x, y: y), 255, "(\(x),\(y))") } }
+    }
+
+    private func alpha(_ image: CGImage, x: Int, y: Int) -> UInt8 {
+        var data = [UInt8](repeating: 0, count: 4)
+        let ctx = CGContext(data: &data, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+                            space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        ctx.setBlendMode(.copy)
+        ctx.draw(image, in: CGRect(x: -x, y: -(image.height - 1 - y), width: image.width, height: image.height))
+        return data[3]
+    }
+
     func testBlurRemovesHighContrastDetail() {
         let (out, base) = redact(.blur)
         XCTAssertEqual(abs(Int(pixel(base, x: 20, y: 20).g) - Int(pixel(base, x: 22, y: 20).g)), 255)

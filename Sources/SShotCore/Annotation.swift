@@ -221,33 +221,32 @@ public enum Redaction {
         ctx.restoreGState()
     }
 
+    /// Reduces to ⌈w/block⌉×⌈h/block⌉ by stretching the whole region over the small bitmap (so a
+    /// partial last block averages real pixels, never transparent padding), then scales back up.
     private static func pixelate(_ image: CGImage, block: CGFloat) -> CGImage? {
         let w = max(1, Int((CGFloat(image.width) / block).rounded(.up)))
         let h = max(1, Int((CGFloat(image.height) / block).rounded(.up)))
-        guard let small = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0,
-                                    space: CGColorSpace(name: CGColorSpace.sRGB)!,
-                                    bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        guard let small = bitmap(width: w, height: h) else { return nil }
         small.interpolationQuality = .medium
-        // Draw so each output pixel averages exactly one block (the last row/column may be partial).
-        small.draw(image, in: CGRect(x: 0, y: CGFloat(h) - CGFloat(image.height) / block,
-                                     width: CGFloat(image.width) / block, height: CGFloat(image.height) / block))
-        return small.makeImage().flatMap { upscale($0, to: image.width, image.height, block: block) }
-    }
-
-    private static func upscale(_ image: CGImage, to width: Int, _ height: Int, block: CGFloat) -> CGImage? {
-        guard let big = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
-                                  space: CGColorSpace(name: CGColorSpace.sRGB)!,
-                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        small.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
+        guard let reduced = small.makeImage(), let big = bitmap(width: image.width, height: image.height) else { return nil }
         big.interpolationQuality = .none
-        let drawnH = CGFloat(image.height) * block
-        big.draw(image, in: CGRect(x: 0, y: CGFloat(height) - drawnH, width: CGFloat(image.width) * block, height: drawnH))
+        big.draw(reduced, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
         return big.makeImage()
     }
+
+    private static func bitmap(width: Int, height: Int) -> CGContext? {
+        CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+                  space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+    }
+
+    /// Shared: creating a CIContext per blur is expensive and it is safe to reuse across threads.
+    private static let ciContext = CIContext(options: [.useSoftwareRenderer: false])
 
     private static func blur(_ image: CGImage, sigma: CGFloat) -> CGImage? {
         let input = CIImage(cgImage: image)
         let output = input.clampedToExtent().applyingGaussianBlur(sigma: sigma).cropped(to: input.extent)
-        return CIContext(options: [.useSoftwareRenderer: false]).createCGImage(output, from: input.extent)
+        return ciContext.createCGImage(output, from: input.extent)
     }
 
     private static func outline(_ rect: CGRect, in ctx: CGContext, scale: CGFloat) {
