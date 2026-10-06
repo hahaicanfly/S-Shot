@@ -86,9 +86,15 @@ struct SettingsView: View {
         return nil
     }
 
+    /// Saves only the fields this page edits, so values written elsewhere (e.g. the annotator's
+    /// remembered style) are not overwritten by this page's stale copy.
     private func commit() {
-        store.save(settings)
-        onChange(settings)
+        var latest = store.load()
+        latest.format = settings.format
+        latest.saveDirectory = settings.saveDirectory
+        latest.hotkeys = settings.hotkeys
+        store.save(latest)
+        onChange(latest)
     }
 
     var body: some View {
