@@ -72,7 +72,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func showAnnotator(_ image: CGImage, scale: CGFloat) {
         let session = coordinator.makeOutputSession(image: image, scale: scale)
-        let controller = AnnotationWindowController(image: image, scale: scale) { [weak self] annotations in
+        let controller = AnnotationWindowController(image: image, scale: scale,
+                                                    preferences: store.load().annotation) { [weak self] annotations in
             guard let self else { return false }
             do {
                 let result = try session.complete(annotations: annotations)
@@ -84,6 +85,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
         controller.onClose = { [weak self] in self?.annotator = nil }
+        controller.onPreferencesChange = { [store] p in
+            var s = store.load()
+            guard s.annotation != p else { return }
+            s.annotation = p
+            store.save(s)
+        }
         annotator = controller
         controller.show()
     }
