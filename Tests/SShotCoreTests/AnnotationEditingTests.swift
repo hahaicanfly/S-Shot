@@ -275,6 +275,16 @@ final class DrawingSessionEditingTests: XCTestCase {
         XCTAssertEqual(s.deleteSelection(), .none)
     }
 
+    // Batch 2 review W3: picking a tool means "draw next", so it drops the selection.
+    func testChoosingAToolDropsTheSelection() {
+        var s = DrawingSession()
+        _ = s.begin(at: CGPoint(x: 10, y: 60), nextNumber: 1, annotations: shapes)
+        _ = s.end(at: CGPoint(x: 10, y: 60))
+        s.selectTool(.text)
+        XCTAssertEqual(s.tool, .text)
+        XCTAssertNil(s.selectedIndex)
+    }
+
     func testHoverReportsBodyAndHandles() {
         var s = DrawingSession()
         XCTAssertEqual(s.hover(at: CGPoint(x: 10, y: 60), annotations: shapes), .body)

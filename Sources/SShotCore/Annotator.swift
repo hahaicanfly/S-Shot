@@ -211,6 +211,12 @@ public struct DrawingSession: Sendable {
         editPreview = nil
     }
 
+    /// Picking a tool means "draw next", so the selection is dropped.
+    public mutating func selectTool(_ t: AnnotationTool) {
+        tool = t
+        selectedIndex = nil
+    }
+
     /// Drops the selection; false when there was none (so Esc can fall through to closing).
     @discardableResult
     public mutating func clearSelection() -> Bool {

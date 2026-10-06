@@ -16,6 +16,9 @@ final class CanvasView: NSView {
     var onEditText: ((Int) -> Void)?
     /// Called after a gesture or command that may have changed the selection.
     var onSelectionChange: (() -> Void)?
+    /// True from a double-click handed to `onEditText` until its mouseUp, so that click's
+    /// drag/up events are not treated as a gesture (and do not un-hide the edited text).
+    private var clickHandedOff = false
     /// Left out of the committed layer while it is dragged or re-edited, so it is not drawn twice.
     var hiddenIndex: Int? { didSet { if hiddenIndex != oldValue { refreshCommitted() } } }
     /// Base + committed annotations, re-rendered only when the document changes (not on every drag event).
@@ -79,6 +82,7 @@ final class CanvasView: NSView {
         let p = imagePoint(event)
         if event.clickCount == 2, !session.isSelectingText,
            let i = session.textEditTarget(at: p, annotations: document.annotations) {
+            clickHandedOff = true
             onEditText?(i)
             return
         }
@@ -87,11 +91,13 @@ final class CanvasView: NSView {
         needsDisplay = true
     }
     override func mouseDragged(with event: NSEvent) {
+        guard !clickHandedOff else { return }
         session.move(to: imagePoint(event))
         if let i = session.editingIndex { hiddenIndex = i }
         needsDisplay = true
     }
     override func mouseUp(with event: NSEvent) {
+        guard !clickHandedOff else { clickHandedOff = false; return }
         let outcome = session.end(at: imagePoint(event))
         hiddenIndex = nil
         apply(outcome)
@@ -335,7 +341,7 @@ final class AnnotationWindowController: NSObject, NSWindowDelegate, NSTextFieldD
         guard let command = AnnotatorKeymap.command(characters: e.charactersIgnoringModifiers ?? "",
                                                     modifiers: Self.modifiers(e.modifierFlags), keyCode: e.keyCode) else { return false }
         switch command {
-        case .tool(let t): canvas.session.tool = t; syncToolbar()
+        case .tool(let t): selectTool(t)
         case .lineWidth(let w): restyle(.lineWidth(w))
         case .undo: canvas.undo()
         case .redo: canvas.redo()
@@ -368,7 +374,11 @@ final class AnnotationWindowController: NSObject, NSWindowDelegate, NSTextFieldD
     // MARK: Toolbar actions
 
     @objc private func toolChanged(_ s: NSSegmentedControl) {
-        canvas.session.tool = Self.toolOrder[s.selectedSegment].0
+        selectTool(Self.toolOrder[s.selectedSegment].0)
+    }
+    private func selectTool(_ t: AnnotationTool) {
+        canvas.session.selectTool(t)
+        canvas.needsDisplay = true
         syncToolbar()
     }
     @objc private func presetChosen(_ b: NSButton) {
@@ -392,8 +402,9 @@ final class AnnotationWindowController: NSObject, NSWindowDelegate, NSTextFieldD
         canvas.apply(canvas.session.apply(change, annotations: canvas.document.annotations))
         syncToolbar()
     }
-    @objc private func undoAction() { canvas.undo() }
-    @objc private func redoAction() { canvas.redo() }
+    // While a text field is open the document must not change under it (its index would go stale).
+    @objc private func undoAction() { if textField == nil { canvas.undo() } }
+    @objc private func redoAction() { if textField == nil { canvas.redo() } }
     @objc private func cancelAction() { finish(done: false) }
     @objc private func doneAction() { finish(done: true) }
 
@@ -461,7 +472,10 @@ final class AnnotationWindowController: NSObject, NSWindowDelegate, NSTextFieldD
 
     @objc private func ocrAction() {
         guard !canvas.session.isSelectingText else { return } // keep NSCursor push/pop balanced
+        canvas.session.clearSelection()
         canvas.session.isSelectingText = true
+        canvas.needsDisplay = true
+        updateOptionVisibility()
         NSCursor.crosshair.push()
         HUD.shared.show("拖曳框選要辨識的範圍;按 Enter 辨識整張,Esc 取消", duration: .seconds(4))
     }
