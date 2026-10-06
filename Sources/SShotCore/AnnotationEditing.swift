@@ -53,8 +53,10 @@ public enum AnnotationGeometry {
             let r = SelectionGeometry.normalizedRect(from: first, to: last)
             let rx = r.width / 2, ry = r.height / 2
             guard min(rx, ry) > tol else { return r.insetBy(dx: -tol, dy: -tol).contains(p) }
+            // Distance along the ray from the centre: the curve crosses it at |p - c| / d.
             let d = hypot((p.x - r.midX) / rx, (p.y - r.midY) / ry)
-            return abs(d - 1) * min(rx, ry) <= tol
+            guard d > 0 else { return false }
+            return abs(d - 1) * hypot(p.x - r.midX, p.y - r.midY) / d <= tol
         case .redact, .number, .text:
             return frame(of: a, scale: scale).insetBy(dx: -scale, dy: -scale).contains(p)
         case .arrow:

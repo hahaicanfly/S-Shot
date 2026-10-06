@@ -47,10 +47,10 @@ Scope Baseline: target user=S-Shot 使用者 / success metric=§5 acceptance 全
 2. [x] `AnnotationDocument` 改為快照式歷史:新增 `replace(at:with:)`、`remove(at:)`,保留 `add/undo/redo/canUndo/canRedo/nextNumber` 介面與行為(DEC-1)
 3. [x] 命中測試 `AnnotationHitTest`:依工具判定(DEC-2),由上往下找最上層的標註;容差依 scale 換算
 4. [x] 控制點 `AnnotationHandles`:長方形/橢圓/遮蔽回傳四角,箭頭回傳兩端點,其他無;控制點命中優先於標註本體
-5. [x] 變形 `AnnotationTransform`:整體位移、拖角縮放(以對角為錨點,允許翻轉後正規化)、拖箭頭端點;遮蔽縮放後低於最小尺寸時夾住
+5. [x] 變形 `AnnotationTransform`:整體位移、拖角縮放(以對角為錨點,允許翻轉後正規化)、拖箭頭端點;縮放後過小(與新畫標註同一 isMeaningful 規則)時放棄該次變更、維持原狀
 6. [x] 文字外框量測:`TextDrawing` 提供與繪製一致的多行文字外框(命中測試與選取框共用)
 7. [x] `DrawingSession` 加入編輯手勢:按下時先問命中(控制點 > 已選標註 > 最上層標註 > 空白),命中則進入移動/縮放,否則照原本畫新標註;放開時回傳 `.replace(index, Annotation)`,一次拖曳只產生一筆歷史;單擊命中只選取不改動
-8. [x] 選取狀態:`selectedIndex`;Esc/點空白取消選取;復原/重做後若索引失效則清除;`.delete` 指令移除選取標註
+8. [x] 選取狀態:`selectedIndex`;Esc/點空白取消選取;文件於手勢外變動(復原/重做)時 `documentDidChange()` 清除選取與進行中的拖曳;`.delete` 指令移除選取標註
 9. [x] 改樣式:選取中改顏色/線寬/字級/遮蔽效果時,回傳替換後的標註(同時保留為下一筆的預設值,沿用 F-008 記住偏好的行為)
 10. [ ] 批次 1 審查
 
@@ -74,6 +74,8 @@ negative: swift build --product NoSuchProductXYZ expect-fail
 
 ## 6. Progress Log
 - 2026-10-06:計畫起草;使用者同日核准(「同意規劃，繼續 ExecPlan」),進入批次 1。前置修正(不屬本計畫範圍,記錄供追溯):編號數字在第 2 個起偏移,根因為 `TextDrawing.drawCentered` 量測時未重設 context 的 text position,已加回歸測試並修正(swift test 127/127)。
+- 2026-10-06:批次 1 步驟 1–9 完成(commit a159435)。新增 `Sources/SShotCore/AnnotationEditing.swift`(AnnotationGeometry:命中、控制點、位移、縮放、改樣式);`AnnotationDocument` 改快照式歷史;`DrawingSession` 加編輯手勢/選取/刪除/改樣式/文字重編;`TextDrawing.blockFrame`;App 層僅補 `.replace/.remove` 接線。與原計畫的偏差(已改寫 §4 步驟 5、8):縮放過小改為放棄變更而非夾住;選取在文件變動時一律清除。
+- 2026-10-06:批次 1 審查(`docs/reviews/F-009-batch1-code-review.md`)FAIL,2 個 Warning:W1 復原/重做後選取索引可能指向別的標註;W2 扁橢圓長軸方向命中範圍過大;I4 本進度紀錄未寫入 commit(寫入腳本比對失敗未察覺)。修正:新增 `DrawingSession.documentDidChange()`、橢圓改沿射線估距,各補回歸測試;補寫本紀錄。swift build 0 警告;swift test 154/154。
 
 ## 7. Decision Log
 - DEC-1:復原改為快照式(每步存整份標註陣列)。理由:移動、縮放、刪除、改樣式、改文字都能用同一機制表達,不需為每種操作寫反向操作;標註數量少,記憶體成本可忽略。

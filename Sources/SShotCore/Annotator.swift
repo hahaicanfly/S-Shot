@@ -200,6 +200,14 @@ public struct DrawingSession: Sendable {
         anchor = nil
     }
 
+    /// Call after the document changes outside a gesture (undo/redo): the same index may now name a
+    /// different annotation, so the selection and any drag in progress are dropped.
+    public mutating func documentDidChange() {
+        selectedIndex = nil
+        edit = nil
+        editPreview = nil
+    }
+
     /// Drops the selection; false when there was none (so Esc can fall through to closing).
     @discardableResult
     public mutating func clearSelection() -> Bool {

@@ -62,6 +62,15 @@ final class AnnotationGeometryTests: XCTestCase {
         XCTAssertFalse(AnnotationGeometry.hits(a, at: CGPoint(x: 5, y: 5), scale: 1), "bounding-box corner is outside the curve")
     }
 
+    // Review W2: a radial estimate scaled by the short radius over-reached along the long axis.
+    func testFlatEllipseIsNotHitFarBeyondItsTips() {
+        let a = rect(0, 0, 1000, 40, .ellipse) // rx 500, ry 20
+        XCTAssertFalse(AnnotationGeometry.hits(a, at: CGPoint(x: 1100, y: 20), scale: 1))
+        XCTAssertFalse(AnnotationGeometry.hits(a, at: CGPoint(x: 1010, y: 20), scale: 1))
+        XCTAssertTrue(AnnotationGeometry.hits(a, at: CGPoint(x: 1003, y: 20), scale: 1))
+        XCTAssertTrue(AnnotationGeometry.hits(a, at: CGPoint(x: 500, y: 2), scale: 1))
+    }
+
     func testRedactNumberAndTextAreHitAnywhereInside() {
         XCTAssertTrue(AnnotationGeometry.hits(rect(0, 0, 100, 100, .redact), at: CGPoint(x: 50, y: 50), scale: 1))
         let n = Annotation(tool: .number, style: .default, points: [CGPoint(x: 50, y: 50)], payload: .number(1))
@@ -249,6 +258,21 @@ final class DrawingSessionEditingTests: XCTestCase {
         _ = s.begin(at: CGPoint(x: 230, y: 230), nextNumber: 1, annotations: shapes)
         _ = s.end(at: CGPoint(x: 230, y: 230))
         XCTAssertEqual(s.apply(.redactEffect(.blur), annotations: [shapes[0]]), .none, "index beyond the list is ignored")
+    }
+
+    // Review W1: after undo/redo the same index can name a different annotation.
+    func testDocumentChangeDropsSelectionAndAnyDragInProgress() {
+        var s = DrawingSession()
+        _ = s.begin(at: CGPoint(x: 230, y: 230), nextNumber: 1, annotations: shapes)
+        _ = s.end(at: CGPoint(x: 230, y: 230))
+        _ = s.begin(at: CGPoint(x: 230, y: 230), nextNumber: 1, annotations: shapes)
+        s.move(to: CGPoint(x: 240, y: 240))
+        s.documentDidChange()
+        XCTAssertNil(s.selectedIndex)
+        XCTAssertNil(s.editPreview)
+        XCTAssertNil(s.editingIndex)
+        XCTAssertEqual(s.end(at: CGPoint(x: 250, y: 250)), .none, "a drag cut short by undo must not write back")
+        XCTAssertEqual(s.deleteSelection(), .none)
     }
 
     func testHoverReportsBodyAndHandles() {
