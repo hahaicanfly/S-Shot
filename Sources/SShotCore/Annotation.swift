@@ -2,6 +2,7 @@ import Foundation
 import CoreGraphics
 import ImageIO
 import CoreText
+import CoreImage
 import UniformTypeIdentifiers
 
 // MARK: - Model (FR-7, 8, 9)
@@ -22,8 +23,11 @@ public struct AnnotationStyle: Equatable, Sendable {
 }
 
 public enum AnnotationTool: String, Codable, CaseIterable, Sendable {
-    case pen, arrow, rectangle, ellipse, highlighter, number, text
+    case pen, arrow, rectangle, ellipse, highlighter, number, text, redact
 }
+
+/// How a redaction hides what is underneath (FR-18).
+public enum RedactEffect: String, Codable, CaseIterable, Sendable { case mosaic, blur }
 
 /// Text annotation sizes in points (FR-17).
 public enum TextSize: String, Codable, CaseIterable, Sendable {
@@ -42,6 +46,7 @@ public enum AnnotationPayload: Equatable, Sendable {
     case none
     case number(Int)
     case text(String, TextSize)
+    case redact(RedactEffect)
 }
 
 /// Points are in image-pixel space, origin top-left. Pen/highlighter use all points;
@@ -163,6 +168,9 @@ public enum AnnotationRenderer {
             ctx.setFillColor(color)
             ctx.fillEllipse(in: CGRect(x: first.x - r, y: first.y - r, width: 2 * r, height: 2 * r))
             TextDrawing.drawCentered("\(n)", at: first, fontSize: r * 1.1, color: CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 1), in: ctx)
+        case .redact:
+            guard case .redact(let effect) = a.payload else { return }
+            Redaction.apply(effect, to: SelectionGeometry.normalizedRect(from: first, to: last), in: ctx, scale: scale)
         case .text:
             guard case .text(let text, let size) = a.payload else { return }
             TextDrawing.drawBlock(text, topLeft: first, fontSize: size.points * scale, color: color, in: ctx)
@@ -174,6 +182,69 @@ public enum AnnotationRenderer {
         ctx.beginPath(); ctx.move(to: first)
         points.dropFirst().forEach { ctx.addLine(to: $0) }
         ctx.strokePath()
+    }
+}
+
+/// Mosaic / blur over a rectangle of what has been drawn so far (FR-18).
+public enum Redaction {
+    public static func mosaicBlock(scale: CGFloat) -> CGFloat { 12 * scale }
+    static func blurSigma(scale: CGFloat) -> CGFloat { 8 * scale }
+
+    /// Needs a bitmap context (it reads back the pixels). Contexts that cannot be read back,
+    /// such as a live view, get a dashed outline as a placeholder instead.
+    static func apply(_ effect: RedactEffect, to rect: CGRect, in ctx: CGContext, scale: CGFloat) {
+        guard let source = ctx.makeImage() else { return outline(rect, in: ctx, scale: scale) }
+        let area = rect.integral.intersection(CGRect(x: 0, y: 0, width: source.width, height: source.height))
+        guard !area.isEmpty, let crop = source.cropping(to: area) else { return }
+        let hidden: CGImage? = switch effect {
+        case .mosaic: pixelate(crop, block: mosaicBlock(scale: scale))
+        case .blur: blur(crop, sigma: blurSigma(scale: scale))
+        }
+        guard let hidden else { return }
+        // User space is flipped (top-left origin); flip locally so the image is drawn upright.
+        ctx.saveGState()
+        ctx.translateBy(x: 0, y: area.minY + area.maxY)
+        ctx.scaleBy(x: 1, y: -1)
+        ctx.interpolationQuality = .none
+        ctx.setBlendMode(.copy)
+        ctx.draw(hidden, in: area)
+        ctx.restoreGState()
+    }
+
+    private static func pixelate(_ image: CGImage, block: CGFloat) -> CGImage? {
+        let w = max(1, Int((CGFloat(image.width) / block).rounded(.up)))
+        let h = max(1, Int((CGFloat(image.height) / block).rounded(.up)))
+        guard let small = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0,
+                                    space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                    bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        small.interpolationQuality = .medium
+        // Draw so each output pixel averages exactly one block (the last row/column may be partial).
+        small.draw(image, in: CGRect(x: 0, y: CGFloat(h) - CGFloat(image.height) / block,
+                                     width: CGFloat(image.width) / block, height: CGFloat(image.height) / block))
+        return small.makeImage().flatMap { upscale($0, to: image.width, image.height, block: block) }
+    }
+
+    private static func upscale(_ image: CGImage, to width: Int, _ height: Int, block: CGFloat) -> CGImage? {
+        guard let big = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+                                  space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        big.interpolationQuality = .none
+        let drawnH = CGFloat(image.height) * block
+        big.draw(image, in: CGRect(x: 0, y: CGFloat(height) - drawnH, width: CGFloat(image.width) * block, height: drawnH))
+        return big.makeImage()
+    }
+
+    private static func blur(_ image: CGImage, sigma: CGFloat) -> CGImage? {
+        let input = CIImage(cgImage: image)
+        let output = input.clampedToExtent().applyingGaussianBlur(sigma: sigma).cropped(to: input.extent)
+        return CIContext(options: [.useSoftwareRenderer: false]).createCGImage(output, from: input.extent)
+    }
+
+    private static func outline(_ rect: CGRect, in ctx: CGContext, scale: CGFloat) {
+        ctx.setStrokeColor(CGColor(gray: 0.5, alpha: 1))
+        ctx.setLineWidth(1 * scale)
+        ctx.setLineDash(phase: 0, lengths: [4 * scale, 4 * scale])
+        ctx.stroke(rect)
     }
 }
 

@@ -72,6 +72,42 @@ final class AnnotationToolsTests: XCTestCase {
         XCTAssertEqual(TextSize.allCases.map(\.points), [14, 20, 32])
     }
 
+    // FR-18: redaction hides detail inside the rectangle and leaves the rest untouched.
+    private func checkerboard(_ size: Int) -> CGImage {
+        let ctx = CGContext(data: nil, width: size, height: size, bitsPerComponent: 8, bytesPerRow: 0,
+                            space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        ctx.setFillColor(red: 1, green: 1, blue: 1, alpha: 1)
+        ctx.fill(CGRect(x: 0, y: 0, width: size, height: size))
+        ctx.setFillColor(red: 0, green: 0, blue: 0, alpha: 1)
+        for x in stride(from: 0, to: size, by: 2) { for y in stride(from: 0, to: size, by: 2) where (x / 2 + y / 2) % 2 == 0 {
+            ctx.fill(CGRect(x: x, y: y, width: 2, height: 2))
+        } }
+        return ctx.makeImage()!
+    }
+
+    private func redact(_ effect: RedactEffect) -> (out: CGImage, base: CGImage) {
+        let base = checkerboard(96)
+        let a = Annotation(tool: .redact, style: .default, points: [CGPoint(x: 0, y: 0), CGPoint(x: 48, y: 48)],
+                           payload: .redact(effect))
+        return (AnnotationRenderer.render(base: base, annotations: [a]), base)
+    }
+
+    func testMosaicMakesUniformBlocks() {
+        let (out, base) = redact(.mosaic)
+        let block = Int(Redaction.mosaicBlock(scale: 1))
+        let first = pixel(out, x: 0, y: 0)
+        for x in 0..<block { for y in 0..<block { XCTAssertEqual(pixel(out, x: x, y: y).g, first.g) } }
+        XCTAssertEqual(pixel(out, x: 70, y: 70).g, pixel(base, x: 70, y: 70).g) // outside untouched
+    }
+
+    func testBlurRemovesHighContrastDetail() {
+        let (out, base) = redact(.blur)
+        XCTAssertEqual(abs(Int(pixel(base, x: 20, y: 20).g) - Int(pixel(base, x: 22, y: 20).g)), 255)
+        XCTAssertLessThan(abs(Int(pixel(out, x: 20, y: 20).g) - Int(pixel(out, x: 22, y: 20).g)), 60)
+        XCTAssertEqual(pixel(out, x: 70, y: 70).g, pixel(base, x: 70, y: 70).g)
+    }
+
     func testNextNumberFollowsPlacedMarkersAndUndo() {
         var doc = AnnotationDocument()
         XCTAssertEqual(doc.nextNumber, 1)
