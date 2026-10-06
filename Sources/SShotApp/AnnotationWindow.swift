@@ -2,7 +2,7 @@ import AppKit
 import SShotCore
 
 /// Annotation canvas. Gesture decisions live in `DrawingSession` (SShotCore); this view converts
-/// coordinates, forwards mouse events and draws (FR-7, 8, 9, 16–18, 21).
+/// coordinates, forwards mouse events and draws (FR-7, 8, 9, 16–18, 21, 29).
 final class CanvasView: NSView {
     let base: CGImage
     let scale: CGFloat
@@ -12,6 +12,12 @@ final class CanvasView: NSView {
     var onPlaceText: ((CGPoint) -> Void)?
     /// Called with the OCR region (image pixels) when a text-selection drag ends.
     var onRecognizeText: ((CGRect) -> Void)?
+    /// Called with the index of a text annotation that was double-clicked (FR-29).
+    var onEditText: ((Int) -> Void)?
+    /// Called after a gesture or command that may have changed the selection.
+    var onSelectionChange: (() -> Void)?
+    /// Left out of the committed layer while it is dragged or re-edited, so it is not drawn twice.
+    var hiddenIndex: Int? { didSet { if hiddenIndex != oldValue { refreshCommitted() } } }
     /// Base + committed annotations, re-rendered only when the document changes (not on every drag event).
     private var committed: NSImage
 
@@ -19,6 +25,7 @@ final class CanvasView: NSView {
         base = image
         self.scale = scale
         session = DrawingSession(preferences: preferences)
+        session.scale = scale
         let size = CGSize(width: CGFloat(image.width) / scale, height: CGFloat(image.height) / scale)
         committed = NSImage(cgImage: image, size: size)
         super.init(frame: CGRect(origin: .zero, size: size))
@@ -29,10 +36,32 @@ final class CanvasView: NSView {
     override var acceptsFirstResponder: Bool { true }
 
     private func refreshCommitted() {
-        committed = NSImage(cgImage: AnnotationRenderer.render(base: base, annotations: document.annotations, scale: scale),
-                            size: bounds.size)
+        let shown = document.annotations.enumerated().filter { $0.offset != hiddenIndex }.map(\.element)
+        committed = NSImage(cgImage: AnnotationRenderer.render(base: base, annotations: shown, scale: scale), size: bounds.size)
         needsDisplay = true
     }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        trackingAreas.forEach(removeTrackingArea)
+        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseMoved, .activeInKeyWindow, .inVisibleRect],
+                                       owner: self, userInfo: nil))
+    }
+
+    /// Cursor feedback for grabbable annotations (FR-29). macOS 14 has no public diagonal-resize
+    /// cursor, so handles use the crosshair.
+    override func mouseMoved(with event: NSEvent) {
+        guard !session.isSelectingText else { return }
+        switch session.hover(at: imagePoint(event), annotations: document.annotations) {
+        case .none: NSCursor.arrow.set()
+        case .body: NSCursor.openHand.set()
+        case .handle: NSCursor.crosshair.set()
+        }
+    }
+
+    /// Undo/redo outside a gesture: the selection index may now name another annotation.
+    func undo() { session.documentDidChange(); hiddenIndex = nil; document.undo(); onSelectionChange?() }
+    func redo() { session.documentDidChange(); hiddenIndex = nil; document.redo(); onSelectionChange?() }
 
     /// View point → image pixel.
     func imagePoint(_ p: CGPoint) -> CGPoint {
@@ -47,26 +76,39 @@ final class CanvasView: NSView {
     private func imagePoint(_ e: NSEvent) -> CGPoint { imagePoint(convert(e.locationInWindow, from: nil)) }
 
     override func mouseDown(with event: NSEvent) {
-        handle(session.begin(at: imagePoint(event), nextNumber: document.nextNumber))
+        let p = imagePoint(event)
+        if event.clickCount == 2, !session.isSelectingText,
+           let i = session.textEditTarget(at: p, annotations: document.annotations) {
+            onEditText?(i)
+            return
+        }
+        apply(session.begin(at: p, nextNumber: document.nextNumber, annotations: document.annotations))
+        onSelectionChange?()
         needsDisplay = true
     }
     override func mouseDragged(with event: NSEvent) {
         session.move(to: imagePoint(event))
+        if let i = session.editingIndex { hiddenIndex = i }
         needsDisplay = true
     }
     override func mouseUp(with event: NSEvent) {
-        handle(session.end(at: imagePoint(event)))
+        let outcome = session.end(at: imagePoint(event))
+        hiddenIndex = nil
+        apply(outcome)
         needsDisplay = true
     }
 
-    private func handle(_ outcome: GestureOutcome) {
+    func apply(_ outcome: GestureOutcome) {
         switch outcome {
         case .none: break
         case .add(let a): document.add(a)
         case .placeText(let p): onPlaceText?(p)
         case .recognizeText(let rect): onRecognizeText?(rect)
         case .replace(let i, let a): document.replace(at: i, with: a)
-        case .remove(let i): document.remove(at: i)
+        case .remove(let i):
+            session.documentDidChange() // later indices shift, so no selection survives a removal
+            document.remove(at: i)
+            onSelectionChange?()
         }
     }
 
@@ -77,12 +119,36 @@ final class CanvasView: NSView {
         ctx.saveGState()
         ctx.scaleBy(x: bounds.width / CGFloat(base.width), y: bounds.height / CGFloat(base.height))
         if let current = session.current { AnnotationRenderer.draw([current], in: ctx, scale: scale) }
+        if let preview = session.editPreview { AnnotationRenderer.draw([preview], in: ctx, scale: scale) }
+        drawSelection(in: ctx)
         if let selection = session.selection {
             ctx.setFillColor(NSColor.systemBlue.withAlphaComponent(0.15).cgColor)
             ctx.fill(selection)
             ctx.setStrokeColor(NSColor.systemBlue.cgColor)
             ctx.setLineWidth(1 * scale)
             ctx.stroke(selection)
+        }
+        ctx.restoreGState()
+    }
+
+    /// Dashed frame plus square handles around the selection (or its live preview while dragged).
+    private func drawSelection(in ctx: CGContext) {
+        guard let i = session.selectedIndex, document.annotations.indices.contains(i) else { return }
+        let a = session.editPreview ?? document.annotations[i]
+        // One screen point in image pixels, so the chrome keeps its size at any zoom.
+        let unit = CGFloat(base.width) / bounds.width / (enclosingScrollView?.magnification ?? 1)
+        ctx.saveGState()
+        ctx.setStrokeColor(NSColor.systemBlue.cgColor)
+        ctx.setLineWidth(1 * unit)
+        ctx.setLineDash(phase: 0, lengths: [4 * unit, 3 * unit])
+        ctx.stroke(AnnotationGeometry.frame(of: a, scale: scale).insetBy(dx: -3 * unit, dy: -3 * unit))
+        ctx.setLineDash(phase: 0, lengths: [])
+        let side = 8 * unit
+        ctx.setFillColor(NSColor.white.cgColor)
+        for h in AnnotationGeometry.handles(of: a) {
+            let r = CGRect(x: h.point.x - side / 2, y: h.point.y - side / 2, width: side, height: side)
+            ctx.fill(r)
+            ctx.stroke(r)
         }
         ctx.restoreGState()
     }
@@ -124,6 +190,8 @@ final class AnnotationWindowController: NSObject, NSWindowDelegate, NSTextFieldD
     private var redactPopup: NSPopUpButton!
     private var textField: NSTextField?
     private var textPoint: CGPoint = .zero
+    /// Index of the text annotation being re-edited; nil while typing a new one (FR-29).
+    private var editingTextIndex: Int?
 
     init(image: CGImage, scale: CGFloat, preferences: AnnotationPreferences,
          recognizer: TextRecognizer = VisionTextRecognizer(), onDone: @escaping ([Annotation]) -> Bool) {
@@ -145,6 +213,8 @@ final class AnnotationWindowController: NSObject, NSWindowDelegate, NSTextFieldD
         window.center()
         canvas.onPlaceText = { [weak self] p in self?.beginText(at: p) }
         canvas.onRecognizeText = { [weak self] rect in self?.recognizeText(in: rect) }
+        canvas.onEditText = { [weak self] i in self?.editText(at: i) }
+        canvas.onSelectionChange = { [weak self] in self?.updateOptionVisibility() }
         syncToolbar()
     }
 
@@ -221,10 +291,18 @@ final class AnnotationWindowController: NSObject, NSWindowDelegate, NSTextFieldD
         widthPopup.selectItem(at: AnnotationStyle.allowedLineWidths.firstIndex(of: s.style.lineWidth) ?? 1)
         textSizePopup.selectItem(at: TextSize.allCases.firstIndex(of: s.textSize) ?? 1)
         redactPopup.selectItem(at: RedactEffect.allCases.firstIndex(of: s.redactEffect) ?? 0)
-        textSizePopup.isHidden = s.tool != .text
-        redactPopup.isHidden = s.tool != .redact
-        widthPopup.isHidden = s.tool == .text || s.tool == .redact
+        updateOptionVisibility()
         onPreferencesChange?(s.preferences)
+    }
+
+    /// Shows the options that apply to the selected annotation, or to the current tool when nothing is selected.
+    private func updateOptionVisibility() {
+        let s = canvas.session
+        let annotations = canvas.document.annotations
+        let kind = s.selectedIndex.flatMap { annotations.indices.contains($0) ? annotations[$0].tool : nil } ?? s.tool
+        textSizePopup.isHidden = kind != .text
+        redactPopup.isHidden = kind != .redact
+        widthPopup.isHidden = kind == .text || kind == .redact
     }
 
     // MARK: Lifecycle
@@ -258,14 +336,22 @@ final class AnnotationWindowController: NSObject, NSWindowDelegate, NSTextFieldD
                                                     modifiers: Self.modifiers(e.modifierFlags), keyCode: e.keyCode) else { return false }
         switch command {
         case .tool(let t): canvas.session.tool = t; syncToolbar()
-        case .lineWidth(let w): canvas.session.style.lineWidth = w; syncToolbar()
-        case .undo: canvas.document.undo()
-        case .redo: canvas.document.redo()
+        case .lineWidth(let w): restyle(.lineWidth(w))
+        case .undo: canvas.undo()
+        case .redo: canvas.redo()
+        case .delete: canvas.apply(canvas.session.deleteSelection())
         case .zoomIn: scrollView.animator().magnification = Zoom.zoomIn(from: scrollView.magnification)
         case .zoomOut: scrollView.animator().magnification = Zoom.zoomOut(from: scrollView.magnification)
         case .zoomToFit:
             scrollView.animator().magnification = Zoom.fit(content: canvas.frame.size, in: scrollView.contentSize)
-        case .cancel: finish(done: false)
+        case .cancel:
+            // Esc first drops the selection; with nothing selected it closes the window as before.
+            if canvas.session.clearSelection() {
+                canvas.needsDisplay = true
+                updateOptionVisibility()
+            } else {
+                finish(done: false)
+            }
         }
         return true
     }
@@ -286,38 +372,52 @@ final class AnnotationWindowController: NSObject, NSWindowDelegate, NSTextFieldD
         syncToolbar()
     }
     @objc private func presetChosen(_ b: NSButton) {
-        canvas.session.style.color = AnnotationStyle.presetColors[b.tag]
-        syncToolbar()
+        restyle(.color(AnnotationStyle.presetColors[b.tag]))
     }
     @objc private func colorChanged(_ w: NSColorWell) {
         let c = w.color.usingColorSpace(.sRGB) ?? .red
-        canvas.session.style.color = RGBAColor(red: c.redComponent, green: c.greenComponent, blue: c.blueComponent, alpha: c.alphaComponent)
-        syncToolbar()
+        restyle(.color(RGBAColor(red: c.redComponent, green: c.greenComponent, blue: c.blueComponent, alpha: c.alphaComponent)))
     }
     @objc private func widthChanged(_ p: NSPopUpButton) {
-        canvas.session.style.lineWidth = AnnotationStyle.allowedLineWidths[p.indexOfSelectedItem]
-        syncToolbar()
+        restyle(.lineWidth(AnnotationStyle.allowedLineWidths[p.indexOfSelectedItem]))
     }
     @objc private func textSizeChanged(_ p: NSPopUpButton) {
-        canvas.session.textSize = TextSize.allCases[p.indexOfSelectedItem]
-        syncToolbar()
+        restyle(.textSize(TextSize.allCases[p.indexOfSelectedItem]))
     }
     @objc private func redactChanged(_ p: NSPopUpButton) {
-        canvas.session.redactEffect = RedactEffect.allCases[p.indexOfSelectedItem]
+        restyle(.redactEffect(RedactEffect.allCases[p.indexOfSelectedItem]))
+    }
+    /// Sets the default for new annotations and applies it to the selection when it fits (FR-29).
+    private func restyle(_ change: StyleChange) {
+        canvas.apply(canvas.session.apply(change, annotations: canvas.document.annotations))
         syncToolbar()
     }
-    @objc private func undoAction() { canvas.document.undo() }
-    @objc private func redoAction() { canvas.document.redo() }
+    @objc private func undoAction() { canvas.undo() }
+    @objc private func redoAction() { canvas.redo() }
     @objc private func cancelAction() { finish(done: false) }
     @objc private func doneAction() { finish(done: true) }
 
     // MARK: Text (FR-17)
 
+    /// Re-opens a placed text annotation for editing; it is hidden from the canvas meanwhile (FR-29).
+    private func editText(at index: Int) {
+        let annotations = canvas.document.annotations
+        guard textField == nil, annotations.indices.contains(index), let origin = annotations[index].points.first,
+              case .text(let text, let size) = annotations[index].payload else { return }
+        editingTextIndex = index
+        canvas.hiddenIndex = index
+        beginText(at: origin, text: text, size: size, color: annotations[index].style.color)
+    }
+
     private func beginText(at imagePoint: CGPoint) {
+        editingTextIndex = nil
+        beginText(at: imagePoint, text: "", size: canvas.session.textSize, color: canvas.session.style.color)
+    }
+
+    private func beginText(at imagePoint: CGPoint, text: String, size: TextSize, color c: RGBAColor) {
         textPoint = imagePoint
-        let field = NSTextField(string: "")
-        let c = canvas.session.style.color
-        let fontSize = canvas.session.textSize.points
+        let field = NSTextField(string: text)
+        let fontSize = size.points
         field.font = .systemFont(ofSize: fontSize)
         field.textColor = NSColor(srgbRed: c.red, green: c.green, blue: c.blue, alpha: c.alpha)
         field.isBordered = true
@@ -334,7 +434,15 @@ final class AnnotationWindowController: NSObject, NSWindowDelegate, NSTextFieldD
     private func endText(commit: Bool) {
         guard let field = textField else { return }
         textField = nil
-        if commit, let a = canvas.session.textAnnotation(field.stringValue, at: textPoint) { canvas.document.add(a) }
+        if let i = editingTextIndex {
+            editingTextIndex = nil
+            if commit {
+                canvas.apply(canvas.session.editedText(field.stringValue, replacing: i, in: canvas.document.annotations))
+            }
+            canvas.hiddenIndex = nil
+        } else if commit, let a = canvas.session.textAnnotation(field.stringValue, at: textPoint) {
+            canvas.document.add(a)
+        }
         field.removeFromSuperview()
         window.makeFirstResponder(canvas)
     }

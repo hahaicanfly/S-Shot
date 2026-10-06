@@ -52,15 +52,15 @@ Scope Baseline: target user=S-Shot 使用者 / success metric=§5 acceptance 全
 7. [x] `DrawingSession` 加入編輯手勢:按下時先問命中(控制點 > 已選標註 > 最上層標註 > 空白),命中則進入移動/縮放,否則照原本畫新標註;放開時回傳 `.replace(index, Annotation)`,一次拖曳只產生一筆歷史;單擊命中只選取不改動
 8. [x] 選取狀態:`selectedIndex`;Esc/點空白取消選取;文件於手勢外變動(復原/重做)時 `documentDidChange()` 清除選取與進行中的拖曳;`.delete` 指令移除選取標註
 9. [x] 改樣式:選取中改顏色/線寬/字級/遮蔽效果時,回傳替換後的標註(同時保留為下一筆的預設值,沿用 F-008 記住偏好的行為)
-10. [ ] 批次 1 審查
+10. [x] 批次 1 審查
 
 ### 批次 2 — App 轉接與互動
-11. [ ] `CanvasView`:拖曳中的標註從已提交圖層排除、以即時預覽繪製(DEC-4);繪製選取框與控制點
-12. [ ] 游標:懸停於標註顯示移動游標,懸停於控制點顯示縮放游標(判斷呼叫 Core 命中測試)
-13. [ ] 鍵盤:Delete/Backspace 刪除選取;Esc 先取消選取,無選取時才是原本的關閉行為;`AnnotatorKeymap` 加 `.delete`
-14. [ ] 工具列:選取中改顏色/線寬/字級/遮蔽效果套用到選取標註
-15. [ ] 雙擊文字:開啟預填內容的輸入框,確認後替換原標註(一步復原),清空內容等同刪除
-16. [ ] MANUAL-CHECKLIST 新增 #42 起的實機項目(各工具移動、角落縮放、箭頭端點、Delete、雙擊文字、改樣式、復原/重做、模糊移動後重新取樣)
+11. [x] `CanvasView`:拖曳中的標註從已提交圖層排除、以即時預覽繪製(DEC-4);繪製選取框與控制點
+12. [x] 游標:懸停於標註顯示移動游標,懸停於控制點顯示縮放游標(判斷呼叫 Core 命中測試)
+13. [x] 鍵盤:Delete/Backspace 刪除選取;Esc 先取消選取,無選取時才是原本的關閉行為;`AnnotatorKeymap` 加 `.delete`
+14. [x] 工具列:選取中改顏色/線寬/字級/遮蔽效果套用到選取標註
+15. [x] 雙擊文字:開啟預填內容的輸入框,確認後替換原標註(一步復原),清空內容等同刪除
+16. [x] MANUAL-CHECKLIST 新增 #42 起的實機項目(各工具移動、角落縮放、箭頭端點、Delete、雙擊文字、改樣式、復原/重做、模糊移動後重新取樣)
 17. [ ] 批次 2 審查、重新打包 `build/S-Shot.app`、文件同步
 
 ## 5. Verification Strategy
@@ -75,7 +75,8 @@ negative: swift build --product NoSuchProductXYZ expect-fail
 ## 6. Progress Log
 - 2026-10-06:計畫起草;使用者同日核准(「同意規劃，繼續 ExecPlan」),進入批次 1。前置修正(不屬本計畫範圍,記錄供追溯):編號數字在第 2 個起偏移,根因為 `TextDrawing.drawCentered` 量測時未重設 context 的 text position,已加回歸測試並修正(swift test 127/127)。
 - 2026-10-06:批次 1 步驟 1–9 完成(commit a159435)。新增 `Sources/SShotCore/AnnotationEditing.swift`(AnnotationGeometry:命中、控制點、位移、縮放、改樣式);`AnnotationDocument` 改快照式歷史;`DrawingSession` 加編輯手勢/選取/刪除/改樣式/文字重編;`TextDrawing.blockFrame`;App 層僅補 `.replace/.remove` 接線。與原計畫的偏差(已改寫 §4 步驟 5、8):縮放過小改為放棄變更而非夾住;選取在文件變動時一律清除。
-- 2026-10-06:批次 1 審查(`docs/reviews/F-009-batch1-code-review.md`)FAIL,2 個 Warning:W1 復原/重做後選取索引可能指向別的標註;W2 扁橢圓長軸方向命中範圍過大;I4 本進度紀錄未寫入 commit(寫入腳本比對失敗未察覺)。修正:新增 `DrawingSession.documentDidChange()`、橢圓改沿射線估距,各補回歸測試;補寫本紀錄。swift build 0 警告;swift test 154/154。
+- 2026-10-06:批次 1 審查(`docs/reviews/F-009-batch1-code-review.md`)FAIL,2 個 Warning:W1 復原/重做後選取索引可能指向別的標註;W2 扁橢圓長軸方向命中範圍過大;I4 本進度紀錄未寫入 commit(寫入腳本比對失敗未察覺)。修正:新增 `DrawingSession.documentDidChange()`、橢圓改沿射線估距,各補回歸測試;補寫本紀錄。swift build 0 警告;swift test 154/154。 驗證:fresh-context 複驗 PASS(步驟 10 完成)。
+- 2026-10-06:批次 2 步驟 11–16 完成。`CanvasView`:拖曳中標註以 `hiddenIndex` 排除於已提交圖層、即時預覽;選取虛線框與控制點(螢幕尺寸固定,不隨縮放);追蹤區域 + 懸停游標(macOS 14 無公開斜向縮放游標,控制點用十字游標);`undo()/redo()` 先 `documentDidChange()`;`.remove` 一律清除選取。視窗:Delete/Backspace 刪除(`AnnotatorKeymap.delete`)、Esc 先取消選取、色票/線寬/字級/效果經 `StyleChange` 套用至選取、工具列依選取標註顯示適用選項、雙擊文字重編(編輯中隱藏原標註)。MANUAL-CHECKLIST #42–#50。`build/S-Shot.app` 已重新打包(cdhash 改變,需重新授權螢幕錄製)。swift build 0 警告;swift test 155/155。
 
 ## 7. Decision Log
 - DEC-1:復原改為快照式(每步存整份標註陣列)。理由:移動、縮放、刪除、改樣式、改文字都能用同一機制表達,不需為每種操作寫反向操作;標註數量少,記憶體成本可忽略。

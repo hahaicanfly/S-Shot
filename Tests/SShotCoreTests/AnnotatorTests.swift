@@ -34,6 +34,14 @@ final class AnnotatorKeymapTests: XCTestCase {
         XCTAssertEqual(cmd("", keyCode: 53), .cancel)
     }
 
+    // FR-29: Delete / forward-delete remove the selected annotation; modified deletes are left alone.
+    func testDeleteKeysDeleteTheSelection() {
+        XCTAssertEqual(cmd("\u{7F}", keyCode: 51), .delete)
+        XCTAssertEqual(cmd("\u{F728}", keyCode: 117), .delete)
+        XCTAssertNil(cmd("\u{7F}", [.command], keyCode: 51))
+        XCTAssertNil(cmd("\u{7F}", [.option], keyCode: 51))
+    }
+
     func testModifiedLettersAreNotTools() {
         XCTAssertNil(cmd("p", [.command]))
         XCTAssertNil(cmd("p", [.option]))

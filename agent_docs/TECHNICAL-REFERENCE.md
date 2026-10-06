@@ -32,8 +32,9 @@
 | `Settings.swift` | `Settings`(格式、資料夾、快捷鍵、完成後動作、跳過標註、視窗陰影、標註偏好);舊版 JSON 相容解碼;衝突/保留快捷鍵偵測 |
 | `HotkeyRegistry.swift` | 快捷鍵註冊簿記、失敗回報、suspend/resume;`HotkeyBackend` 協定 |
 | `Coordinator.swift` | `CaptureEngine`(select → capture)、`Countdown`、`CaptureCoordinator`、`OutputSession`(重試只補做失敗步驟)、`ScreenshotSaver` |
-| `Annotation.swift` | 標註模型與 payload、撤銷/重做、`AnnotationRenderer`、`Redaction`(馬賽克/模糊)、`TextDrawing`、`ImageEncoder` |
-| `Annotator.swift` | `AnnotatorKeymap`、`Zoom`、`DrawingSession`(畫布手勢 → 標註 / 文字放置 / OCR 框選) |
+| `Annotation.swift` | 標註模型與 payload、快照式撤銷/重做(add/replace/remove)、`AnnotationRenderer`、`Redaction`(馬賽克/模糊)、`TextDrawing`、`ImageEncoder` |
+| `Annotator.swift` | `AnnotatorKeymap`、`Zoom`、`DrawingSession`(畫布手勢 → 標註 / 文字放置 / OCR 框選;FR-29 選取、移動、縮放、刪除、改樣式、文字重編) |
+| `AnnotationEditing.swift` | `AnnotationGeometry`(FR-29):命中測試、選取框、控制點、位移、縮放、`StyleChange` 套用 |
 | `TextRecognition.swift` | `TextRecognizer` 協定、`VisionTextRecognizer`、`OCRText`(區域、閱讀順序、合併) |
 | `PermissionWatcher.swift` | 授權輪詢(可注入時鐘) |
 | `RecentCaptures.swift` | 最近 5 筆截圖與儲存 |

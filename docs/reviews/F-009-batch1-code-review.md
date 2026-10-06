@@ -27,4 +27,4 @@
 - W1:新增 `DrawingSession.documentDidChange()` 清除選取與進行中的拖曳;測試 `testDocumentChangeDropsSelectionAndAnyDragInProgress`。批次 2 於復原/重做時呼叫。
 - W2:改為沿中心射線估距 `|d-1|·|p-c|/d`;測試 `testFlatEllipseIsNotHitFarBeyondItsTips`。
 - I1:計畫 §4 步驟 5 改寫為「放棄該次變更」。I2:`documentDidChange()` 一併重設拖曳;Esc 處理於批次 2。I3:批次 2 處理。I4:補寫 Progress Log。
-- 結果:swift build 0 警告;swift test 154/154。待 fresh-context 驗證。
+- 結果:swift build 0 警告;swift test 154/154。fresh-context 驗證 PASS(2026-10-06,無新 Blocker/Warning)。

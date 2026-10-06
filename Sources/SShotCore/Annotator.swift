@@ -1,11 +1,11 @@
 import Foundation
 import CoreGraphics
 
-/// What a key press in the annotation window means (FR-9, FR-10, FR-19, FR-20).
+/// What a key press in the annotation window means (FR-9, FR-10, FR-19, FR-20, FR-29).
 public enum AnnotatorCommand: Equatable, Sendable {
     case tool(AnnotationTool)
     case lineWidth(CGFloat)
-    case undo, redo, zoomIn, zoomOut, zoomToFit, cancel
+    case undo, redo, zoomIn, zoomOut, zoomToFit, cancel, delete
 }
 
 public enum AnnotatorKeymap {
@@ -14,10 +14,13 @@ public enum AnnotatorKeymap {
         "h": .highlighter, "t": .text, "m": .redact, "n": .number,
     ]
     private static let escapeKeyCode: UInt16 = 53
+    /// Backspace and forward delete.
+    private static let deleteKeyCodes: Set<UInt16> = [51, 117]
 
     /// `characters` is the event's charactersIgnoringModifiers. Returns nil for keys the window should not handle.
     public static func command(characters: String, modifiers: HotkeyModifiers, keyCode: UInt16) -> AnnotatorCommand? {
         if keyCode == escapeKeyCode { return .cancel }
+        if deleteKeyCodes.contains(keyCode) { return modifiers.isEmpty ? .delete : nil }
         let key = characters.lowercased()
         if modifiers.contains(.command) {
             guard !modifiers.contains(.option), !modifiers.contains(.control) else { return nil }
