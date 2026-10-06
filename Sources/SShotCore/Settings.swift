@@ -23,6 +23,13 @@ public struct Hotkey: Codable, Hashable, Sendable {
     }
 }
 
+/// What "Done" produces (FR-25).
+public enum OutputAction: String, Codable, CaseIterable, Sendable {
+    case copyAndSave, copyOnly, saveOnly
+    public var copies: Bool { self != .saveOnly }
+    public var saves: Bool { self != .copyOnly }
+}
+
 /// Last-used annotation tool and style, restored when the annotator opens (FR-8).
 public struct AnnotationPreferences: Equatable, Codable, Sendable {
     public var tool: AnnotationTool = .pen
@@ -44,6 +51,9 @@ public struct Settings: Equatable, Codable, Sendable {
     public var saveDirectory: URL
     public var hotkeys: [CaptureMode: Hotkey]
     public var annotation = AnnotationPreferences()
+    public var outputAction = OutputAction.copyAndSave
+    /// Output immediately after capture without opening the annotator (FR-25).
+    public var skipAnnotation = false
 
     public static func defaults() -> Settings {
         let pictures = FileManager.default.urls(for: .picturesDirectory, in: .userDomainMask).first
@@ -61,7 +71,7 @@ public struct Settings: Equatable, Codable, Sendable {
 }
 
 extension Settings {
-    private enum CodingKeys: String, CodingKey { case format, saveDirectory, hotkeys, annotation }
+    private enum CodingKeys: String, CodingKey { case format, saveDirectory, hotkeys, annotation, outputAction, skipAnnotation }
 
     /// Fields added after v1 are optional on decode so older saved settings keep the user's choices.
     public init(from decoder: Decoder) throws {
@@ -69,8 +79,10 @@ extension Settings {
         format = try c.decode(ImageFormat.self, forKey: .format)
         saveDirectory = try c.decode(URL.self, forKey: .saveDirectory)
         hotkeys = try c.decode([CaptureMode: Hotkey].self, forKey: .hotkeys)
-        annotation = ((try? c.decodeIfPresent(AnnotationPreferences.self, forKey: .annotation)) ?? nil)?.sanitized()
+        annotation = (try? c.decodeIfPresent(AnnotationPreferences.self, forKey: .annotation))?.sanitized()
             ?? AnnotationPreferences()
+        outputAction = (try? c.decodeIfPresent(OutputAction.self, forKey: .outputAction)) ?? .copyAndSave
+        skipAnnotation = (try? c.decodeIfPresent(Bool.self, forKey: .skipAnnotation)) ?? false
     }
 }
 

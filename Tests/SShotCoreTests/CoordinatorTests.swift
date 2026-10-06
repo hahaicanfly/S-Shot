@@ -59,10 +59,11 @@ final class FakeEngine: CaptureEngine, @unchecked Sendable {
     }
 }
 
-private func settings(dir: String = "/shots", format: ImageFormat = .png) -> Settings {
+private func settings(dir: String = "/shots", format: ImageFormat = .png, action: OutputAction = .copyAndSave) -> Settings {
     var s = SettingsStore(defaults: UserDefaults(suiteName: "sshot.tests.\(UUID().uuidString)")!).load()
     s.saveDirectory = URL(fileURLWithPath: dir)
     s.format = format
+    s.outputAction = action
     return s
 }
 
@@ -106,12 +107,14 @@ final class ScreenshotSaverTests: XCTestCase {
 // MARK: - CaptureCoordinator (FR-1/6/10)
 
 final class CaptureCoordinatorTests: XCTestCase {
-    private func make(permission: Bool = true, image: CGImage? = makeSolidImage(width: 50, height: 40))
+    private func make(permission: Bool = true, image: CGImage? = makeSolidImage(width: 50, height: 40),
+                      action: OutputAction = .copyAndSave)
         -> (CaptureCoordinator, FakeEngine, FakeClipboard, FakeFileSystem) {
         let engine = FakeEngine(); engine.permission = permission; engine.result = image
         let clip = FakeClipboard(); let fs = FakeFileSystem()
         let saver = ScreenshotSaver(fileSystem: fs, now: { Date(timeIntervalSince1970: 0) }, timeZone: TimeZone(identifier: "UTC")!)
-        return (CaptureCoordinator(engine: engine, clipboard: clip, saver: saver, settings: { settings() }), engine, clip, fs)
+        let s = settings(action: action)
+        return (CaptureCoordinator(engine: engine, clipboard: clip, saver: saver, settings: { s }), engine, clip, fs)
     }
 
     func testPermissionDeniedThrowsAndDoesNotCapture() async {
@@ -177,7 +180,7 @@ final class CaptureCoordinatorTests: XCTestCase {
     // FR-10: finish copies to clipboard AND saves
     func testCompleteCopiesAndSaves() throws {
         let (c, _, clip, fs) = make()
-        let url = try c.complete(image: makeSolidImage(width: 50, height: 40), annotations: [])
+        let url = try XCTUnwrap(c.complete(image: makeSolidImage(width: 50, height: 40), annotations: []))
         XCTAssertEqual(clip.copied.count, 1)
         XCTAssertNotNil(fs.files[url.path])
     }
@@ -270,6 +273,38 @@ final class CaptureCoordinatorTests: XCTestCase {
         XCTAssertEqual(OutputResult(savedURL: url, copied: true).message, "已複製並儲存")
         XCTAssertEqual(OutputResult(savedURL: url, copied: false).message, "已儲存")
         XCTAssertEqual(OutputResult(savedURL: nil, copied: true).message, "已複製到剪貼簿")
+    }
+
+    // FR-25: completion action
+    func testCopyOnlyWritesNoFile() throws {
+        let (c, _, clip, fs) = make(action: .copyOnly)
+        let r = try c.makeOutputSession(image: makeSolidImage(width: 50, height: 40), scale: 1).complete(annotations: [])
+        XCTAssertEqual(clip.copied.count, 1)
+        XCTAssertTrue(fs.files.isEmpty)
+        XCTAssertEqual(r, OutputResult(savedURL: nil, copied: true))
+        XCTAssertEqual(r.message, "已複製到剪貼簿")
+    }
+
+    func testSaveOnlyLeavesClipboardAlone() throws {
+        let (c, _, clip, fs) = make(action: .saveOnly)
+        let r = try c.makeOutputSession(image: makeSolidImage(width: 50, height: 40), scale: 1).complete(annotations: [])
+        XCTAssertTrue(clip.copied.isEmpty)
+        XCTAssertEqual(fs.files.count, 1)
+        XCTAssertFalse(r.copied)
+        XCTAssertEqual(r.message, "已儲存")
+    }
+
+    func testCopyOnlyIgnoresSaveFailures() throws {
+        let (c, _, clip, fs) = make(action: .copyOnly)
+        fs.failWrites = true
+        XCTAssertNoThrow(try c.makeOutputSession(image: makeSolidImage(width: 50, height: 40), scale: 1).complete(annotations: []))
+        XCTAssertEqual(clip.copied.count, 1)
+    }
+
+    func testDefaultsAreCopyAndSaveWithAnnotation() {
+        let s = Settings.defaults()
+        XCTAssertEqual(s.outputAction, .copyAndSave)
+        XCTAssertFalse(s.skipAnnotation)
     }
 
     // FR-10: cancel leaves no trace

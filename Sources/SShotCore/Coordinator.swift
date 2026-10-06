@@ -123,11 +123,10 @@ public final class CaptureCoordinator {
         OutputSession(image: image, scale: scale, clipboard: clipboard, saver: saver, settings: settings)
     }
 
-    /// One-shot "Done" (no retry state). `scale` is the capture's backingScaleFactor.
+    /// One-shot "Done" (no retry state). Returns the saved file, or nil when the action does not save.
     @discardableResult
-    public func complete(image: CGImage, annotations: [Annotation], scale: CGFloat = 1) throws -> URL {
-        let result = try makeOutputSession(image: image, scale: scale).complete(annotations: annotations)
-        return result.savedURL!
+    public func complete(image: CGImage, annotations: [Annotation], scale: CGFloat = 1) throws -> URL? {
+        try makeOutputSession(image: image, scale: scale).complete(annotations: annotations).savedURL
     }
 
     /// "Cancel": nothing is written anywhere.
@@ -166,26 +165,32 @@ public final class OutputSession {
         self.image = image; self.scale = scale; self.clipboard = clipboard; self.saver = saver; self.settings = settings
     }
 
-    /// Clipboard and file are both attempted; the first error is rethrown after both ran.
+    /// Runs the steps of the configured `OutputAction` (FR-25); both are attempted and the first
+    /// error is rethrown after both ran.
     public func complete(annotations: [Annotation]) throws -> OutputResult {
+        let current = settings()
+        let action = current.outputAction
         if annotations != lastAnnotations {
             copied = false
             saveIsCurrent = false
             lastAnnotations = annotations
         }
-        guard !copied || !saveIsCurrent else { return OutputResult(savedURL: savedURL, copied: true) }
-        let output = AnnotationRenderer.render(base: image, annotations: annotations, scale: scale)
+        let needsCopy = action.copies && !copied
+        let needsSave = action.saves && !saveIsCurrent
         var firstError: Error?
-        if !copied {
-            do { try clipboard.copy(output); copied = true } catch { firstError = error }
-        }
-        if !saveIsCurrent {
-            do {
-                savedURL = try saver.save(output, settings: settings(), replacing: savedURL)
-                saveIsCurrent = true
-            } catch { firstError = firstError ?? error }
+        if needsCopy || needsSave {
+            let output = AnnotationRenderer.render(base: image, annotations: annotations, scale: scale)
+            if needsCopy {
+                do { try clipboard.copy(output); copied = true } catch { firstError = error }
+            }
+            if needsSave {
+                do {
+                    savedURL = try saver.save(output, settings: current, replacing: savedURL)
+                    saveIsCurrent = true
+                } catch { firstError = firstError ?? error }
+            }
         }
         if let firstError { throw firstError }
-        return OutputResult(savedURL: savedURL, copied: copied)
+        return OutputResult(savedURL: action.saves ? savedURL : nil, copied: action.copies && copied)
     }
 }

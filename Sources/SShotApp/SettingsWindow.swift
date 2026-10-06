@@ -93,6 +93,8 @@ struct SettingsView: View {
         latest.format = settings.format
         latest.saveDirectory = settings.saveDirectory
         latest.hotkeys = settings.hotkeys
+        latest.outputAction = settings.outputAction
+        latest.skipAnnotation = settings.skipAnnotation
         store.save(latest)
         onChange(latest)
     }
@@ -108,6 +110,13 @@ struct SettingsView: View {
                 Text(settings.saveDirectory.path).lineLimit(1).truncationMode(.middle).foregroundStyle(.secondary)
                 Button("選擇…") { chooseFolder() }
             }
+            Picker("完成後", selection: Binding(get: { settings.outputAction }, set: { settings.outputAction = $0; commit() })) {
+                Text("複製並儲存").tag(OutputAction.copyAndSave)
+                Text("只複製").tag(OutputAction.copyOnly)
+                Text("只儲存").tag(OutputAction.saveOnly)
+            }.pickerStyle(.segmented)
+            Toggle("截圖後跳過標註,直接輸出", isOn: Binding(get: { settings.skipAnnotation },
+                                                       set: { settings.skipAnnotation = $0; commit() }))
             Divider()
             HotkeyRow(title: "區域截圖", hotkey: binding(.region), warning: warning(.region))
             HotkeyRow(title: "全螢幕截圖", hotkey: binding(.fullScreen), warning: warning(.fullScreen))

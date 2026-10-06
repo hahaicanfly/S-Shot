@@ -99,6 +99,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 guard let captured = try await coordinator.capture(mode: mode, delay: delay, onTick: { [weak self] n in
                     self?.showCountdown(n > 0 ? n : nil) // 0 = done: restore the icon before capturing
                 }) else { return }
+                if store.load().skipAnnotation, outputDirectly(captured) { return }
                 showAnnotator(captured.image, scale: captured.scale)
             } catch CaptureError.permissionDenied {
                 _ = CGRequestScreenCaptureAccess()
@@ -106,6 +107,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             } catch {
                 showError("截圖失敗:\(error.localizedDescription)")
             }
+        }
+    }
+
+    /// FR-25 "skip annotation". Returns false on failure so the caller opens the annotator to retry.
+    private func outputDirectly(_ captured: CapturedImage) -> Bool {
+        do {
+            showOutputHUD(try coordinator.makeOutputSession(image: captured.image, scale: captured.scale).complete(annotations: []))
+            return true
+        } catch {
+            showError("輸出失敗,已開啟標註視窗以便重試:\(error.localizedDescription)")
+            return false
         }
     }
 
