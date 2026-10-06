@@ -87,6 +87,7 @@ negative: swift build --product NoSuchProductXYZ expect-fail
 - [2026-10-06 14:30] code-reviewer 批次 2 Conditional Pass(0/3/8,Core 覆蓋率 95.60%);3 項 Warning 修正並經 fresh-context 驗證 PASS;101 tests 綠燈
 - [2026-10-06 16:30] tech-lead 批次 3 步驟 17-24 完成:SelectionStateMachine/RegionComposer/Countdown/OutputAction/RecentCaptures 於 Core,124 tests 綠燈,Core 行覆蓋率 96.05%;MANUAL-CHECKLIST 重整(標示已自動化邏輯)並新增 #34-#41;TECHNICAL-REFERENCE 同步;待批次 3 審查
 - [2026-10-06 17:30] code-reviewer 批次 3 Conditional Pass(0/2/6,docs/reviews/F-008-batch3-code-review.md);2 項 Warning 修正並經 fresh-context 驗證 PASS(含覆蓋層物件生命週期分析);126 tests 綠燈,Core 行覆蓋率 96%;狀態改 review,待人工 MANUAL-CHECKLIST 與開 PR
+- [2026-10-06 17:45] tech-lead /last-word 收尾:教訓歸檔 ERRORS.md(4 條),SESSION-HANDOFF.md 已更新
 
 ## 7. Decision Log
 - DEC-1: 區域模式改為「先凍結畫面再選取」:放大鏡需要畫面影像、跨螢幕合成需要所有螢幕影像,且可省去覆蓋層消失前的 150ms 等待;代價是選取期間畫面不再即時更新(下拉選單類畫面反而更容易截到)。
@@ -95,6 +96,7 @@ negative: swift build --product NoSuchProductXYZ expect-fail
 - DEC-5: 標註手勢(拖曳→標註、編號、文字放置、OCR 框選)與按鍵對應放 Core(DrawingSession / AnnotatorKeymap),畫布與視窗只轉送事件;OCR 辨識底圖(不含標註)。
 - DEC-6: CaptureEngine 拆為 select / capture,延時流程(先選再倒數再擷取新畫面)由 CaptureCoordinator 決定;倒數結束送 tick(0) 讓 UI 在擷取前恢復圖示。
 - DEC-7: 開機自啟狀態以 SMAppService 為準,不寫入 Settings(避免兩份真相)。
+- DEC-8: Settings 新增欄位一律在自訂 `init(from:)` 以 `decodeIfPresent` 解碼並附舊版 JSON 測試;因 SettingsStore 解碼失敗會整份回退預設,非選填新欄位會靜默清掉使用者全部設定。
 - DEC-4: 已儲存在 UserDefaults 的舊快捷鍵設定不強制覆寫(尊重使用者自訂);僅未儲存過的安裝套用新預設。設定頁提供「恢復預設」。
 
 ## 8. Open Questions

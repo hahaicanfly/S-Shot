@@ -95,6 +95,28 @@ Non-blocking suggestion: consider updating the acceptance-criteria snapshot time
 [VERIFY_FAILED: D3 en/zh heading+table parity gaps and D4 one newly-introduced check-doc-refs.py ERROR in CLAUDE_zh.md:30]
   ```
 
+### [2026-10-06] 沒有 git remote 時,INV-GIT-005 讓三個功能全堆在同一分支
+- 情境:S-Shot 專案沒有 remote,F-006 無法開 PR、無法 merge。F-007 想開新分支時,`verify-branch-base.py` 判定為疊加分支(FAIL),只好退回 `feat/sshot-mvp`;F-008 亦同。結果 F-006/F-007/F-008 共 49 個 commit 擠在一個分支,將成為一個很大的 PR
+- 錯誤:問題不在規則,而在「沒有 remote」這個前提一直沒被當成阻塞項處理,直到要開第二個功能才浮現
+- 教訓:專案第一個功能進入 review 時,若沒有 remote 就應立即以 `[HUMAN_ATTENTION_REQUIRED]` 提出,並說明不處理的代價(後續功能只能堆疊在同一分支、PR 變大、審查與回退變難),讓使用者及早決定
+- 建議去向:留在 ERRORS;可考慮在 execplan-lifecycle Phase 7 前加「remote 存在」檢查(Red tier,需人審)
+
+### [2026-10-06] 只被 continuation 閉包捕獲的控制器,可能在等待期間被釋放
+- 情境:`OverlayController.run` 是 static async 函式,controller 只被 `withCheckedContinuation` 的同步主體捕獲;覆蓋層 view 以 `unowned` 參照它。兩輪 code review 都沒指出,直到審查建議改成 `weak` 時才發現:改 weak 會讓事件全部變成 no-op、覆蓋層卡住;原本的 unowned 則有 use-after-free 風險
+- 教訓:在 async 流程中呈現 UI 的控制器,必須明確寫出「誰持有它、何時斷開」(本例:view 強持有,`finish()` 移除視窗並清 contentView 斷環),並在程式註解寫明理由。審查委派時把「物件生命週期」列為檢查項才會被看到
+- 建議去向:留在 ERRORS(設計層,不易機械化)
+
+### [2026-10-06] 交接文件宣稱已更新的檔案其實不存在
+- 情境:上一份 SESSION-HANDOFF 寫「已更新 state/feature-list.json」,實際上該檔被 `state/.gitignore` 排除且從未建立
+- 教訓:接手時把交接文件中「已完成」的機械可查項目(檔案存在、測試數、commit)實際查一次再採信;寫交接時只寫查證過的事實
+- 建議去向:留在 ERRORS;可機械化為 /last-word Step 4 的自我檢查(列出提到的路徑並確認存在)
+
+### [2026-10-06] 成功模式:邏輯下沉 Core + 每批 fresh-context 審查
+- 情境:F-008 以「能不依賴系統框架的邏輯一律放 SShotCore」為原則,分三批實作,每批由新開的 code-reviewer 審查,Warning 修正後再派另一個 agent 驗證修正
+- 結果:每批都抓到真實缺陷(馬賽克邊緣半透明、OCR 游標堆疊失衡、框選殘留、倒數取消後凍結畫面殘留、無 key overlay),測試由 47 增至 126、Core 行覆蓋率 96%,實作者自測都沒發現這些問題
+- 教訓:大型功能拆批 + 每批獨立審查 + 修正後再驗證,成本可接受且有效;審查委派 prompt 列出具體的高風險檢查點(座標系、生命週期、重入)比泛泛要求「review」有用得多
+- 建議去向:可 promote 到 Active Lessons(成功模式)
+
 ## Sources
 - https://lovable.dev/blog/versioning-with-lovable-two-point-zero
 - https://lovable.dev/faq/projects/version-history
