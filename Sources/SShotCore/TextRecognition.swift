@@ -21,7 +21,8 @@ public struct VisionTextRecognizer: TextRecognizer {
                 request.usesLanguageCorrection = true
                 do {
                     try VNImageRequestHandler(cgImage: image).perform([request])
-                    let lines = (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }
+                    let lines = OCRText.readingOrder(request.results ?? [], box: \.boundingBox)
+                        .compactMap { $0.topCandidates(1).first?.string }
                     cont.resume(returning: lines)
                 } catch {
                     cont.resume(throwing: error)
@@ -38,6 +39,16 @@ public enum OCRText {
         guard let selection, SelectionGeometry.isValid(selection) else { return image }
         let area = SelectionGeometry.clipped(selection.integral, to: CGRect(x: 0, y: 0, width: image.width, height: image.height))
         return area.isEmpty ? image : image.cropping(to: area) ?? image
+    }
+
+    /// Top-to-bottom, then left-to-right. Boxes are Vision-normalized (origin bottom-left);
+    /// lines whose vertical centres are within half a line height count as the same row.
+    public static func readingOrder<T>(_ items: [T], box: (T) -> CGRect) -> [T] {
+        items.sorted { a, b in
+            let ra = box(a), rb = box(b)
+            if abs(ra.midY - rb.midY) > min(ra.height, rb.height) / 2 { return ra.midY > rb.midY }
+            return ra.minX < rb.minX
+        }
     }
 
     /// Lines joined for the clipboard, dropping blank ones.

@@ -34,6 +34,15 @@ final class TextRecognitionTests: XCTestCase {
         XCTAssertEqual(OCRText.region(of: base, selection: CGRect(x: 250, y: 150, width: 100, height: 100)).width, 50, "clipped to image")
     }
 
+    func testReadingOrderIsTopToBottomThenLeftToRight() {
+        let boxes: [(String, CGRect)] = [
+            ("bottom", CGRect(x: 0.1, y: 0.1, width: 0.3, height: 0.1)),
+            ("top-right", CGRect(x: 0.6, y: 0.8, width: 0.3, height: 0.1)),
+            ("top-left", CGRect(x: 0.1, y: 0.82, width: 0.3, height: 0.1)),
+        ]
+        XCTAssertEqual(OCRText.readingOrder(boxes, box: \.1).map(\.0), ["top-left", "top-right", "bottom"])
+    }
+
     func testJoinTrimsEmptyLines() {
         XCTAssertEqual(OCRText.joined(["a", " ", "b"]), "a\nb")
         XCTAssertEqual(OCRText.joined([]), "")
