@@ -350,13 +350,14 @@ final class AnnotationWindowController: NSObject, NSWindowDelegate, NSTextFieldD
     // MARK: OCR (FR-21)
 
     @objc private func ocrAction() {
+        guard !canvas.session.isSelectingText else { return } // keep NSCursor push/pop balanced
         canvas.session.isSelectingText = true
         NSCursor.crosshair.push()
         HUD.shared.show("拖曳框選要辨識的範圍;按 Enter 辨識整張,Esc 取消", duration: .seconds(4))
     }
 
     private func stopSelectingText() {
-        canvas.session.isSelectingText = false
+        canvas.session.cancelSelection()
         NSCursor.pop()
         canvas.needsDisplay = true
     }

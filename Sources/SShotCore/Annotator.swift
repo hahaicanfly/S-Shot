@@ -138,6 +138,13 @@ public struct DrawingSession: Sendable {
         return Self.isMeaningful(a) ? .add(a) : .none
     }
 
+    /// Leaves OCR selection mode, discarding any half-drawn region.
+    public mutating func cancelSelection() {
+        isSelectingText = false
+        selection = nil
+        anchor = nil
+    }
+
     /// The annotation for text typed at `point`, or nil when the text is blank.
     public func textAnnotation(_ text: String, at point: CGPoint) -> Annotation? {
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }

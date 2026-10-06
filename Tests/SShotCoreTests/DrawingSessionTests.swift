@@ -76,6 +76,19 @@ final class DrawingSessionTests: XCTestCase {
         XCTAssertNil(s.selection)
     }
 
+    // Review F-008 b2 W3: leaving selection mode mid-drag must clear the marquee.
+    func testCancelSelectionMidDragClearsState() {
+        var s = DrawingSession()
+        s.isSelectingText = true
+        _ = s.begin(at: .zero, nextNumber: 1)
+        s.move(to: CGPoint(x: 30, y: 30))
+        s.cancelSelection()
+        XCTAssertFalse(s.isSelectingText)
+        XCTAssertNil(s.selection)
+        XCTAssertEqual(s.end(at: CGPoint(x: 40, y: 40)), GestureOutcome.none)
+        XCTAssertNil(s.current)
+    }
+
     func testPreferencesRoundTrip() {
         var p = AnnotationPreferences()
         p.tool = .highlighter; p.textSize = .small; p.redactEffect = .blur
