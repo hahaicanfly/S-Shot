@@ -351,11 +351,15 @@ enum TextDrawing {
 public enum ImageEncodingError: Error { case failed }
 
 public enum ImageEncoder {
-    public static func encode(_ image: CGImage, format: ImageFormat) throws -> Data {
+    /// `scale` (pixels per point) is recorded as DPI = 72 × scale, as macOS screenshots do, so a
+    /// Retina capture opens at its on-screen size instead of twice as large.
+    public static func encode(_ image: CGImage, format: ImageFormat, scale: CGFloat = 1) throws -> Data {
         let data = NSMutableData()
         let type = (format == .png ? UTType.png : UTType.jpeg).identifier as CFString
         guard let dest = CGImageDestinationCreateWithData(data, type, 1, nil) else { throw ImageEncodingError.failed }
-        let options: [CFString: Any] = format == .jpg ? [kCGImageDestinationLossyCompressionQuality: 0.9] : [:]
+        let dpi = 72 * Double(max(scale, 1))
+        var options: [CFString: Any] = [kCGImagePropertyDPIWidth: dpi, kCGImagePropertyDPIHeight: dpi]
+        if format == .jpg { options[kCGImageDestinationLossyCompressionQuality] = 0.9 }
         CGImageDestinationAddImage(dest, image, options as CFDictionary)
         guard CGImageDestinationFinalize(dest) else { throw ImageEncodingError.failed }
         return data as Data

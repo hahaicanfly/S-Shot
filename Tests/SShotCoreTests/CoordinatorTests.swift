@@ -1,5 +1,6 @@
 import XCTest
 import CoreGraphics
+import ImageIO
 @testable import SShotCore
 
 // MARK: - Fakes
@@ -31,10 +32,12 @@ final class FailingFileSystem: FileSystem {
 final class FakeClipboard: Clipboard {
     struct Failure: Error {}
     var copied: [CGImage] = []
+    var scales: [CGFloat] = []
     var shouldFail = false
-    func copy(_ image: CGImage) throws {
+    func copy(_ image: CGImage, scale: CGFloat) throws {
         if shouldFail { throw Failure() }
         copied.append(image)
+        scales.append(scale)
     }
 }
 
@@ -222,6 +225,16 @@ final class CaptureCoordinatorTests: XCTestCase {
         let a = Annotation(tool: .pen, style: .default, points: [CGPoint(x: 5, y: 20), CGPoint(x: 95, y: 20)])
         _ = try c.complete(image: makeSolidImage(width: 100, height: 40), annotations: [a], scale: 2)
         XCTAssertLessThan(pixel(clip.copied[0], x: 50, y: 23).g, 60)
+    }
+
+    // Resolution: the capture scale reaches both outputs so they carry the right DPI.
+    func testOutputsCarryTheCaptureScale() throws {
+        let (c, _, clip, fs) = make()
+        _ = try c.complete(image: makeSolidImage(width: 100, height: 40), annotations: [], scale: 2)
+        XCTAssertEqual(clip.scales, [2])
+        let data = try XCTUnwrap(fs.files.values.first)
+        let props = CGImageSourceCopyPropertiesAtIndex(CGImageSourceCreateWithData(data as CFData, nil)!, 0, nil) as! [CFString: Any]
+        XCTAssertEqual(props[kCGImagePropertyDPIWidth] as? Double, 144)
     }
 
     // FR-10 (v1.1): a retry only redoes the step that failed — no duplicate "(2)" file.

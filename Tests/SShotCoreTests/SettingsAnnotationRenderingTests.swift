@@ -220,6 +220,20 @@ final class RenderingTests: XCTestCase {
         XCTAssertEqual(img.width, 20); XCTAssertEqual(img.height, 10)
     }
 
+    // Resolution: without DPI metadata a 2x capture is tagged 72 dpi and opens at twice its size
+    // (looking upscaled) in Preview, Keynote, Pages and Word; macOS screenshots use 72 × scale.
+    func testEncodingRecordsDpiFromScale() throws {
+        for format in [ImageFormat.png, .jpg] {
+            let data = try ImageEncoder.encode(makeSolidImage(width: 20, height: 10), format: format, scale: 2)
+            let props = CGImageSourceCopyPropertiesAtIndex(CGImageSourceCreateWithData(data as CFData, nil)!, 0, nil) as! [CFString: Any]
+            XCTAssertEqual(props[kCGImagePropertyDPIWidth] as? Double, 144, "\(format)")
+            XCTAssertEqual(props[kCGImagePropertyDPIHeight] as? Double, 144, "\(format)")
+        }
+        let plain = try ImageEncoder.encode(makeSolidImage(width: 20, height: 10), format: .png)
+        let props = CGImageSourceCopyPropertiesAtIndex(CGImageSourceCreateWithData(plain as CFData, nil)!, 0, nil) as! [CFString: Any]
+        XCTAssertEqual(props[kCGImagePropertyDPIWidth] as? Double ?? 72, 72)
+    }
+
     func testJpgEncoding() throws {
         let data = try ImageEncoder.encode(makeSolidImage(width: 20, height: 10), format: .jpg)
         XCTAssertEqual(Array(data.prefix(2)), [0xFF, 0xD8])

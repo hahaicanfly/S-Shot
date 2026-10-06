@@ -8,7 +8,8 @@ public protocol FileSystem: Sendable {
 }
 
 public protocol Clipboard {
-    func copy(_ image: CGImage) throws
+    /// `scale` is pixels per point, recorded as the image's DPI.
+    func copy(_ image: CGImage, scale: CGFloat) throws
 }
 
 /// A captured image plus the backing scale of the display it came from (pixels per point).
@@ -80,8 +81,8 @@ public struct ScreenshotSaver {
 
     /// Writes a new file, or overwrites `replacing` when it is in the current folder with the current format.
     @discardableResult
-    public func save(_ image: CGImage, settings: Settings, replacing: URL? = nil) throws -> URL {
-        let data = try ImageEncoder.encode(image, format: settings.format)
+    public func save(_ image: CGImage, settings: Settings, scale: CGFloat = 1, replacing: URL? = nil) throws -> URL {
+        let data = try ImageEncoder.encode(image, format: settings.format, scale: scale)
         try fileSystem.createDirectory(at: settings.saveDirectory)
         let url: URL
         if let replacing, replacing.pathExtension == settings.format.fileExtension,
@@ -188,11 +189,11 @@ public final class OutputSession {
         if needsCopy || needsSave {
             let output = AnnotationRenderer.render(base: image, annotations: annotations, scale: scale)
             if needsCopy {
-                do { try clipboard.copy(output); copied = true } catch { firstError = error }
+                do { try clipboard.copy(output, scale: scale); copied = true } catch { firstError = error }
             }
             if needsSave {
                 do {
-                    savedURL = try saver.save(output, settings: current, replacing: savedURL)
+                    savedURL = try saver.save(output, settings: current, scale: scale, replacing: savedURL)
                     saveIsCurrent = true
                 } catch { firstError = firstError ?? error }
             }

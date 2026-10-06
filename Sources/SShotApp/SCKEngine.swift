@@ -128,8 +128,8 @@ final class SCKEngine: CaptureEngine, Sendable {
 struct SystemClipboard: Clipboard {
     struct WriteFailed: LocalizedError { var errorDescription: String? { "無法寫入剪貼簿" } }
 
-    func copy(_ image: CGImage) throws {
-        let data = try ImageEncoder.encode(image, format: .png)
+    func copy(_ image: CGImage, scale: CGFloat) throws {
+        let data = try ImageEncoder.encode(image, format: .png, scale: scale)
         let pb = NSPasteboard.general
         pb.clearContents()
         guard pb.setData(data, forType: .png) else { throw WriteFailed() }

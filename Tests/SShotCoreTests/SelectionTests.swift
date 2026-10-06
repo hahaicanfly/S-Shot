@@ -82,6 +82,29 @@ final class RegionComposerTests: XCTestCase {
         XCTAssertEqual(out.image.height, 40)
     }
 
+    /// 1-px black/white checkerboard: any resampling turns it grey, so it detects blur.
+    private func checkerboard(_ w: Int, _ h: Int) -> CGImage {
+        let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0,
+                            space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        ctx.setFillColor(red: 1, green: 1, blue: 1, alpha: 1)
+        ctx.fill(CGRect(x: 0, y: 0, width: w, height: h))
+        ctx.setFillColor(red: 0, green: 0, blue: 0, alpha: 1)
+        for y in 0..<h { for x in 0..<w where (x + y) % 2 == 0 { ctx.fill(CGRect(x: x, y: y, width: 1, height: 1)) } }
+        return ctx.makeImage()!
+    }
+
+    // Resolution: trackpad selections have fractional point coordinates; the crop must stay a
+    // pixel-exact copy of the capture instead of being resampled to a fractional size.
+    func testFractionalSelectionIsAPixelExactCrop() throws {
+        let d = DisplayInfo(id: 1, bounds: CGRect(x: 0, y: 0, width: 200, height: 150), scale: 2)
+        let out = try XCTUnwrap(RegionComposer.compose(CGRect(x: 10.3, y: 20.7, width: 100.4, height: 50.2), displays: [d],
+                                                       images: [1: checkerboard(400, 300)]))
+        let blurred = (0..<out.image.width).flatMap { x in (0..<out.image.height).map { pixel(out.image, x: x, y: $0) } }
+            .filter { $0.g > 10 && $0.g < 245 }
+        XCTAssertEqual(blurred.count, 0, "every output pixel must be pure black or white")
+        XCTAssertEqual(out.image.width, Int((110.7 * 2).rounded(.up)) - Int((10.3 * 2).rounded(.down)))
+    }
+
     func testSpanningDisplaysUsesHighestScaleAndPlacesEachPart() throws {
         let left = DisplayInfo(id: 1, bounds: CGRect(x: 0, y: 0, width: 100, height: 100), scale: 2)
         let right = DisplayInfo(id: 2, bounds: CGRect(x: 100, y: 0, width: 100, height: 100), scale: 1)

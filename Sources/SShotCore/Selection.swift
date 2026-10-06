@@ -95,9 +95,14 @@ public struct SelectionStateMachine: Sendable {
 /// Builds the final image of a global region from per-display captures (FR-27).
 public enum RegionComposer {
     /// `images` are full-display captures at each display's scale. Areas covered by no display are black.
-    public static func compose(_ rect: CGRect, displays: [DisplayInfo], images: [UInt32: CGImage]) -> CapturedImage? {
-        guard let scale = DisplayInfo.outputScale(for: rect, in: displays) else { return nil }
-        let size = SelectionGeometry.pixelSize(for: rect.size, scale: scale)
+    public static func compose(_ selection: CGRect, displays: [DisplayInfo], images: [UInt32: CGImage]) -> CapturedImage? {
+        guard let scale = DisplayInfo.outputScale(for: selection, in: displays) else { return nil }
+        // Snap outward to the output pixel grid first. Selections from a trackpad have fractional
+        // point coordinates; without snapping, the source crop (whole pixels) and the destination
+        // (fractional) differ slightly and the whole image is resampled, which blurs it.
+        let grid = SelectionGeometry.pixelRect(for: selection, scale: scale)
+        let rect = CGRect(x: grid.minX / scale, y: grid.minY / scale, width: grid.width / scale, height: grid.height / scale)
+        let size = (width: Int(grid.width), height: Int(grid.height))
         guard size.width > 0, size.height > 0,
               let ctx = CGContext(data: nil, width: size.width, height: size.height, bitsPerComponent: 8, bytesPerRow: 0,
                                   space: CGColorSpace(name: CGColorSpace.sRGB)!,
