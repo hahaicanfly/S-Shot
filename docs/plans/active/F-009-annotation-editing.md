@@ -1,0 +1,91 @@
+# ExecPlan: F-009 — 標註可編輯:選取、移動、縮放、刪除、改樣式、重新編輯文字
+
+| Field | Value |
+|------|-----|
+| Status | in-progress |
+| Owner Agent | tech-lead |
+| Branch | feat/sshot-mvp(使用者 2026-10-06 指示先不開 remote;INV-GIT-005 禁疊分支,沿用同一分支) |
+| Created | 2026-10-06 |
+| Last Updated | 2026-10-06 |
+| Linked PR | 待開(與 F-006/F-007/F-008 同一 PR;remote 待使用者決定) |
+
+## 1. Goal
+標註視窗中已畫好的標註可以再次調整,不必復原重畫:
+- 所有標註都能拖曳移動:橢圓、長方形、文字、編號、模糊、馬賽克、箭頭、畫筆、螢光筆。
+- 長方形、橢圓、模糊/馬賽克可以從四個角落拖曳改變尺寸;箭頭可以拖曳兩端點。
+- 選取後可按 Delete 刪除、改顏色/線寬(文字改字級、遮蔽改效果),雙擊文字可重新編輯內容。
+- 以上操作都能用 ⌘Z / ⇧⌘Z 復原/重做,一次拖曳 = 一步。
+
+可量測成果:§5 acceptance 全 PASS;命中測試、控制點、移動/縮放、刪除、樣式套用、快照式復原皆有單元測試;SShotCore 覆蓋率 ≥ 80%;MANUAL-CHECKLIST 新增項目由使用者實機確認。
+
+Non-Goals / Out of Scope:
+- 多選、框選多個標註、群組、對齊輔助線
+- 圖層順序調整(移到最上/最下)
+- 旋轉;畫筆/螢光筆/文字/編號的縮放(只能移動)
+- 複製/貼上標註
+- 選取標註時的鍵盤方向鍵微調
+
+Clarify-first: [RULE_FIRED: clarify-first|missing=2, asked] 以 AskUserQuestion 確認 2026-10-06(選取方式、適用範圍、附加操作)
+Scope Baseline: target user=S-Shot 使用者 / success metric=§5 acceptance 全 PASS + fresh-context code-reviewer 無 Blocker/Warning + 核心覆蓋率 ≥ 80% + 使用者實機確認 MANUAL-CHECKLIST 新增項 / trigger condition=使用者 2026-10-06 指示 / confirmation source=使用者 2026-10-06 原話:「截圖後在預覽中是時, 標注在截圖上的元件都不能拖拉移動 包含 橢圓, 長方形, 文字, 編號, 模糊 我希望在預覽時 這些效果元件都是可以異動位置, 然後形狀框以及模糊區域元件, 滑鼠可以從角落位置改變尺寸」;AskUserQuestion 回覆:任何工具都能直接拖(不新增選取工具)、箭頭可移動+拖兩端點、畫筆/螢光筆可移動、馬賽克同模糊、Delete 刪除、雙擊文字重新編輯、可改選取標註的顏色/粗細
+
+## 2. Context
+`agent_docs/TECHNICAL-REFERENCE.md`(SShotCore / SShotApp 分層)。前置:F-008(review)。
+現況:`AnnotationDocument`(`Sources/SShotCore/Annotation.swift`)只有 add/undo/redo,復原是「彈出最後一個標註」,無法表達移動、刪除、修改;`DrawingSession`(`Sources/SShotCore/Annotator.swift`)每次按下都開始畫新標註;`CanvasView`(`Sources/SShotApp/AnnotationWindow.swift`)只轉送事件。
+受影響:`Annotation.swift`、`Annotator.swift`、新增 `Sources/SShotCore/AnnotationEditing.swift`、`AnnotationWindow.swift`、對應測試、`docs/specs/SPEC-sshot.md`(新增 FR-29)、`docs/specs/MANUAL-CHECKLIST.md`。
+
+## 3. Constraints
+- INV-GIT-001/002/005:只在 feat/sshot-mvp 作業,不 commit master、不 push、不開疊加分支。
+- TDD:新邏輯先寫失敗測試;改寫 `AnnotationDocument` 前先確認現有 undo/redo 測試全綠,改寫後維持全綠。
+- 核心原則:命中測試、控制點、移動/縮放幾何、選取狀態、復原歷史全部放 SShotCore;`CanvasView` 只做座標換算、轉送事件、繪製選取框與游標。
+- 維持 Swift 6 language mode 零錯誤零警告;不新增第三方依賴。
+- 每批結束:`swift build && swift test`、acceptance-run、fresh-context code-reviewer;有 Warning 以上先修再進下一批。
+
+## 4. Step-by-step Plan
+
+### 批次 1 — Core:編輯模型(純邏輯,全部 TDD)
+1. [ ] Spec 新增 FR-29「標註編輯」,寫入 §1 的行為與 §7 的 DEC
+2. [ ] `AnnotationDocument` 改為快照式歷史:新增 `replace(at:with:)`、`remove(at:)`,保留 `add/undo/redo/canUndo/canRedo/nextNumber` 介面與行為(DEC-1)
+3. [ ] 命中測試 `AnnotationHitTest`:依工具判定(DEC-2),由上往下找最上層的標註;容差依 scale 換算
+4. [ ] 控制點 `AnnotationHandles`:長方形/橢圓/遮蔽回傳四角,箭頭回傳兩端點,其他無;控制點命中優先於標註本體
+5. [ ] 變形 `AnnotationTransform`:整體位移、拖角縮放(以對角為錨點,允許翻轉後正規化)、拖箭頭端點;遮蔽縮放後低於最小尺寸時夾住
+6. [ ] 文字外框量測:`TextDrawing` 提供與繪製一致的多行文字外框(命中測試與選取框共用)
+7. [ ] `DrawingSession` 加入編輯手勢:按下時先問命中(控制點 > 已選標註 > 最上層標註 > 空白),命中則進入移動/縮放,否則照原本畫新標註;放開時回傳 `.replace(index, Annotation)`,一次拖曳只產生一筆歷史;單擊命中只選取不改動
+8. [ ] 選取狀態:`selectedIndex`;Esc/點空白取消選取;復原/重做後若索引失效則清除;`.delete` 指令移除選取標註
+9. [ ] 改樣式:選取中改顏色/線寬/字級/遮蔽效果時,回傳替換後的標註(同時保留為下一筆的預設值,沿用 F-008 記住偏好的行為)
+10. [ ] 批次 1 審查
+
+### 批次 2 — App 轉接與互動
+11. [ ] `CanvasView`:拖曳中的標註從已提交圖層排除、以即時預覽繪製(DEC-4);繪製選取框與控制點
+12. [ ] 游標:懸停於標註顯示移動游標,懸停於控制點顯示縮放游標(判斷呼叫 Core 命中測試)
+13. [ ] 鍵盤:Delete/Backspace 刪除選取;Esc 先取消選取,無選取時才是原本的關閉行為;`AnnotatorKeymap` 加 `.delete`
+14. [ ] 工具列:選取中改顏色/線寬/字級/遮蔽效果套用到選取標註
+15. [ ] 雙擊文字:開啟預填內容的輸入框,確認後替換原標註(一步復原),清空內容等同刪除
+16. [ ] MANUAL-CHECKLIST 新增 #42 起的實機項目(各工具移動、角落縮放、箭頭端點、Delete、雙擊文字、改樣式、復原/重做、模糊移動後重新取樣)
+17. [ ] 批次 2 審查、重新打包 `build/S-Shot.app`、文件同步
+
+## 5. Verification Strategy
+```acceptance
+build: swift build
+test: swift test
+negative: swift build --product NoSuchProductXYZ expect-fail
+```
+- Coverage: `swift test --enable-code-coverage`,SShotCore ≥ 80%。
+- Manual: MANUAL-CHECKLIST #42 起(批次 2 補列);重新打包後需重新授權螢幕錄製(ad-hoc 簽章,見 §8 Q1)。
+
+## 6. Progress Log
+- 2026-10-06:計畫起草;使用者同日核准(「同意規劃，繼續 ExecPlan」),進入批次 1。前置修正(不屬本計畫範圍,記錄供追溯):編號數字在第 2 個起偏移,根因為 `TextDrawing.drawCentered` 量測時未重設 context 的 text position,已加回歸測試並修正(swift test 127/127)。
+
+## 7. Decision Log
+- DEC-1:復原改為快照式(每步存整份標註陣列)。理由:移動、縮放、刪除、改樣式、改文字都能用同一機制表達,不需為每種操作寫反向操作;標註數量少,記憶體成本可忽略。
+- DEC-2:命中規則——長方形/橢圓只在描邊附近(容差)命中,內部不命中,讓使用者能在大框內畫新標註;遮蔽、編號、文字以整個區域命中;箭頭、畫筆、螢光筆以線段距離(容差)命中。
+- DEC-3:任何工具下都能直接拖曳既有標註(使用者選定,不新增選取工具);新畫好的標註不自動選取,避免控制點干擾連續作畫。
+- DEC-4:遮蔽在拖曳過程中以虛線框預覽(即時畫面無法回讀像素),放開後才重新取樣套用效果。
+
+## 8. Open Questions
+- Q1: 重新打包後螢幕錄製授權會失效(ad-hoc 簽章以 cdhash 為身分)。是否改用自簽憑證固定身分,待使用者決定;不影響本計畫實作,只影響實機驗證流程。
+- Q2: 編號被刪除後,下一個編號延續最大值 +1(現行行為),不自動重排。如需重排請使用者另提。
+
+## 9. Handoff Manifest
+- Next agent: tech-lead(批次 1 實作)
+- Required reading before resuming: 本檔, docs/plans/active/F-008-sshot-v1-1.md §3/§7, Sources/SShotCore/Annotation.swift, Sources/SShotCore/Annotator.swift
+- Current state marker: [HANDOFF: tech-lead-batch1]
