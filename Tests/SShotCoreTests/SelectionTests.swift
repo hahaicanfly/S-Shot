@@ -60,6 +60,14 @@ final class SelectionStateMachineTests: XCTestCase {
         XCTAssertNil(SelectionStateMachine(mode: .region, displays: displays).sizeLabel)
     }
 
+    // Review (2a0c298) W: the label must match the snapped output, not the raw fractional size.
+    func testSizeLabelMatchesSnappedOutputForFractionalDrags() {
+        var m = SelectionStateMachine(mode: .region, displays: displays)
+        m.mouseDown(at: CGPoint(x: 10.3, y: 20.7))
+        m.mouseDragged(to: CGPoint(x: 110.7, y: 70.9))
+        XCTAssertEqual(m.sizeLabel, "202 × 101") // x 20...222, y 41...142 at 2x
+    }
+
     func testPointerIsTrackedForMagnifier() {
         var m = SelectionStateMachine(mode: .region, displays: displays)
         m.mouseMoved(to: CGPoint(x: 5, y: 6))
@@ -103,6 +111,22 @@ final class RegionComposerTests: XCTestCase {
             .filter { $0.g > 10 && $0.g < 245 }
         XCTAssertEqual(blurred.count, 0, "every output pixel must be pure black or white")
         XCTAssertEqual(out.image.width, Int((110.7 * 2).rounded(.up)) - Int((10.3 * 2).rounded(.down)))
+    }
+
+    // Review (2a0c298) suggestion: a fractional selection across a 2x/1x seam leaves no black column.
+    func testFractionalSelectionAcrossDisplaysHasNoSeamGap() throws {
+        let left = DisplayInfo(id: 1, bounds: CGRect(x: 0, y: 0, width: 100, height: 100), scale: 2)
+        let right = DisplayInfo(id: 2, bounds: CGRect(x: 100, y: 0, width: 100, height: 100), scale: 1)
+        let out = try XCTUnwrap(RegionComposer.compose(CGRect(x: 90.3, y: 20.2, width: 60.3, height: 30.5), displays: [left, right],
+                                                       images: [1: solid(200, 200, r: 255, g: 0, b: 0),
+                                                                2: solid(100, 100, r: 0, g: 0, b: 255)]))
+        XCTAssertEqual(out.image.width, 122)
+        for x in 0..<out.image.width {
+            let p = pixel(out.image, x: x, y: out.image.height / 2)
+            XCTAssertTrue(p.r > 200 || p.b > 200, "column \(x) is not covered")
+        }
+        XCTAssertEqual(pixel(out.image, x: 19, y: 10).r, 255)
+        XCTAssertEqual(pixel(out.image, x: 20, y: 10).b, 255)
     }
 
     func testSpanningDisplaysUsesHighestScaleAndPlacesEachPart() throws {

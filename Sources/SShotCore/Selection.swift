@@ -87,8 +87,8 @@ public struct SelectionStateMachine: Sendable {
     /// "W × H" in output pixels while dragging (FR-22).
     public var sizeLabel: String? {
         guard let r = dragRect, let scale = DisplayInfo.outputScale(for: r, in: displays) else { return nil }
-        let size = SelectionGeometry.pixelSize(for: r.size, scale: scale)
-        return "\(size.width) × \(size.height)"
+        let grid = SelectionGeometry.pixelRect(for: r, scale: scale) // same snapping as RegionComposer
+        return "\(Int(grid.width)) × \(Int(grid.height))"
     }
 }
 
