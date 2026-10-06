@@ -52,6 +52,7 @@ final class FakeEngine: CaptureEngine, @unchecked Sendable {
         log.append("select")
         return result == nil ? nil : target
     }
+    func discardSelection() async { log.append("discard") }
     func capture(_ target: CaptureTarget, fresh: Bool) async throws -> CapturedImage? {
         captures.append((target, fresh))
         log.append("capture(fresh: \(fresh))")
@@ -154,6 +155,18 @@ final class CaptureCoordinatorTests: XCTestCase {
         XCTAssertEqual(sleeps.items.count, 3)
         XCTAssertEqual(engine.log, ["select", "tick 3", "tick 2", "tick 1", "tick 0", "capture(fresh: true)"])
         XCTAssertEqual(engine.captures.first?.0, .region(CGRect(x: 1, y: 2, width: 30, height: 40)))
+    }
+
+    // Review F-008 b3 W1: a cancelled countdown must let the engine drop what select() kept.
+    func testCancelledCountdownDiscardsSelectionAndSkipsCapture() async {
+        let (c, engine, _, _) = make()
+        do {
+            _ = try await c.capture(mode: .region, delay: 3, countdown: Countdown(sleep: { _ in throw CancellationError() }))
+            XCTFail("expected cancellation")
+        } catch {
+            XCTAssertTrue(error is CancellationError)
+        }
+        XCTAssertEqual(engine.log, ["select", "discard"])
     }
 
     func testImmediateCaptureReusesWhatWasSelected() async throws {
@@ -306,6 +319,23 @@ final class CaptureCoordinatorTests: XCTestCase {
         XCTAssertEqual(s.outputAction, .copyAndSave)
         XCTAssertFalse(s.skipAnnotation)
         XCTAssertFalse(s.includeWindowShadow) // FR-24
+    }
+
+    // FR-25: switching the action between retries only adds the missing step.
+    func testActionChangedBetweenRetriesAddsOnlyMissingStep() throws {
+        let fs = FakeFileSystem(), clip = FakeClipboard()
+        let saver = ScreenshotSaver(fileSystem: fs, now: { Date(timeIntervalSince1970: 0) }, timeZone: TimeZone(identifier: "UTC")!)
+        let box = Recorder()
+        box.items = ["copyOnly"]
+        let c = CaptureCoordinator(engine: FakeEngine(), clipboard: clip, saver: saver,
+                                   settings: { settings(action: OutputAction(rawValue: box.items[0])!) })
+        let session = c.makeOutputSession(image: makeSolidImage(width: 50, height: 40), scale: 1)
+        _ = try session.complete(annotations: [])
+        box.items = ["copyAndSave"]
+        let r = try session.complete(annotations: [])
+        XCTAssertEqual(clip.copied.count, 1)
+        XCTAssertEqual(fs.files.count, 1)
+        XCTAssertEqual(r.message, "已複製並儲存")
     }
 
     // FR-10: cancel leaves no trace

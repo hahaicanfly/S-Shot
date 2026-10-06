@@ -47,6 +47,8 @@ final class SCKEngine: CaptureEngine, Sendable {
         }
     }
 
+    func discardSelection() async { _ = await frozen.take() }
+
     func capture(_ target: CaptureTarget, fresh: Bool) async throws -> CapturedImage? {
         switch target {
         case .display(let id):

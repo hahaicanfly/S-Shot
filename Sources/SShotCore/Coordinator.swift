@@ -31,6 +31,8 @@ public protocol CaptureEngine: Sendable {
     func select(mode: CaptureMode) async throws -> CaptureTarget?
     /// `fresh` re-samples the screen (after a delay) instead of reusing the frame shown while selecting.
     func capture(_ target: CaptureTarget, fresh: Bool) async throws -> CapturedImage?
+    /// Releases anything `select` kept (e.g. frozen frames) when no capture will follow.
+    func discardSelection() async
 }
 
 /// Delayed-capture countdown (FR-26); sleep is injectable for tests.
@@ -114,7 +116,12 @@ public final class CaptureCoordinator {
         guard engine.hasPermission() else { throw CaptureError.permissionDenied }
         guard let target = try await engine.select(mode: mode) else { return nil }
         guard delay > 0 else { return try await engine.capture(target, fresh: false) }
-        try await countdown.run(seconds: delay, tick: onTick)
+        do {
+            try await countdown.run(seconds: delay, tick: onTick)
+        } catch {
+            await engine.discardSelection()
+            throw error
+        }
         return try await engine.capture(target, fresh: true)
     }
 
