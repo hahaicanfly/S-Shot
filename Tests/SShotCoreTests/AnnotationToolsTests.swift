@@ -46,6 +46,32 @@ final class AnnotationToolsTests: XCTestCase {
         XCTAssertFalse(digitPixels.isEmpty, "white digit should be drawn inside the disc")
     }
 
+    // Regression: the context's text position advances after each digit is drawn, so measuring
+    // the next digit against it shifted every later number off the disc centre.
+    func testEveryNumberIsCentredInItsDiscWhenSeveralAreDrawn() {
+        let style = AnnotationStyle(color: red, lineWidth: 8)
+        let centres = (0..<10).map { CGPoint(x: 40 + $0 * 70, y: 50) }
+        let markers = centres.enumerated().map { i, c in
+            Annotation(tool: .number, style: style, points: [c], payload: .number(i + 1))
+        }
+        let out = AnnotationRenderer.render(base: makeSolidImage(width: 720, height: 100), annotations: markers)
+        let r = NumberMarker.radius(lineWidth: 8, scale: 1)
+        let inner = Int(r * 0.85)
+        for (i, c) in centres.enumerated() {
+            let cx = Int(c.x), cy = Int(c.y)
+            var sx = 0, sy = 0, n = 0
+            for x in (cx - inner)...(cx + inner) {
+                for y in (cy - inner)...(cy + inner) where (x - cx) * (x - cx) + (y - cy) * (y - cy) <= inner * inner {
+                    if pixel(out, x: x, y: y).g > 200 { sx += x; sy += y; n += 1 }
+                }
+            }
+            XCTAssertGreaterThan(n, 0, "number \(i + 1) should be drawn inside its disc")
+            guard n > 0 else { continue }
+            XCTAssertEqual(Double(sx) / Double(n), Double(cx), accuracy: 2.5, "number \(i + 1) horizontally off-centre")
+            XCTAssertEqual(Double(sy) / Double(n), Double(cy), accuracy: 2.5, "number \(i + 1) vertically off-centre")
+        }
+    }
+
     // FR-17: text is drawn below/right of its anchor, in the chosen colour, scaled like line widths.
     func testTextRendersBelowAnchor() {
         let a = Annotation(tool: .text, style: AnnotationStyle(color: red, lineWidth: 4),

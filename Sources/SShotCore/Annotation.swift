@@ -291,6 +291,9 @@ enum TextDrawing {
 
     static func drawCentered(_ text: String, at center: CGPoint, fontSize: CGFloat, color: CGColor, in ctx: CGContext) {
         let l = line(text, fontSize: fontSize, color: color)
+        // Image bounds are offset by the context's text position, which is not part of the saved
+        // graphics state and is left advanced by the previous CTLineDraw.
+        ctx.textPosition = .zero
         let bounds = CTLineGetImageBounds(l, ctx)
         draw(l, baseline: CGPoint(x: center.x - bounds.midX, y: center.y + bounds.midY), in: ctx)
     }
