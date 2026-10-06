@@ -22,3 +22,4 @@
 - W:`sizeLabel` 改用 `pixelRect(for:scale:)`(與 RegionComposer 同一對齊);測試 `testSizeLabelMatchesSnappedOutputForFractionalDrags`(修正前紅燈 201≠202 已確認)。
 - 建議:`testFractionalSelectionAcrossDisplaysHasNoSeamGap`。
 - 結果:swift build 0 警告;swift test 168/168。
+- 驗證:fresh-context 複驗 PASS(2026-10-06,無新發現)。
