@@ -15,9 +15,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         statusItem.button?.image = NSImage(systemSymbolName: "camera.viewfinder", accessibilityDescription: "S-Shot")
         statusItem.menu = buildMenu()
-        registerHotkeys(store.load())
+        HotkeyManager.shared.handler = { [weak self] mode in self?.startCapture(mode) }
+        HotkeyManager.shared.onFailure = { [weak self] failed in
+            let names = failed.map { Self.modeName($0) }.joined(separator: "、")
+            self?.showError("快捷鍵註冊失敗:\(names)。可能已被其他 App 或系統佔用,請到「設定」更換。")
+        }
+        HotkeyManager.shared.apply(store.load().hotkeys)
     }
-
 
     private func buildMenu() -> NSMenu {
         let menu = NSMenu()
@@ -32,16 +36,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return menu
     }
 
-    private func registerHotkeys(_ s: Settings) {
-        let failed = HotkeyManager.shared.register(s.hotkeys) { [weak self] mode in
-            Task { @MainActor in self?.startCapture(mode) }
-        }
-        if !failed.isEmpty {
-            let names = failed.map { Self.modeName($0) }.joined(separator: "、")
-            showError("快捷鍵註冊失敗:\(names)。可能已被其他 App 或系統佔用,請到「設定」更換。")
-        }
-    }
-
     private static func modeName(_ mode: CaptureMode) -> String {
         switch mode {
         case .region: "區域截圖"
@@ -54,7 +48,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func fullScreen() { startCapture(.fullScreen) }
     @objc private func window() { startCapture(.window) }
     @objc private func openSettings() {
-        settingsWindow.show(store: store) { [weak self] s in self?.registerHotkeys(s) }
+        settingsWindow.show(store: store) { s in HotkeyManager.shared.apply(s.hotkeys) }
     }
 
     private func startCapture(_ mode: CaptureMode) {

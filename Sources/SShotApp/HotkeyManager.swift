@@ -11,65 +11,62 @@ private func hotKeyCallback(_ next: EventHandlerCallRef?, _ event: EventRef?, _ 
     return noErr
 }
 
-/// Carbon-based global hotkeys (no accessibility permission required).
-@MainActor
-final class HotkeyManager {
-    static let shared = HotkeyManager()
-    private var refs: [EventHotKeyRef] = []
-    private var handler: ((CaptureMode) -> Void)?
-    private var current: [CaptureMode: Hotkey] = [:]
+/// Carbon adapter (no accessibility permission required). All bookkeeping lives in `HotkeyRegistry`.
+final class CarbonHotkeyBackend: HotkeyBackend {
+    private var refs: [UInt32: EventHotKeyRef] = [:]
     private var installed = false
 
-    private static let ids: [CaptureMode: UInt32] = [.region: 1, .fullScreen: 2, .window: 3]
-
-    /// Returns the modes whose hotkey could not be registered (e.g. already taken by another app).
-    @discardableResult
-    func register(_ hotkeys: [CaptureMode: Hotkey], handler: @escaping (CaptureMode) -> Void) -> [CaptureMode] {
-        var failed: [CaptureMode] = []
-        self.handler = handler
-        current = hotkeys
-        if !installed {
-            var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
-            InstallEventHandler(GetApplicationEventTarget(), hotKeyCallback, 1, &spec, nil, nil)
-            installed = true
-        }
-        unregisterAll()
-        for (mode, key) in hotkeys {
-            guard let idValue = Self.ids[mode] else { failed.append(mode); continue }
-            var ref: EventHotKeyRef?
-            let hkID = EventHotKeyID(signature: OSType(0x53534854), id: idValue) // 'SSHT'
-            let status = RegisterEventHotKey(key.keyCode, Self.carbonModifiers(key.modifiers), hkID,
-                                             GetApplicationEventTarget(), 0, &ref)
-            if status == noErr, let ref { refs.append(ref) } else { failed.append(mode) }
-        }
-        return failed
+    func register(_ hotkey: Hotkey, id: UInt32) -> Bool {
+        installHandlerIfNeeded()
+        var ref: EventHotKeyRef?
+        let hkID = EventHotKeyID(signature: OSType(0x53534854), id: id) // 'SSHT'
+        let status = RegisterEventHotKey(hotkey.keyCode, Self.carbonModifiers(hotkey.modifiers), hkID,
+                                         GetApplicationEventTarget(), 0, &ref)
+        guard status == noErr, let ref else { return false }
+        refs[id] = ref
+        return true
     }
 
-    /// Releases every global hotkey so the settings recorder can capture any combination, including ours.
-    func suspend() { unregisterAll() }
-
-    /// Re-registers the last hotkeys passed to `register`.
-    func resume() {
-        guard let handler else { return }
-        register(current, handler: handler)
+    func unregister(id: UInt32) {
+        if let ref = refs.removeValue(forKey: id) { UnregisterEventHotKey(ref) }
     }
 
-    private func unregisterAll() {
-        refs.forEach { UnregisterEventHotKey($0) }
-        refs.removeAll()
+    private func installHandlerIfNeeded() {
+        guard !installed else { return }
+        var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
+        InstallEventHandler(GetApplicationEventTarget(), hotKeyCallback, 1, &spec, nil, nil)
+        installed = true
     }
 
-    fileprivate func fire(_ id: UInt32) {
-        guard let mode = Self.ids.first(where: { $0.value == id })?.key else { return }
-        handler?(mode)
-    }
-
-    nonisolated static func carbonModifiers(_ m: HotkeyModifiers) -> UInt32 {
+    static func carbonModifiers(_ m: HotkeyModifiers) -> UInt32 {
         var r: UInt32 = 0
         if m.contains(.command) { r |= UInt32(cmdKey) }
         if m.contains(.shift) { r |= UInt32(shiftKey) }
         if m.contains(.option) { r |= UInt32(optionKey) }
         if m.contains(.control) { r |= UInt32(controlKey) }
         return r
+    }
+}
+
+/// App-wide entry point: owns the registry and routes fired hotkeys to the capture handler.
+@MainActor
+final class HotkeyManager {
+    static let shared = HotkeyManager()
+    private let registry = HotkeyRegistry(backend: CarbonHotkeyBackend())
+    var handler: ((CaptureMode) -> Void)?
+    /// Called with the modes that failed to register, both on `apply` and when recording ends (`resume`).
+    var onFailure: (([CaptureMode]) -> Void)?
+
+    func apply(_ hotkeys: [CaptureMode: Hotkey]) { report(registry.apply(hotkeys)) }
+    func suspend() { registry.suspend() }
+    func resume() { report(registry.resume()) }
+
+    private func report(_ failed: [CaptureMode]) {
+        if !failed.isEmpty { onFailure?(failed) }
+    }
+
+    fileprivate func fire(_ id: UInt32) {
+        guard let mode = registry.mode(forID: id) else { return }
+        handler?(mode)
     }
 }
