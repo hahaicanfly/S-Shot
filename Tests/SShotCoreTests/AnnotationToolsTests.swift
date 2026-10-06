@@ -46,6 +46,32 @@ final class AnnotationToolsTests: XCTestCase {
         XCTAssertFalse(digitPixels.isEmpty, "white digit should be drawn inside the disc")
     }
 
+    // FR-17: text is drawn below/right of its anchor, in the chosen colour, scaled like line widths.
+    func testTextRendersBelowAnchor() {
+        let a = Annotation(tool: .text, style: AnnotationStyle(color: red, lineWidth: 4),
+                           points: [CGPoint(x: 10, y: 40)], payload: .text("HHHH", .large))
+        let out = AnnotationRenderer.render(base: makeSolidImage(width: 200, height: 120), annotations: [a])
+        let below = (10...120).flatMap { x in (40...80).map { pixel(out, x: x, y: $0) } }
+        let above = (10...120).flatMap { x in (0...36).map { pixel(out, x: x, y: $0) } }
+        XCTAssertTrue(below.contains { $0.r > 200 && $0.g < 80 }, "red glyphs expected under the anchor")
+        XCTAssertTrue(above.allSatisfy { $0.g == 255 }, "nothing drawn above the anchor")
+    }
+
+    func testMultilineTextStacksLines() {
+        let one = Annotation(tool: .text, style: .default, points: [CGPoint(x: 10, y: 10)], payload: .text("H", .medium))
+        var two = one; two.payload = .text("H\nH", .medium)
+        let base = makeSolidImage(width: 100, height: 120)
+        let lineHeight = Int(TextSize.medium.points * 1.25)
+        let probeY = 10 + lineHeight + 8
+        let row = { (img: CGImage) in (10...30).map { pixel(img, x: $0, y: probeY) }.contains { $0.g < 80 } }
+        XCTAssertFalse(row(AnnotationRenderer.render(base: base, annotations: [one])))
+        XCTAssertTrue(row(AnnotationRenderer.render(base: base, annotations: [two])))
+    }
+
+    func testTextSizePoints() {
+        XCTAssertEqual(TextSize.allCases.map(\.points), [14, 20, 32])
+    }
+
     func testNextNumberFollowsPlacedMarkersAndUndo() {
         var doc = AnnotationDocument()
         XCTAssertEqual(doc.nextNumber, 1)

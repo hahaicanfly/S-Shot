@@ -22,17 +22,31 @@ public struct AnnotationStyle: Equatable, Sendable {
 }
 
 public enum AnnotationTool: String, Codable, CaseIterable, Sendable {
-    case pen, arrow, rectangle, ellipse, highlighter, number
+    case pen, arrow, rectangle, ellipse, highlighter, number, text
+}
+
+/// Text annotation sizes in points (FR-17).
+public enum TextSize: String, Codable, CaseIterable, Sendable {
+    case small, medium, large
+    public var points: CGFloat {
+        switch self {
+        case .small: 14
+        case .medium: 20
+        case .large: 32
+        }
+    }
 }
 
 /// Tool-specific data carried by an annotation.
 public enum AnnotationPayload: Equatable, Sendable {
     case none
     case number(Int)
+    case text(String, TextSize)
 }
 
 /// Points are in image-pixel space, origin top-left. Pen/highlighter use all points;
-/// arrow/rectangle/ellipse use first and last; number uses the first point as its centre.
+/// arrow/rectangle/ellipse use first and last; number uses the first point as its centre;
+/// text uses the first point as the top-left of its first line.
 public struct Annotation: Equatable, Sendable {
     public var tool: AnnotationTool
     public var style: AnnotationStyle
@@ -149,6 +163,9 @@ public enum AnnotationRenderer {
             ctx.setFillColor(color)
             ctx.fillEllipse(in: CGRect(x: first.x - r, y: first.y - r, width: 2 * r, height: 2 * r))
             TextDrawing.drawCentered("\(n)", at: first, fontSize: r * 1.1, color: CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 1), in: ctx)
+        case .text:
+            guard case .text(let text, let size) = a.payload else { return }
+            TextDrawing.drawBlock(text, topLeft: first, fontSize: size.points * scale, color: color, in: ctx)
         }
     }
 
@@ -179,6 +196,17 @@ enum TextDrawing {
         ctx.textPosition = .zero
         CTLineDraw(line, ctx)
         ctx.restoreGState()
+    }
+
+    /// Multi-line text whose first line's top edge sits at `topLeft`.
+    static func drawBlock(_ text: String, topLeft: CGPoint, fontSize: CGFloat, color: CGColor, in ctx: CGContext) {
+        let lineHeight = fontSize * 1.25
+        for (i, s) in text.components(separatedBy: "\n").enumerated() {
+            let l = line(s, fontSize: fontSize, color: color)
+            var ascent: CGFloat = 0
+            CTLineGetTypographicBounds(l, &ascent, nil, nil)
+            draw(l, baseline: CGPoint(x: topLeft.x, y: topLeft.y + ascent + CGFloat(i) * lineHeight), in: ctx)
+        }
     }
 
     static func drawCentered(_ text: String, at center: CGPoint, fontSize: CGFloat, color: CGColor, in ctx: CGContext) {
