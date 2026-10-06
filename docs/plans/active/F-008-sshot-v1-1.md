@@ -56,7 +56,7 @@ Scope Baseline: target user=S-Shot 使用者 / success metric=§5 acceptance 全
 13. [x] [9] 常用色票 + 記住上次的工具、顏色、線寬(存入 Settings)
 14. [x] [5] 標註視窗縮放/平移(捏合、⌘+ / ⌘- / ⌘0),座標換算放 Core
 15. [x] [17] OCR:標註視窗「擷取文字」按鈕,辨識整張或框選區域(繁中 + 英文),文字複製到剪貼簿並 HUD 提示;`TextRecognizer` 協定 + Vision 實作
-16. [ ] 批次 2 審查
+16. [x] 批次 2 審查
 
 ### 批次 3 — 擷取與輸出(清單 6、7、10、11、12、15、16)
 17. [ ] [23] `SelectionStateMachine`(Core):拖曳/Esc/最小尺寸/視窗命中測試,覆蓋層只轉送事件與繪製
@@ -84,6 +84,7 @@ negative: swift build --product NoSuchProductXYZ expect-fail
 - [2026-10-06 10:40] tech-lead 批次 1 步驟 2-6 完成:HotkeyRegistry/PermissionWatcher/OutputSession 下沉 Core,62 tests 綠燈,手動清單新增 #22-#26;待批次 1 審查
 - [2026-10-06 11:00] code-reviewer 批次 1 Pass(0/0/5,docs/reviews/F-008-batch1-code-review.md,Core 覆蓋率 94.59%);採納建議 2/3/5;65 tests 綠燈
 - [2026-10-06 13:30] tech-lead 批次 2 步驟 8-15 完成:DrawingSession/AnnotatorKeymap/Zoom/Redaction/OCR 於 Core,98 tests 綠燈;手動清單新增 #27-#33;待批次 2 審查
+- [2026-10-06 14:30] code-reviewer 批次 2 Conditional Pass(0/3/8,Core 覆蓋率 95.60%);3 項 Warning 修正並經 fresh-context 驗證 PASS;101 tests 綠燈
 
 ## 7. Decision Log
 - DEC-1: 區域模式改為「先凍結畫面再選取」:放大鏡需要畫面影像、跨螢幕合成需要所有螢幕影像,且可省去覆蓋層消失前的 150ms 等待;代價是選取期間畫面不再即時更新(下拉選單類畫面反而更容易截到)。

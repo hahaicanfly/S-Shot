@@ -51,3 +51,15 @@
 - Build: PASS
 - Tests: PASS (98 passed, 0 failed)
 - 未驗證:App 層 GUI 行為(僅讀碼,W2/W3 為讀碼推論,邏輯明確);真實 NSView context 的 makeImage 行為。
+
+## Fix verification (86b87a1..HEAD, 3 commits)
+
+| 項目 | 狀態 | 證據 |
+|---|---|---|
+| W1 mosaic 半透明 | Fixed | Annotation.swift:224-240 改為整區拉伸到 ⌈w/b⌉×⌈h/b⌉ 再放大;scratch probe(100x100,redact (20,30)-(80,70))mosaic (50,68)=[126,88,128,255]、(79,69) alpha 255,blur 亦 255 |
+| W2 按鈕按兩次游標失衡 | Fixed | AnnotationWindow.swift:353 `guard !isSelectingText` |
+| W3 離開 OCR 殘留框選 | Fixed | AnnotationWindow.swift:360 `cancelSelection()`;Annotator.swift:141-146 清 isSelectingText/selection/anchor;拖曳中 Esc 後 mouseUp 因 anchor=nil 回 .none |
+
+OCR 出口 push/pop 配對:拖曳結束(end 清旗標,recognizeText(rect) pop 一次)、Enter(stopSelectingText pop 一次,recognizeText(nil) 不 pop)、Esc(pop 一次)、視窗關閉(旗標為真才 pop)、按鈕兩次(第二次被擋)均平衡。
+額外變更:static CIContext(執行緒安全,Swift 6 build 無 warning);OCRText.readingOrder 對 Vision 左下原點 midY 降冪、同列 minX 升冪,正確。Suggestion:容差比較非嚴格弱序(跨列傳遞性),極端排版可能順序略偏,不影響崩潰。
+驗證:swift build(touch 後)無 warning/error;swift test 101 tests, 0 failures;acceptance-run 3 total, 3 pass, 0 fail。結論 PASS。
