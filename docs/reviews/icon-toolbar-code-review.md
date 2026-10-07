@@ -21,3 +21,4 @@
 - 建議:馬賽克改用 `square.grid.3x3.fill`(本機確認存在)。測試 `testPopupsHaveNamesAndRedactIconsAreDistinct`。
 - 結果:build 0 警告;swift test 175/175。
 - 驗證:fresh-context 複驗 PASS(2026-10-07,無新 Blocker/Warning)。
+- 使用者實機確認(2026-10-07):MANUAL #54、#55 通過,「圖示都 OK」。
