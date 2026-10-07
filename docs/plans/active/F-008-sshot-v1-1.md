@@ -101,7 +101,7 @@ negative: swift build --product NoSuchProductXYZ expect-fail
 
 ## 8. Open Questions
 - Q1: 授權後是否能不重開即生效,依 macOS 版本行為而定 [UNCONFIRMED: macOS 27 上 ScreenCaptureKit 授權後是否需重開 App];以「偵測 + 一鍵重開」兜底。
-- Q2: SMAppService 對 ad-hoc 簽章、放在 build/ 的 App 是否可註冊 [UNCONFIRMED];不可行時設定頁顯示原因,並列入第 19 項正式簽章後再驗。
+- Q2: SMAppService 對 ad-hoc 簽章、放在 build/ 的 App 是否可註冊 [UNCONFIRMED](2026-10-07 起改用本機自簽憑證簽章,需以新簽章重驗 MANUAL #40);不可行時設定頁顯示原因,並列入第 19 項正式簽章後再驗。
 
 ## 9. Handoff Manifest
 - Next agent: human(MANUAL-CHECKLIST #1-#41 → 設定 git remote → F-006/F-007/F-008 合併 PR → merge 後三份計畫歸檔)

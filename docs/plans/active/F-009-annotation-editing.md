@@ -96,7 +96,7 @@ negative: swift build --product NoSuchProductXYZ expect-fail
 - DEC-4:遮蔽在拖曳過程中以虛線框預覽(即時畫面無法回讀像素),放開後才重新取樣套用效果。
 
 ## 8. Open Questions
-- Q1: 重新打包後螢幕錄製授權會失效(ad-hoc 簽章以 cdhash 為身分)。是否改用自簽憑證固定身分,待使用者決定;不影響本計畫實作,只影響實機驗證流程。
+- Q1: ~~重新打包後螢幕錄製授權會失效(ad-hoc 簽章以 cdhash 為身分)~~ 已解決 2026-10-07:使用者選自簽憑證;`scripts/create-signing-cert.sh` + `build-app.sh` 改用「S-Shot Local Signing」,兩次打包 designated requirement 相同。
 - Q2: 編號被刪除後,下一個編號延續最大值 +1(現行行為),不自動重排。如需重排請使用者另提。
 
 ## 9. Handoff Manifest

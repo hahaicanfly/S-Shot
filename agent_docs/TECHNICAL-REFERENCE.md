@@ -16,7 +16,7 @@
 | OCR | Vision(本機) | 繁中 + 英文,不連網 |
 | Global hotkeys | Carbon `RegisterEventHotKey` | 不需輔助使用權限 |
 | Launch at login | ServiceManagement `SMAppService` | |
-| Build | Swift Package Manager | .app 由 `scripts/build-app.sh` 組裝(ad-hoc 簽章) |
+| Build | Swift Package Manager | .app 由 `scripts/build-app.sh` 組裝;以本機自簽憑證「S-Shot Local Signing」簽章(首次先執行 `scripts/create-signing-cert.sh`),designated requirement 固定,重新打包不需重新授權螢幕錄製;找不到憑證時退回 ad-hoc |
 | Test | XCTest (`swift test`) | 只測 SShotCore;覆蓋率 `swift test --enable-code-coverage` |
 | Backend / DB / Deploy | 無 | 不連網 (NFR-3) |
 

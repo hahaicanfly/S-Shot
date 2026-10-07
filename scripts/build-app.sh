@@ -32,6 +32,15 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 </plist>
 PLIST
 
-# Ad-hoc sign so macOS keeps a stable identity for the Screen Recording permission.
-codesign --force --sign - "$APP"
+# A fixed local identity keeps the designated requirement stable across rebuilds, so the Screen
+# Recording permission survives. Ad-hoc signing pins it to the cdhash, which changes every build.
+IDENTITY="S-Shot Local Signing"
+if security find-certificate -c "$IDENTITY" >/dev/null 2>&1; then
+    codesign --force --sign "$IDENTITY" "$APP"
+else
+    codesign --force --sign - "$APP"
+    echo "Note: ad-hoc signed; Screen Recording must be re-granted after each build."
+    echo "      Run scripts/create-signing-cert.sh once to avoid that."
+fi
 echo "Built $APP"
+codesign -d -r- "$APP" 2>&1 | grep designated
