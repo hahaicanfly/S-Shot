@@ -2,10 +2,13 @@
 # Creates a local self-signed code-signing identity for S-Shot in the login keychain.
 # With a fixed identity the app's designated requirement no longer changes on every build,
 # so the Screen Recording permission survives rebuilds (ad-hoc signing pins it to the cdhash).
-# Local development only: not issued by Apple, cannot be used to distribute the app.
+# Local development only: not issued by Apple, cannot be used to distribute the app. Any local
+# process that runs /usr/bin/codesign as this user can sign with the key, so never use it for
+# anything you ship.
 # Usage: scripts/create-signing-cert.sh        (safe to re-run; does nothing if it exists)
-# Undo:  security delete-identity -c "S-Shot Local Signing"
+# Undo:  security delete-identity -Z <SHA1>   (SHA1 from: security find-identity -p codesigning)
 set -euo pipefail
+umask 077
 
 NAME="S-Shot Local Signing"
 KEYCHAIN="$HOME/Library/Keychains/login.keychain-db"

@@ -35,8 +35,15 @@ PLIST
 # A fixed local identity keeps the designated requirement stable across rebuilds, so the Screen
 # Recording permission survives. Ad-hoc signing pins it to the cdhash, which changes every build.
 IDENTITY="S-Shot Local Signing"
-if security find-certificate -c "$IDENTITY" >/dev/null 2>&1; then
-    codesign --force --sign "$IDENTITY" "$APP"
+# Pin by SHA-1 of an identity whose name matches exactly and that has its private key:
+# `find-certificate -c` and `codesign --sign <name>` both match substrings.
+# (Untrusted by design, so no -v: the self-signed certificate is not added to trust settings.)
+HASHES="$(security find-identity -p codesigning | grep -F "\"$IDENTITY\"" | awk '{print $2}' | sort -u)"
+if [ "$(printf '%s' "$HASHES" | grep -c .)" -gt 1 ]; then
+    echo "error: more than one \"$IDENTITY\" identity; remove extras with security delete-identity -Z <SHA1>" >&2
+    exit 1
+elif [ -n "$HASHES" ]; then
+    codesign --force --sign "$HASHES" "$APP"
 else
     codesign --force --sign - "$APP"
     echo "Note: ad-hoc signed; Screen Recording must be re-granted after each build."
