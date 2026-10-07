@@ -6,7 +6,7 @@
 | Owner Agent | tech-lead |
 | Branch | feat/sshot-mvp(使用者 2026-10-06 指示先不開 remote;INV-GIT-005 禁疊分支,沿用同一分支) |
 | Created | 2026-10-06 |
-| Last Updated | 2026-10-06 |
+| Last Updated | 2026-10-07 |
 | Linked PR | 待開(與 F-006/F-007/F-008 同一 PR;remote 待使用者決定) |
 
 ## 1. Goal
@@ -88,6 +88,7 @@ negative: swift build --product NoSuchProductXYZ expect-fail
 - 2026-10-06:[SCOPE-CHANGE: v1→v2] 使用者實機回報 MANUAL #42–#50:畫筆、形狀框、箭頭、模糊、螢光筆可移動;編號、文字拖曳後退回原位。並要求新增橡皮擦。批次 3:根因為 `DrawingSession.isMeaningful` 對單點標註回 false(批次 1 測試只用遮蔽測拖曳,未涵蓋單點標註);修正並加 `testNumberAndTextCanBeMoved`(修正前紅燈已確認)。橡皮擦 FR-30 完成;既有測試 `testModifiedLettersAreNotTools` 原以 "x" 作為未對應按鍵範例,改用 "q"(X 現為橡皮擦,測試意圖不變)。swift build 0 警告;swift test 161/161。
 - 2026-10-06:批次 3 審查(`docs/reviews/F-009-batch3-code-review.md`)FAIL:W1 快速拖曳測試無鑑別力。補 `testFastEraserJumpStillSweepsWhatLiesBetween`(突變檢查確認可抓到取樣失效)、偏好來回測試、橡皮擦下不觸發文字重編。swift test 163/163。 fresh-context 複驗 PASS(突變檢查重現失敗後還原)。`build/S-Shot.app` 重新打包;待使用者實機跑 MANUAL #42(編號/文字移動)、#51–#52(橡皮擦)。
 - 2026-10-06:使用者實機確認 MANUAL #42(編號/文字可移動)、#51–#52(橡皮擦)通過;並確認橡皮擦為元件級刪除(「整個元件刪除沒問題」)。#43–#50 先前回報中移動類已通過,其餘項目待使用者逐項勾選。
+- 2026-10-07(main, /last-word):F-009 程式碼完成,使用者已確認 #42、#51、#52;#43–#50 尚待逐項勾選(使用者先前口頭回報畫筆/形狀框/箭頭/模糊/螢光筆可移動,未逐項確認)。同分支、非本計畫範圍的後續工作(供追溯):截圖畫質修正 NFR-4(2a0c298、b8a6890,review `docs/reviews/capture-quality-code-review.md`,MANUAL #53 通過);測試改用記憶體 UserDefaults(f76d041);本機自簽憑證簽章(dfe43c2、80fe97e,review `docs/reviews/signing-security-review.md`,實機確認授權跨版保留);工具列圖示化 FR-31(2286f60、d29ffe3,review `docs/reviews/icon-toolbar-code-review.md`,MANUAL #54–#55 通過)。
 
 ## 7. Decision Log
 - DEC-1:復原改為快照式(每步存整份標註陣列)。理由:移動、縮放、刪除、改樣式、改文字都能用同一機制表達,不需為每種操作寫反向操作;標註數量少,記憶體成本可忽略。
@@ -100,6 +101,6 @@ negative: swift build --product NoSuchProductXYZ expect-fail
 - Q2: 編號被刪除後,下一個編號延續最大值 +1(現行行為),不自動重排。如需重排請使用者另提。
 
 ## 9. Handoff Manifest
-- Next agent: human(勾選 MANUAL #43–#50 其餘項目 → 與 F-006/F-007/F-008 一併開 PR)
+- Next agent: human(勾選 MANUAL #43–#50 及 #1–#41 剩餘項目 → 決定 remote → 與 F-006/F-007/F-008 一併開 PR)
 - Required reading before resuming: 本檔, docs/plans/active/F-008-sshot-v1-1.md §3/§7, Sources/SShotCore/Annotation.swift, Sources/SShotCore/Annotator.swift
 - Current state marker: [HANDOFF: human-manual-verification]

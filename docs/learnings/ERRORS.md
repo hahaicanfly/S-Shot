@@ -117,6 +117,31 @@ Non-blocking suggestion: consider updating the acceptance-criteria snapshot time
 - 教訓:大型功能拆批 + 每批獨立審查 + 修正後再驗證,成本可接受且有效;審查委派 prompt 列出具體的高風險檢查點(座標系、生命週期、重入)比泛泛要求「review」有用得多
 - 建議去向:可 promote 到 Active Lessons(成功模式)
 
+### [2026-10-07] 對「所有工具」通用的操作,只用一種工具測試,漏掉單點標註
+- 情境:F-009 拖曳移動的單元測試只用遮蔽(兩點)標註;`DrawingSession.isMeaningful` 以「起點≠終點」判斷,編號/文字只有一個點,移動結果一律被丟棄。單元測試、兩輪 code review 都沒發現,到使用者實機跑 MANUAL #42 才回報「編號、文字會跑回原始位置」
+- 教訓:操作對象是列舉型別(工具、格式、模式)時,測試要逐一走過每個 case,或至少涵蓋每種「形狀」(單點/兩點/多點);審查委派時把「每個 case 都走過嗎」列為檢查項
+- 建議去向:留在 ERRORS(設計層)
+
+### [2026-10-07] 用腳本改文件後沒有回讀,回報了沒寫進去的內容
+- 情境:以 Python `str.replace` 寫入 F-009 Progress Log,原文含全形標點導致比對失敗、靜默不變,我仍回報「已記錄兩處偏差」;由批次 1 審查 I4 抓到
+- 教訓:腳本式編輯一律 `assert old in s`(比對不到就失敗),並在回報前回讀或 grep 確認;本 session 之後的腳本皆已照做
+- 建議去向:留在 ERRORS;可考慮寫進 delegation-templates 的「文件編輯」範本(Red tier,需人審)
+
+### [2026-10-07] 測試沒有鑑別力:拿掉被測邏輯仍會通過
+- 情境:橡皮擦「快速拖曳不漏項」測試的終點本身就落在目標內,拿掉取樣迴圈測試仍通過;批次 3 審查抓到。修正後以突變檢查(故意改壞 → 測試必須失敗 → 還原)確認
+- 教訓:為某段邏輯寫的回歸測試,要能在該邏輯失效時失敗;重要修正以突變檢查佐證,並在審查委派中要求 reviewer 實際做一次
+- 建議去向:可 promote 到 Active Lessons(成功模式:突變檢查)
+
+### [2026-10-07] 成功模式:先對照系統基準量測,再定位畫質問題
+- 情境:使用者回報「截圖解析度太低」。先用同設定的 ScreenCaptureKit 探針對照系統 `screencapture`(尺寸相同、約 95% 像素相同),排除擷取本身,才把範圍縮到後段,找到兩個真因:小數座標選取導致整張重新取樣(1px 棋盤格測試 20,017 像素變灰)、輸出未寫 DPI(72 vs 144)
+- 教訓:「品質差」類回報先找可量測的基準(系統工具輸出)做差異比較,再逐段縮小範圍;不要直接猜測調參數(例如 captureResolution 實測無差)
+- 建議去向:可 promote 到 Active Lessons(成功模式)
+
+### [2026-10-07] macOS 本機開發:TCC 授權綁簽章身分;測試用 UserDefaults 刪不乾淨
+- ad-hoc 簽章的 designated requirement 是 cdhash,每次打包都會讓「螢幕錄製」授權失效;改用本機自簽憑證(`scripts/create-signing-cert.sh`)後 DR 為 identifier + 憑證 leaf,實測換版仍保留授權。驗證時注意:SwiftPM 為確定性建置,只 touch 原始碼 cdhash 不變,需實際改變 bundle 內容才測得到
+- 測試以 `UserDefaults(suiteName:)` 寫入後,`removePersistentDomain` 甚至刪 plist 檔,cfprefsd 仍會非同步寫回空 plist,累積 418 個;改用記憶體 `UserDefaults` 子類別(`Tests/SShotCoreTests/ScratchDefaults.swift`)才根除
+- 建議去向:留在 ERRORS(環境知識);若再有 macOS 專案,可整理進 TECHNICAL-REFERENCE 範本
+
 ## Sources
 - https://lovable.dev/blog/versioning-with-lovable-two-point-zero
 - https://lovable.dev/faq/projects/version-history
