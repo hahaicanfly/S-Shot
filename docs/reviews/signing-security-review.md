@@ -21,3 +21,4 @@
 - W1:`build-app.sh` 改用 `security find-identity -p codesigning` 以完整名稱(含引號)比對、取 SHA-1 簽章;多於一個時報錯退出;找不到才退回 ad-hoc。驗證:「S-Shot Local」→ 0 筆、「S-Shot Local Signing」→ 1 筆;重新打包 designated requirement 不變、`codesign --verify` 通過。
 - Info-1:加 `umask 077`。Info-3:undo 說明改為 `-Z <SHA1>`。並在註解說明本機任何呼叫 codesign 的行程都可使用此私鑰,不可用於發布。
 - Info-2:未處理(發生條件為匯入中途失敗,本機已成功建立;記錄供日後參考)。
+- 實機驗證(2026-10-07):授權一次後,將 CFBundleVersion 改為 2 重新簽章(CDHash fc0264f2… → 2521c42c…,designated requirement 不變),重開 App 直接截圖,未再要求授權。使用者確認:「沒有跳授權，可以直接截圖」。
