@@ -20,3 +20,4 @@
 - W:新增 `AnnotatorToolbar.lineWidthGroup / textSizeGroup / redactEffectGroup`,popup 設 `setAccessibilityLabel`(群組名稱),`syncToolbar` 同步 `setAccessibilityValue`(選中項名稱)。
 - 建議:馬賽克改用 `square.grid.3x3.fill`(本機確認存在)。測試 `testPopupsHaveNamesAndRedactIconsAreDistinct`。
 - 結果:build 0 警告;swift test 175/175。
+- 驗證:fresh-context 複驗 PASS(2026-10-07,無新 Blocker/Warning)。
