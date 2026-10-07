@@ -5,7 +5,7 @@
 ## 1. Project Overview
 **Core mission**: macOS 選單列截圖 App —— 區域(可跨螢幕)/全螢幕/視窗截圖、延時截圖、標註(畫筆、箭頭、矩形、橢圓、螢光筆、編號、文字、馬賽克/模糊)、OCR,完成後依設定複製到剪貼簿及/或存檔。
 **Spec**: `docs/specs/SPEC-sshot.md` v1.1(FR-/NFR- 編號為測試追溯依據)。
-**Current version**: 0.1.0 bundle 版本(功能對應 Spec v1.1;ExecPlan F-006 → F-007 → F-008)
+**Current version**: 1.0.0 bundle 版本(功能對應 Spec v1.1;ExecPlan F-006 → F-007 → F-008)
 
 ## 2. Tech Stack
 | Layer | Technology | Notes |

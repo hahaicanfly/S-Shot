@@ -9,6 +9,7 @@
 .build/
 .swiftpm/
 *.app
+*.dmg
 
 # Signing key material (scripts/create-signing-cert.sh never writes these into the repo)
 *.p12
