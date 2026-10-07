@@ -60,6 +60,6 @@
 | 50 | FR-29 | 游標移到標註上、移到選取標註的控制點上 | 標註上顯示手形游標;控制點上顯示十字游標 | — | [ ] |
 | 51 | FR-30 | 畫幾個不同標註,選橡皮擦(或按 X)從其中兩個上拖過 | 拖過的標註即時消失,其餘不變;游標在標註上顯示消失游標;底圖不受影響 | EraserTests | [x] |
 | 52 | FR-30 | 承上按 ⌘Z,再 ⇧⌘Z | 一次 ⌘Z 兩個標註同時恢復;重做再同時消失 | EraserTests (one step) | [x] |
-| 53 | NFR-4 | 在 Retina 螢幕用觸控板框選一段小字截圖;同一區域用系統 ⌘⇧4 也截一張,兩張都用「預覽程式」打開 | S-Shot 的字跟系統截圖一樣銳利;兩張以相同大小開啟(「顯示檢閱器」中為 144 dpi) | RegionComposerTests (pixel-exact)、testEncodingRecordsDpiFromScale | [ ] |
+| 53 | NFR-4 | 在 Retina 螢幕用觸控板框選一段小字截圖;同一區域用系統 ⌘⇧4 也截一張,兩張都用「預覽程式」打開 | S-Shot 的字跟系統截圖一樣銳利;兩張以相同大小開啟(「顯示檢閱器」中為 144 dpi) | RegionComposerTests (pixel-exact)、testEncodingRecordsDpiFromScale | [x] |
 
 已知限制:錄影 / GIF 未支援(⌥⇧5 保留);視窗截圖預設無快捷鍵。
