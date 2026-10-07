@@ -56,4 +56,12 @@ final class ToolbarItemsTests: XCTestCase {
         }
         XCTAssertEqual(Set(all.map(\.en)).count, all.count, "English titles are unique")
     }
+
+    // Review (2286f60): icon-only popups need a spoken name; mosaic must not reuse the redact tool icon.
+    func testPopupsHaveNamesAndRedactIconsAreDistinct() {
+        XCTAssertEqual(AnnotatorToolbar.lineWidthGroup.title(.english), "Line width")
+        XCTAssertEqual(AnnotatorToolbar.textSizeGroup.title(.chinese), "字級")
+        XCTAssertEqual(AnnotatorToolbar.redactEffectGroup.title(.english), "Redaction effect")
+        XCTAssertNotEqual(AnnotatorToolbar.redactEffects[0].item.symbolName, AnnotatorToolbar.item(for: .redact).symbolName)
+    }
 }

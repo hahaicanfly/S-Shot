@@ -250,11 +250,12 @@ final class AnnotationWindowController: NSObject, NSWindowDelegate, NSTextFieldD
         swatches.spacing = 3
         colorWell = NSColorWell(frame: NSRect(x: 0, y: 0, width: 36, height: 24))
         colorWell.target = self; colorWell.action = #selector(colorChanged(_:))
-        widthPopup = popup(AnnotatorToolbar.lineWidths.map { ($0.item, Self.lineImage(width: $0.width)) }, #selector(widthChanged(_:)))
-        textSizePopup = popup(AnnotatorToolbar.textSizes.enumerated().map { i, e in
+        widthPopup = popup(AnnotatorToolbar.lineWidthGroup, AnnotatorToolbar.lineWidths.map { ($0.item, Self.lineImage(width: $0.width)) },
+                           #selector(widthChanged(_:)))
+        textSizePopup = popup(AnnotatorToolbar.textSizeGroup, AnnotatorToolbar.textSizes.enumerated().map { i, e in
             (e.item, symbol(e.item, pointSize: [10, 13, 17][i]))
         }, #selector(textSizeChanged(_:)))
-        redactPopup = popup(AnnotatorToolbar.redactEffects.map { ($0.item, symbol($0.item)) }, #selector(redactChanged(_:)))
+        redactPopup = popup(AnnotatorToolbar.redactEffectGroup, AnnotatorToolbar.redactEffects.map { ($0.item, symbol($0.item)) }, #selector(redactChanged(_:)))
         let undo = iconButton(AnnotatorToolbar.undo, #selector(undoAction))
         let redo = iconButton(AnnotatorToolbar.redo, #selector(redoAction))
         let ocr = iconButton(AnnotatorToolbar.ocr, #selector(ocrAction))
@@ -295,8 +296,9 @@ final class AnnotationWindowController: NSObject, NSWindowDelegate, NSTextFieldD
     }
 
     /// Icon-only popup; each entry shows its image (or its title when there is none) and a tooltip.
-    private func popup(_ entries: [(ToolbarItem, NSImage?)], _ action: Selector) -> NSPopUpButton {
+    private func popup(_ group: ToolbarItem, _ entries: [(ToolbarItem, NSImage?)], _ action: Selector) -> NSPopUpButton {
         let p = NSPopUpButton(frame: .zero, pullsDown: false)
+        p.setAccessibilityLabel(group.title(language))
         for (item, image) in entries {
             p.addItem(withTitle: image == nil ? item.title(language) : "")
             let menuItem = p.lastItem!
@@ -357,7 +359,10 @@ final class AnnotationWindowController: NSObject, NSWindowDelegate, NSTextFieldD
         widthPopup.selectItem(at: AnnotationStyle.allowedLineWidths.firstIndex(of: s.style.lineWidth) ?? 1)
         textSizePopup.selectItem(at: TextSize.allCases.firstIndex(of: s.textSize) ?? 1)
         redactPopup.selectItem(at: RedactEffect.allCases.firstIndex(of: s.redactEffect) ?? 0)
-        for p in [widthPopup!, textSizePopup!, redactPopup!] { p.toolTip = p.selectedItem?.toolTip } // icon-only: say what is selected
+        for p in [widthPopup!, textSizePopup!, redactPopup!] { // icon-only: say what is selected
+            p.toolTip = p.selectedItem?.toolTip
+            p.setAccessibilityValue(p.selectedItem?.accessibilityLabel())
+        }
         updateOptionVisibility()
         onPreferencesChange?(s.preferences)
     }

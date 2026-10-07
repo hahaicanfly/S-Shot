@@ -67,9 +67,14 @@ public enum AnnotatorToolbar {
     ]
 
     public static let redactEffects: [(effect: RedactEffect, item: ToolbarItem)] = [
-        (.mosaic, ToolbarItem(symbolName: "checkerboard.rectangle", zh: "馬賽克", en: "Mosaic")),
+        (.mosaic, ToolbarItem(symbolName: "square.grid.3x3.fill", zh: "馬賽克", en: "Mosaic")), // distinct from the redact tool
         (.blur, ToolbarItem(symbolName: "drop.halffull", zh: "模糊", en: "Blur")),
     ]
+
+    /// Spoken names of the icon-only popups themselves (their items carry their own names).
+    public static let lineWidthGroup = ToolbarItem(symbolName: "lineweight", zh: "線寬", en: "Line width")
+    public static let textSizeGroup = ToolbarItem(symbolName: "textformat.size", zh: "字級", en: "Text size")
+    public static let redactEffectGroup = ToolbarItem(symbolName: "square.grid.3x3.fill", zh: "遮蔽效果", en: "Redaction effect")
 
     public static let undo = ToolbarItem(symbolName: "arrow.uturn.backward", zh: "撤銷", en: "Undo", shortcut: "⌘Z")
     public static let redo = ToolbarItem(symbolName: "arrow.uturn.forward", zh: "重做", en: "Redo", shortcut: "⇧⌘Z")
