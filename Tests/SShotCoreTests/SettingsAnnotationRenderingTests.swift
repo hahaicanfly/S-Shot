@@ -27,12 +27,7 @@ func pixel(_ image: CGImage, x: Int, y: Int) -> (r: UInt8, g: UInt8, b: UInt8) {
 // MARK: - Settings (FR-5, 11, 12, 15)
 
 final class SettingsTests: XCTestCase {
-    private func freshDefaults() -> UserDefaults {
-        let name = "sshot.tests.\(UUID().uuidString)"
-        let d = UserDefaults(suiteName: name)!
-        d.removePersistentDomain(forName: name)
-        return d
-    }
+    private func freshDefaults() -> UserDefaults { scratchDefaults() }
 
     func testDefaults() {
         let s = SettingsStore(defaults: freshDefaults()).load()

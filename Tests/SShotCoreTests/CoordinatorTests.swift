@@ -64,7 +64,7 @@ final class FakeEngine: CaptureEngine, @unchecked Sendable {
 }
 
 private func settings(dir: String = "/shots", format: ImageFormat = .png, action: OutputAction = .copyAndSave) -> Settings {
-    var s = SettingsStore(defaults: UserDefaults(suiteName: "sshot.tests.\(UUID().uuidString)")!).load()
+    var s = withScratchDefaults { SettingsStore(defaults: $0).load() }
     s.saveDirectory = URL(fileURLWithPath: dir)
     s.format = format
     s.outputAction = action

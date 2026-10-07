@@ -25,8 +25,7 @@ final class RecentCapturesTests: XCTestCase {
     }
 
     func testStoreRoundTripAndCorruptData() {
-        let name = "sshot.tests.\(UUID().uuidString)"
-        let d = UserDefaults(suiteName: name)!
+        let d = scratchDefaults()
         let store = RecentCapturesStore(defaults: d)
         XCTAssertEqual(store.load(), RecentCaptures())
         var r = RecentCaptures(); r.add(url(1))

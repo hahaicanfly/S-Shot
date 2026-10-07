@@ -70,12 +70,7 @@ final class ZoomTests: XCTestCase {
 
 // FR-8: presets and remembered annotation style.
 final class AnnotationPreferencesTests: XCTestCase {
-    private func freshDefaults() -> UserDefaults {
-        let name = "sshot.tests.\(UUID().uuidString)"
-        let d = UserDefaults(suiteName: name)!
-        d.removePersistentDomain(forName: name)
-        return d
-    }
+    private func freshDefaults() -> UserDefaults { scratchDefaults() }
 
     func testPresetsStartWithDefaultRed() {
         XCTAssertEqual(AnnotationStyle.presetColors.first, AnnotationStyle.default.color)
