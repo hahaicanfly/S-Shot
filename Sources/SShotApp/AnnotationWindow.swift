@@ -183,10 +183,9 @@ final class CenteringClipView: NSClipView {
 
 @MainActor
 final class AnnotationWindowController: NSObject, NSWindowDelegate, NSTextFieldDelegate {
-    private static let toolOrder: [(AnnotationTool, String)] = [
-        (.pen, "畫筆"), (.arrow, "箭頭"), (.rectangle, "矩形"), (.ellipse, "橢圓"),
-        (.highlighter, "螢光筆"), (.number, "編號"), (.text, "文字"), (.redact, "遮蔽"), (.eraser, "橡皮擦"),
-    ]
+    /// Toolbar order, icons and tooltips come from SShotCore (FR-31).
+    private static let toolOrder = AnnotatorToolbar.tools.map(\.tool)
+    private let language = ToolbarLanguage.current()
 
     private let window: NSWindow
     private let canvas: CanvasView
@@ -237,20 +236,31 @@ final class AnnotationWindowController: NSObject, NSWindowDelegate, NSTextFieldD
     // MARK: Layout
 
     private func buildContent() -> NSView {
-        toolControl = NSSegmentedControl(labels: Self.toolOrder.map(\.1), trackingMode: .selectOne,
+        toolControl = NSSegmentedControl(labels: AnnotatorToolbar.tools.map { _ in "" }, trackingMode: .selectOne,
                                          target: self, action: #selector(toolChanged(_:)))
+        for (i, entry) in AnnotatorToolbar.tools.enumerated() {
+            if let image = symbol(entry.item) {
+                toolControl.setImage(image, forSegment: i)
+            } else {
+                toolControl.setLabel(entry.item.title(language), forSegment: i)
+            }
+            toolControl.setToolTip(entry.item.tooltip(language), forSegment: i)
+        }
         let swatches = NSStackView(views: AnnotationStyle.presetColors.enumerated().map { i, c in swatch(c, tag: i) })
         swatches.spacing = 3
         colorWell = NSColorWell(frame: NSRect(x: 0, y: 0, width: 36, height: 24))
         colorWell.target = self; colorWell.action = #selector(colorChanged(_:))
-        widthPopup = popup(AnnotationStyle.allowedLineWidths.map { "\(Int($0)) pt" }, #selector(widthChanged(_:)))
-        textSizePopup = popup(["小", "中", "大"], #selector(textSizeChanged(_:)))
-        redactPopup = popup(["馬賽克", "模糊"], #selector(redactChanged(_:)))
-        let undo = NSButton(title: "撤銷", target: self, action: #selector(undoAction))
-        let redo = NSButton(title: "重做", target: self, action: #selector(redoAction))
-        let ocr = NSButton(title: "擷取文字", target: self, action: #selector(ocrAction))
-        let cancel = NSButton(title: "取消", target: self, action: #selector(cancelAction))
-        let done = NSButton(title: "完成", target: self, action: #selector(doneAction))
+        widthPopup = popup(AnnotatorToolbar.lineWidths.map { ($0.item, Self.lineImage(width: $0.width)) }, #selector(widthChanged(_:)))
+        textSizePopup = popup(AnnotatorToolbar.textSizes.enumerated().map { i, e in
+            (e.item, symbol(e.item, pointSize: [10, 13, 17][i]))
+        }, #selector(textSizeChanged(_:)))
+        redactPopup = popup(AnnotatorToolbar.redactEffects.map { ($0.item, symbol($0.item)) }, #selector(redactChanged(_:)))
+        let undo = iconButton(AnnotatorToolbar.undo, #selector(undoAction))
+        let redo = iconButton(AnnotatorToolbar.redo, #selector(redoAction))
+        let ocr = iconButton(AnnotatorToolbar.ocr, #selector(ocrAction))
+        let cancel = iconButton(AnnotatorToolbar.cancel, #selector(cancelAction))
+        let done = iconButton(AnnotatorToolbar.done, #selector(doneAction))
+        done.bezelColor = .controlAccentColor
         let spacer = NSView()
         spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
         let bar = NSStackView(views: [toolControl, swatches, colorWell, widthPopup, textSizePopup, redactPopup,
@@ -277,11 +287,51 @@ final class AnnotationWindowController: NSObject, NSWindowDelegate, NSTextFieldD
         return stack
     }
 
-    private func popup(_ titles: [String], _ action: Selector) -> NSPopUpButton {
+    /// The item's SF Symbol (nil if this macOS lacks it, so callers fall back to text).
+    private func symbol(_ item: ToolbarItem, pointSize: CGFloat? = nil) -> NSImage? {
+        let image = NSImage(systemSymbolName: item.symbolName, accessibilityDescription: item.title(language))
+        guard let pointSize else { return image }
+        return image?.withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: pointSize, weight: .regular))
+    }
+
+    /// Icon-only popup; each entry shows its image (or its title when there is none) and a tooltip.
+    private func popup(_ entries: [(ToolbarItem, NSImage?)], _ action: Selector) -> NSPopUpButton {
         let p = NSPopUpButton(frame: .zero, pullsDown: false)
-        p.addItems(withTitles: titles)
+        for (item, image) in entries {
+            p.addItem(withTitle: image == nil ? item.title(language) : "")
+            let menuItem = p.lastItem!
+            menuItem.image = image
+            menuItem.toolTip = item.tooltip(language)
+            menuItem.setAccessibilityLabel(item.title(language))
+        }
         p.target = self; p.action = action
         return p
+    }
+
+    private func iconButton(_ item: ToolbarItem, _ action: Selector) -> NSButton {
+        let b: NSButton
+        if let image = symbol(item) {
+            b = NSButton(image: image, target: self, action: action)
+            b.imagePosition = .imageOnly
+        } else {
+            b = NSButton(title: item.title(language), target: self, action: action)
+        }
+        b.bezelStyle = .rounded
+        b.toolTip = item.tooltip(language)
+        b.setAccessibilityLabel(item.title(language))
+        return b
+    }
+
+    /// A sample stroke for the line-width popup, drawn as a template so it follows light/dark mode.
+    private static func lineImage(width: CGFloat) -> NSImage {
+        let image = NSImage(size: CGSize(width: 28, height: 14), flipped: false) { rect in
+            NSColor.black.setFill()
+            NSBezierPath(roundedRect: CGRect(x: 2, y: (rect.height - width) / 2, width: rect.width - 4, height: width),
+                         xRadius: width / 2, yRadius: width / 2).fill()
+            return true
+        }
+        image.isTemplate = true
+        return image
     }
 
     private func swatch(_ c: RGBAColor, tag: Int) -> NSButton {
@@ -301,12 +351,13 @@ final class AnnotationWindowController: NSObject, NSWindowDelegate, NSTextFieldD
     /// Reflects `canvas.session` in the toolbar and persists it.
     private func syncToolbar() {
         let s = canvas.session
-        toolControl.selectedSegment = Self.toolOrder.firstIndex { $0.0 == s.tool } ?? 0
+        toolControl.selectedSegment = Self.toolOrder.firstIndex(of: s.tool) ?? 0
         let c = s.style.color
         colorWell.color = NSColor(srgbRed: c.red, green: c.green, blue: c.blue, alpha: c.alpha)
         widthPopup.selectItem(at: AnnotationStyle.allowedLineWidths.firstIndex(of: s.style.lineWidth) ?? 1)
         textSizePopup.selectItem(at: TextSize.allCases.firstIndex(of: s.textSize) ?? 1)
         redactPopup.selectItem(at: RedactEffect.allCases.firstIndex(of: s.redactEffect) ?? 0)
+        for p in [widthPopup!, textSizePopup!, redactPopup!] { p.toolTip = p.selectedItem?.toolTip } // icon-only: say what is selected
         updateOptionVisibility()
         onPreferencesChange?(s.preferences)
     }
@@ -384,7 +435,7 @@ final class AnnotationWindowController: NSObject, NSWindowDelegate, NSTextFieldD
     // MARK: Toolbar actions
 
     @objc private func toolChanged(_ s: NSSegmentedControl) {
-        selectTool(Self.toolOrder[s.selectedSegment].0)
+        selectTool(Self.toolOrder[s.selectedSegment])
     }
     private func selectTool(_ t: AnnotationTool) {
         canvas.session.selectTool(t)

@@ -17,6 +17,11 @@ public enum AnnotatorKeymap {
     /// Backspace and forward delete.
     private static let deleteKeyCodes: Set<UInt16> = [51, 117]
 
+    /// The single-letter key that selects `tool`, uppercased for display (FR-31 tooltips).
+    public static func key(for tool: AnnotationTool) -> String? {
+        tools.first { $0.value == tool }?.key.uppercased()
+    }
+
     /// `characters` is the event's charactersIgnoringModifiers. Returns nil for keys the window should not handle.
     public static func command(characters: String, modifiers: HotkeyModifiers, keyCode: UInt16) -> AnnotatorCommand? {
         if keyCode == escapeKeyCode { return .cancel }
