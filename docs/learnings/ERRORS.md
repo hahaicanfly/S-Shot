@@ -142,6 +142,17 @@ Non-blocking suggestion: consider updating the acceptance-criteria snapshot time
 - 測試以 `UserDefaults(suiteName:)` 寫入後,`removePersistentDomain` 甚至刪 plist 檔,cfprefsd 仍會非同步寫回空 plist,累積 418 個;改用記憶體 `UserDefaults` 子類別(`Tests/SShotCoreTests/ScratchDefaults.swift`)才根除
 - 建議去向:留在 ERRORS(環境知識);若再有 macOS 專案,可整理進 TECHNICAL-REFERENCE 範本
 
+### [2026-10-28] 需求字面與既有設定衝突時,先問再做;清剪貼簿只清自己寫的
+- 情境:使用者要求「預覽視窗開啟即複製、按 X 或 V 關窗時清除剪貼簿」。照字面做,V 也清除會讓標註永遠進不了剪貼簿,「完成後:只複製」設定按 V 變成無作用。以 AskUserQuestion 給三個選項,使用者選「即時同步標註」
+- 做法:`PreviewClipboard`(SShotCore)負責開窗複製、編輯後重新複製(去重)、`release()` 只清一次;`SystemClipboard` 記錄自己寫入後的 `NSPasteboard.changeCount`,關窗時若已被別的程式或 OCR 覆寫就不清,避免誤刪使用者其他內容
+- 教訓:需求會讓既有設定失去意義時,屬於「兩種合理解讀」,動手前問;清除共用資源(剪貼簿、暫存檔)時以所有權判斷,不要無條件清
+- 建議去向:留在 ERRORS(設計層)
+
+### [2026-10-28] 交接文件的分支指示會過期:「不要另開分支」在 master 追上後不再成立
+- 情境:上一份 SESSION-HANDOFF 指示留在 `feat/sshot-mvp`、不要另開分支(當時 master 落後 82 個 commit)。本 session 開始時 `origin/master` 已等於 `feat/sshot-mvp` 最新 commit,從 master 切 `feat/preview-clipboard` 經 `verify-branch-base.py` PASS
+- 教訓:分支類指示要以 `git log master..<branch>` 與 `verify-branch-base.py` 的當下結果為準,不要沿用交接文件的結論
+- 建議去向:留在 ERRORS
+
 ## Sources
 - https://lovable.dev/blog/versioning-with-lovable-two-point-zero
 - https://lovable.dev/faq/projects/version-history
