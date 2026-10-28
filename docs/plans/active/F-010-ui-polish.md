@@ -62,12 +62,12 @@ Scope Baseline: target user=S-Shot 使用者 / success metric=3 批 acceptance �
 9. [x] build/test/打包;MANUAL-CHECKLIST 新增批次 1 項目 → 使用者實機確認 → commit
 
 ### 批次 2:A + G
-10. [ ] Phase 1 線框:工具列分組、情境選項列、完成鈕 → 使用者 OK
-11. [ ] Phase 2 評議 → 使用者擇一
-12. [ ] TDD:情境選項列所需的「工具 → 顯示哪些選項」邏輯移入 SShotCore(取代 `updateOptionVisibility` 內的判斷)
-13. [ ] 實作工具列分組與分隔、情境選項列、色票選中外環與「+」自訂色、完成鈕文字與 tooltip 快捷鍵
-14. [ ] 實作主體視覺:主色常數(取自 App icon)、圓角/間距常數、深色模式檢查
-15. [ ] build/test/打包;MANUAL-CHECKLIST 新增批次 2 項目 → 使用者實機確認 → commit
+10. [x] Phase 1 線框:工具列分組、情境選項列、完成鈕 → 使用者 OK
+11. [x] Phase 2 評議 → 使用者選方向 1 原生精緻(DEC-6)
+12. [x] TDD:情境選項列所需的「工具 → 顯示哪些選項」邏輯移入 SShotCore(取代 `updateOptionVisibility` 內的判斷)
+13. [x] 實作工具列分組與分隔、情境選項列、色票選中外環與「+」自訂色、完成鈕文字與 tooltip 快捷鍵
+14. [x] 實作主體視覺:主色常數(取自 App icon)、圓角/間距常數、深色模式檢查
+15. [x] build/test/打包;MANUAL-CHECKLIST 新增批次 2 項目 → 使用者實機確認 → commit
 
 ### 批次 3:C + E
 16. [ ] Phase 1 線框:Overlay 把手與提示條、放大鏡色碼;設定頁分頁 → 使用者 OK
@@ -96,6 +96,10 @@ branch: python3 scripts/execplan-lint.py docs/plans/active/F-010-ui-polish.md
 - [2026-10-28] tech-lead 新 session 接手;使用者選定批次 1 方案 1(DEC-4),進入 TDD 實作
 - [2026-10-28] tech-lead 批次 1 步驟 5–8 完成:SShotCore 新增 `StatusPresentation.swift`(AnnotatorStatus / ClipboardStatus / HUDContent / Hotkey.displayString・menuKeyEquivalent / CaptureMenu)、`PreviewClipboard.status`/`refreshStatus()`、`Clipboard.ownsContents`、`Zoom.percentText`;測試 191/191(+14);release 建置無警告;MANUAL-CHECKLIST 新增 #56–#64,待使用者實機確認
 - [2026-10-28] tech-lead 使用者回報 #56–#64 實機全數 OK;批次 1 commit,進入批次 2 Phase 1 線框
+- [2026-10-28] tech-lead 批次 2 Phase 1 線框經使用者 OK(含工具重排分組、OCR 提示移入情境列);Phase 2 評議提出
+- [2026-10-28] tech-lead 使用者選批次 2 方向 1(DEC-6),進入 Phase 3 TDD
+- [2026-10-28] tech-lead 批次 2 步驟 12–14 完成:Core 新增 `AnnotatorToolbar.toolGroups`/`customColor`、`OptionBar`(情境標籤/選項/提示,含 OCR 兩種模式)、`AnnotationStyle.presetIndex`;App 新增 `Theme.swift`、`SwatchButton`,工具列 4 組分段控制、情境選項列、撤銷/重做 disabled、取色器隨窗關閉;測試 198/198(+7);release 建置無警告;MANUAL-CHECKLIST 新增 #65–#72 待實機確認
+- [2026-10-28] tech-lead 使用者回報 #65–#72 實機全數 OK;批次 2 commit,進入批次 3 Phase 1 線框
 
 ## 7. Decision Log
 - DEC-1: 使用者選擇「先在本機把 feat/preview-clipboard 合併進 master(不 push)再切分支」。本機 master 因此領先 origin/master 1 個 commit,`feat/preview-clipboard` 分支仍在;push 或開 PR 前須與使用者確認處理方式(刪除該分支、或先為它開 PR)。
@@ -111,12 +115,21 @@ branch: python3 scripts/execplan-lint.py docs/plans/active/F-010-ui-polish.md
 **選單列**:每項 SF Symbol + 目前綁定的快捷鍵(讀自設定);延時截圖子選單最上方為秒數選擇(3/5/10,預設 3,不記憶),其下為三個模式。
 **SShotCore 新增(TDD,先寫失敗測試)**:狀態列文字與剪貼簿狀態列舉(含「被取代」判斷,依 `SystemClipboard` 的 changeCount 所有權)、選單項目模型(標題/圖示名/快捷鍵字串,沿用 `displayString` 邏輯需評估是否搬進 Core)、延時選項模型。
 
+- DEC-5 (2026-10-28): 批次 2 Phase 1 線框經使用者 OK。
+- DEC-6 (2026-10-28): 批次 2 採方向 1「原生精緻」:工具列為 4 個原生分段控制項;主色跟隨系統強調色;App icon 藍(`#9EBCE5`,白字對比 1.95 不合格)只用於 S-Shot 自繪元素(選取框、控制點、批次 3 Overlay 框線),需深淺模式皆可辨;間距 4/8/12/16、色票圓形、HUD/面板圓角 10;補上撤銷/重做 disabled、OCR「辨識中…」、關窗時關閉取色器。解決 Q2。
+
+### 批次 2 線框(Phase 1,已確認)
+**① 工具列**:工具分 4 組並以分隔區隔——手繪(畫筆、螢光筆)/形狀(箭頭、矩形、橢圓)/標示(編號、文字)/處理(遮蔽、橡皮擦);快捷鍵不變。撤銷/重做一組、OCR 一組;右側「✕ 取消」「✓ 完成」帶文字,完成為主要按鈕,tooltip 保留快捷鍵。
+**② 情境選項列**(工具列下方):左側情境標籤(目前工具名,或「已選取:<種類>」);一般繪圖工具與編號 → 色票 + 「+」自訂色 + 線寬;文字 → 色票 + 「+」+ 字級;遮蔽 → 遮蔽效果(無顏色);橡皮擦 → 提示「拖過標註即可擦除」;OCR 框選中 → 提示「拖曳框選範圍・Enter 辨識整張・Esc 取消」(取代 HUD)。色票選中有外環;「+」開系統取色器,取代 NSColorWell。
+**③ 畫布、④ 狀態列**:沿用批次 1。
+**SShotCore**:「工具/選取 → 情境標籤、選項集合、提示」邏輯與工具分組移入 Core(先寫測試);`ToolbarItemsTests` 依新順序調整。
+
 ## 8. Open Questions
 - ~~Q0~~: 已解決 → DEC-4 方案 1。
 - Q1: remote 是否可用(`gh pr list` 先前回報 Could not resolve to a Repository)?影響最後是否開 PR。
-- Q2: 主色是否沿用 App icon 色調?批次 2 的評議階段提供色票供選。
+- ~~Q2~~: 已解決 → DEC-6。
 
 ## 9. Handoff Manifest
 - Next agent: tech-lead
 - Required reading before resuming: `CLAUDE.md`、本檔、`.claude/uiux/WORKFLOW.md`、`docs/specs/SPEC-sshot.md`
-- Current state marker: [HUMAN_ATTENTION_REQUIRED: batch2-phase1-wireframe-approval]
+- Current state marker: [HUMAN_ATTENTION_REQUIRED: batch3-phase1-wireframe-approval]
