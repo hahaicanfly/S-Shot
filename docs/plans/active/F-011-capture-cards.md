@@ -65,8 +65,8 @@ Scope Baseline: target user=S-Shot 使用者 / success metric=見 §1 可量測�
 12. [x] build/test/打包;MANUAL-CHECKLIST 新增項目(含舊項目 #3、#9、#10 等的預期更新)→ 使用者實機確認 → commit
 
 ### 收尾
-13. [ ] fresh-context code-reviewer 審查全部 diff,處理 Blocker/Warning
-14. [ ] 更新 SPEC(新 FR + FR-7/10/25 修訂)與 TECHNICAL-REFERENCE;合併方式由使用者決定
+13. [x] fresh-context code-reviewer 審查全部 diff,處理 Blocker/Warning(0 Blocker;4 Warning 全修,見 Progress Log)
+14. [ ] 更新 SPEC(新 FR + FR-7/10/25 修訂)與 TECHNICAL-REFERENCE(已完成:Spec v1.3);合併方式由使用者決定
 
 ## 5. Verification Strategy
 ```acceptance
@@ -83,6 +83,7 @@ branch: python3 scripts/execplan-lint.py docs/plans/active/F-011-capture-cards.m
 - [2026-10-28] tech-lead 使用者選方向 1 macOS 原生(DEC-8);進入階段 B TDD
 - [2026-10-28] tech-lead 步驟 4–11 完成:Core `CaptureCards.swift`(`CaptureQueue`、`CardStackLayout`、`ImageThumbnail`、`QuitPrompt`)、`CaptureCoordinator.copy/save`、`PreviewClipboard.release` 不再清除、移除 `Clipboard.clear`、`OutputResult` 公開 init;App `CardStack.swift`(`CardStackController`/`CardView`/`CaptureExclusions`)、AppDelegate 佇列流程(多標註視窗、Edit/Save/✕、結束確認)、SCKEngine 擷取排除卡片面板;測試 232/232(+19);release 建置無警告;MANUAL-CHECKLIST 更新 #3/#5/#9/#10/#17/#37、新增 #84–#95 待實機確認
 - [2026-10-28] tech-lead 使用者回報實機全數 OK(#84–#95 與更新的舊項);commit,進入收尾(步驟 13–14)
+- [2026-10-28] tech-lead fresh-context code-reviewer:0 Blocker / 4 Warning / 5 Suggestion,build+test PASS。已修:W1 標註視窗「完成」時若剪貼簿已被較新截圖/其他編輯器/其他 App 取代則補做複製(原本「只複製」模式會遺失標註),且複製時也顯示 HUD;W2 縮圖失敗改用原圖、不再無限重試,非 RGB 影像改以 sRGB 產生縮圖;W3 每個 `PreviewClipboard` 以 `Clipboard.changeToken` 記錄自己的寫入,判斷「被取代」不再共用全域狀態;W4「全部儲存後結束」先提交輸入中的文字。Suggestion:S1 重新排版不再把捲動位置跳回底部(只在新增卡片/展開收合時)、S2 展開延遲中只剩 1 張時不展開、S3 截圖螢幕被拔除時改用游標所在螢幕、S4 共用取色器只由最後取用它的編輯器釋放、S5 移除未使用的 `editingIDs`,「全部儲存」中途失敗時已存檔卡片的編輯器先關閉以免重複存檔。測試 234/234(+3、−1),release 建置無警告。SPEC 升 v1.3(FR-7/10/25 修訂、FR-36~39)、TECHNICAL-REFERENCE 同步
 
 ## 7. Decision Log
 - DEC-1 (2026-10-28): 剪貼簿——每次截圖即把該張複製到剪貼簿(後截覆蓋先截);捨棄、存檔、關閉標註視窗都不清除。編輯中仍即時同步該張的標註結果。這取代 preview-clipboard 功能「關窗清除」的行為。
@@ -104,4 +105,4 @@ branch: python3 scripts/execplan-lint.py docs/plans/active/F-011-capture-cards.m
 ## 9. Handoff Manifest
 - Next agent: tech-lead
 - Required reading before resuming: `CLAUDE.md`、本檔、`.claude/uiux/WORKFLOW.md`、`agent_docs/TECHNICAL-REFERENCE.md`、`docs/specs/SPEC-sshot.md`
-- Current state marker: fresh-context review 進行中 [HANDOFF: code-reviewer]
+- Current state marker: [HUMAN_ATTENTION_REQUIRED: review-fix-recheck-and-merge-decision]
