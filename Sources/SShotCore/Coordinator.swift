@@ -12,6 +12,12 @@ public protocol Clipboard {
     func copy(_ image: CGImage, scale: CGFloat) throws
     /// Removes the last copied image, unless something else has replaced it since.
     func clear()
+    /// False once something else has been written to the clipboard after our last copy.
+    var ownsContents: Bool { get }
+}
+
+extension Clipboard {
+    public var ownsContents: Bool { true }
 }
 
 /// A captured image plus the backing scale of the display it came from (pixels per point).
@@ -219,6 +225,8 @@ public final class PreviewClipboard {
     private let clipboard: Clipboard
     private var lastAnnotations: [Annotation]?
     private var released = false
+    /// What the annotator's status bar shows; nil until the first copy attempt.
+    public private(set) var status: ClipboardStatus?
 
     init(image: CGImage, scale: CGFloat, clipboard: Clipboard) {
         self.image = image; self.scale = scale; self.clipboard = clipboard
@@ -227,8 +235,21 @@ public final class PreviewClipboard {
     /// Re-copies the rendered image when the annotations changed; a no-op after `release()`.
     public func update(annotations: [Annotation]) throws {
         guard !released, annotations != lastAnnotations else { return }
-        try clipboard.copy(AnnotationRenderer.render(base: image, annotations: annotations, scale: scale), scale: scale)
+        do {
+            try clipboard.copy(AnnotationRenderer.render(base: image, annotations: annotations, scale: scale), scale: scale)
+        } catch {
+            status = .failed
+            throw error
+        }
         lastAnnotations = annotations
+        status = annotations.isEmpty ? .copied : .updated
+    }
+
+    /// Re-checks ownership: a copy that something else has since overwritten becomes `.replaced`.
+    @discardableResult
+    public func refreshStatus() -> ClipboardStatus? {
+        if status == .copied || status == .updated, !clipboard.ownsContents { status = .replaced }
+        return status
     }
 
     /// Clears the clipboard once; later updates are ignored.

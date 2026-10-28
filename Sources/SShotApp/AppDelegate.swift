@@ -10,6 +10,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let settingsWindow = SettingsWindowController()
     private var annotator: AnnotationWindowController?
     private var capturing = false
+    private var captureItems: [CaptureMode: NSMenuItem] = [:]
+    private let delayedItem = NSMenuItem(title: "延時截圖", action: nil, keyEquivalent: "")
+    /// Seconds for "delayed capture"; not persisted, so every launch starts at the default.
+    private var delay = CaptureMenu.defaultDelay
     private lazy var coordinator = CaptureCoordinator(
         engine: SCKEngine(includeWindowShadow: { SettingsStore().load().includeWindowShadow }), clipboard: SystemClipboard(), saver: ScreenshotSaver(), settings: { [store] in store.load() })
 
@@ -23,27 +27,61 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self?.showError("快捷鍵註冊失敗:\(names)。可能已被其他 App 或系統佔用,請到「設定」更換。")
         }
         HotkeyManager.shared.apply(store.load().hotkeys)
+        refreshShortcuts(store.load().hotkeys)
     }
 
     private func buildMenu() -> NSMenu {
         let menu = NSMenu()
-        menu.addItem(withTitle: "區域截圖", action: #selector(region), keyEquivalent: "")
-        menu.addItem(withTitle: "全螢幕截圖", action: #selector(fullScreen), keyEquivalent: "")
-        menu.addItem(withTitle: "視窗截圖", action: #selector(window), keyEquivalent: "")
-        let delayed = NSMenuItem(title: "延時截圖", action: nil, keyEquivalent: "")
-        delayed.submenu = buildDelayMenu()
-        menu.addItem(delayed)
+        for entry in CaptureMenu.items(hotkeys: [:]) {
+            let item = NSMenuItem(title: entry.title, action: #selector(captureFromMenu(_:)), keyEquivalent: "")
+            item.image = Self.menuImage(entry.symbolName)
+            item.representedObject = entry.mode.rawValue
+            captureItems[entry.mode] = item
+            menu.addItem(item)
+        }
+        delayedItem.image = Self.menuImage("timer")
+        delayedItem.submenu = buildDelayMenu()
+        menu.addItem(delayedItem)
+        updateDelayTitle()
         menu.addItem(.separator())
         let recents = NSMenuItem(title: "最近截圖", action: nil, keyEquivalent: "")
+        recents.image = Self.menuImage("clock.arrow.circlepath")
         recentsMenu.delegate = self
         recents.submenu = recentsMenu
         menu.addItem(recents)
         menu.addItem(.separator())
-        menu.addItem(withTitle: "設定…", action: #selector(openSettings), keyEquivalent: ",")
+        menu.addItem(withTitle: "設定…", action: #selector(openSettings), keyEquivalent: ",").image = Self.menuImage("gearshape")
         menu.addItem(.separator())
-        menu.addItem(withTitle: "結束 S-Shot", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        menu.addItem(withTitle: "結束 S-Shot", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q").image = Self.menuImage("power")
         menu.items.forEach { $0.target = $0.action == #selector(NSApplication.terminate(_:)) ? NSApp : self }
         return menu
+    }
+
+    private static func menuImage(_ symbolName: String) -> NSImage? {
+        NSImage(systemSymbolName: symbolName, accessibilityDescription: nil)
+    }
+
+    /// Shows each capture command's current global hotkey on the right of its menu item.
+    private func refreshShortcuts(_ hotkeys: [CaptureMode: Hotkey]) {
+        for entry in CaptureMenu.items(hotkeys: hotkeys) {
+            guard let item = captureItems[entry.mode] else { continue }
+            item.keyEquivalent = entry.hotkey?.menuKeyEquivalent ?? ""
+            item.keyEquivalentModifierMask = entry.hotkey.map { Self.modifierFlags($0.modifiers) } ?? []
+        }
+    }
+
+    private static func modifierFlags(_ m: HotkeyModifiers) -> NSEvent.ModifierFlags {
+        var f: NSEvent.ModifierFlags = []
+        if m.contains(.command) { f.insert(.command) }
+        if m.contains(.shift) { f.insert(.shift) }
+        if m.contains(.option) { f.insert(.option) }
+        if m.contains(.control) { f.insert(.control) }
+        return f
+    }
+
+    @objc private func captureFromMenu(_ item: NSMenuItem) {
+        guard let raw = item.representedObject as? String, let mode = CaptureMode(rawValue: raw) else { return }
+        startCapture(mode)
     }
 
     /// FR-23: rebuilt each time it opens; entries whose file was deleted are dropped.
@@ -70,24 +108,43 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         NSWorkspace.shared.activateFileViewerSelecting([url])
     }
 
-    /// FR-26: one section per mode, 3 / 5 / 10 seconds each. The tag encodes mode index and delay.
+    /// FR-26: the delay is chosen at the top (kept for this run of the app only), then the mode.
     private func buildDelayMenu() -> NSMenu {
         let menu = NSMenu()
-        for (i, mode) in [CaptureMode.fullScreen, .region, .window].enumerated() {
-            menu.addItem(NSMenuItem.sectionHeader(title: Self.modeName(mode)))
-            for seconds in [3, 5, 10] {
-                let item = NSMenuItem(title: "\(seconds) 秒", action: #selector(delayedCapture(_:)), keyEquivalent: "")
-                item.target = self
-                item.tag = i * 100 + seconds
-                menu.addItem(item)
-            }
+        let picker = NSSegmentedControl(labels: CaptureMenu.delaySeconds.map(CaptureMenu.delayLabel), trackingMode: .selectOne,
+                                        target: self, action: #selector(delayChosen(_:)))
+        picker.selectedSegment = CaptureMenu.delaySeconds.firstIndex(of: delay) ?? 0
+        picker.controlSize = .small
+        let container = NSView(frame: CGRect(x: 0, y: 0, width: picker.fittingSize.width + 28, height: picker.fittingSize.height + 8))
+        picker.frame.origin = CGPoint(x: 14, y: 4)
+        picker.frame.size = picker.fittingSize
+        container.addSubview(picker)
+        let pickerItem = NSMenuItem()
+        pickerItem.view = container
+        menu.addItem(pickerItem)
+        menu.addItem(.separator())
+        for entry in CaptureMenu.items(hotkeys: [:]) {
+            let item = NSMenuItem(title: entry.title, action: #selector(delayedCapture(_:)), keyEquivalent: "")
+            item.image = Self.menuImage(entry.symbolName)
+            item.representedObject = entry.mode.rawValue
+            item.target = self
+            menu.addItem(item)
         }
         return menu
     }
 
+    @objc private func delayChosen(_ picker: NSSegmentedControl) {
+        delay = CaptureMenu.delaySeconds[picker.selectedSegment]
+        updateDelayTitle()
+    }
+
+    private func updateDelayTitle() {
+        delayedItem.title = "延時截圖(\(CaptureMenu.delayLabel(delay)))"
+    }
+
     @objc private func delayedCapture(_ item: NSMenuItem) {
-        let mode = [CaptureMode.fullScreen, .region, .window][item.tag / 100]
-        startCapture(mode, delay: item.tag % 100)
+        guard let raw = item.representedObject as? String, let mode = CaptureMode(rawValue: raw) else { return }
+        startCapture(mode, delay: delay)
     }
 
     private func showCountdown(_ n: Int?) {
@@ -109,11 +166,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
-    @objc private func region() { startCapture(.region) }
-    @objc private func fullScreen() { startCapture(.fullScreen) }
-    @objc private func window() { startCapture(.window) }
     @objc private func openSettings() {
-        settingsWindow.show(store: store) { s in HotkeyManager.shared.apply(s.hotkeys) }
+        settingsWindow.show(store: store) { [weak self] s in
+            HotkeyManager.shared.apply(s.hotkeys)
+            self?.refreshShortcuts(s.hotkeys)
+        }
     }
 
     private func startCapture(_ mode: CaptureMode, delay: Int = 0) {
@@ -170,7 +227,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 return false
             }
         }
-        controller.onAnnotationsChange = { [weak self] in self?.syncPreview(preview, $0) }
+        controller.clipboardStatus = { preview.refreshStatus() }
+        controller.onAnnotationsChange = { [weak self, weak controller] in
+            self?.syncPreview(preview, $0)
+            controller?.clipboardDidChange()
+        }
         controller.onClose = { [weak self] in
             preview.release()
             self?.annotator = nil
@@ -187,7 +248,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func syncPreview(_ preview: PreviewClipboard, _ annotations: [Annotation]) {
         do { try preview.update(annotations: annotations) } catch {
-            HUD.shared.show("複製到剪貼簿失敗:\(error.localizedDescription)")
+            HUD.shared.show("複製到剪貼簿失敗:\(error.localizedDescription)", kind: .failure)
         }
     }
 
@@ -199,10 +260,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             recentsStore.save(recents)
         }
         guard let url = result.savedURL else {
-            HUD.shared.show(result.message)
+            HUD.shared.show(HUDContent.output(result))
             return
         }
-        HUD.shared.show(result.message, actionTitle: "在 Finder 中顯示", duration: .seconds(5)) {
+        HUD.shared.show(HUDContent.output(result), actionTitle: "在 Finder 中顯示", duration: .seconds(5)) {
             NSWorkspace.shared.activateFileViewerSelecting([url])
         }
     }
@@ -236,7 +297,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         permissionWatch = Task { @MainActor in
             let granted = await PermissionWatcher(probe: { CGPreflightScreenCaptureAccess() }).waitForGrant()
             if granted {
-                HUD.shared.show("螢幕錄製權限已生效,可以開始截圖")
+                HUD.shared.show("螢幕錄製權限已生效,可以開始截圖", kind: .success)
             } else if !Task.isCancelled {
                 HUD.shared.show("尚未偵測到權限;若已授權,請重新啟動 S-Shot", actionTitle: "重新啟動", duration: .seconds(8)) {
                     self.relaunch()

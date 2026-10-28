@@ -1,7 +1,8 @@
 import AppKit
+import SShotCore
 
 /// Small non-activating toast near the top of the active screen (FR-6, FR-10).
-/// Pure presentation — there is no logic here to move into SShotCore.
+/// What it shows comes from `HUDContent` (SShotCore); this is the presentation.
 @MainActor
 final class HUD {
     static let shared = HUD()
@@ -9,20 +10,42 @@ final class HUD {
     private var hideTask: Task<Void, Never>?
     private var action: (() -> Void)?
 
-    func show(_ message: String, actionTitle: String? = nil, duration: Duration = .seconds(3), action: (() -> Void)? = nil) {
-        hide()
+    func show(_ message: String, kind: HUDKind = .info, actionTitle: String? = nil, duration: Duration = .seconds(3),
+              action: (() -> Void)? = nil) {
+        show(HUDContent(kind: kind, message: message), actionTitle: actionTitle, duration: duration, action: action)
+    }
+
+    func show(_ content: HUDContent, actionTitle: String? = nil, duration: Duration = .seconds(3), action: (() -> Void)? = nil) {
+        hide(animated: false)
         self.action = action
-        let label = NSTextField(labelWithString: message)
+        var views: [NSView] = [icon(content.kind)]
+        if let url = content.thumbnailURL, let image = NSImage(contentsOf: url) {
+            views.append(thumbnail(image))
+        }
+        let label = NSTextField(labelWithString: content.message)
         label.font = .systemFont(ofSize: 13, weight: .medium)
-        var views: [NSView] = [label]
+        if let detail = content.detail {
+            let detailLabel = NSTextField(labelWithString: detail)
+            detailLabel.font = .systemFont(ofSize: 11)
+            detailLabel.textColor = .secondaryLabelColor
+            detailLabel.lineBreakMode = .byTruncatingMiddle
+            detailLabel.widthAnchor.constraint(lessThanOrEqualToConstant: 260).isActive = true
+            let texts = NSStackView(views: [label, detailLabel])
+            texts.orientation = .vertical
+            texts.alignment = .leading
+            texts.spacing = 2
+            views.append(texts)
+        } else {
+            views.append(label)
+        }
         if let actionTitle {
             let button = NSButton(title: actionTitle, target: self, action: #selector(runAction))
             button.bezelStyle = .rounded
             views.append(button)
         }
         let stack = NSStackView(views: views)
-        stack.spacing = 12
-        stack.edgeInsets = NSEdgeInsets(top: 10, left: 16, bottom: 10, right: 12)
+        stack.spacing = 10
+        stack.edgeInsets = NSEdgeInsets(top: 10, left: 14, bottom: 10, right: 12)
         let effect = NSVisualEffectView()
         effect.material = .hudWindow
         effect.state = .active
@@ -47,7 +70,12 @@ final class HUD {
         p.isReleasedWhenClosed = false
         p.collectionBehavior = [.canJoinAllSpaces, .transient]
         p.contentView = effect
+        p.alphaValue = 0
         p.orderFrontRegardless()
+        NSAnimationContext.runAnimationGroup { ctx in
+            ctx.duration = Self.fade
+            p.animator().alphaValue = 1
+        }
         panel = p
         hideTask = Task { [weak self] in
             try? await Task.sleep(for: duration)
@@ -56,12 +84,47 @@ final class HUD {
         }
     }
 
-    func hide() {
+    func hide(animated: Bool = true) {
         hideTask?.cancel()
         hideTask = nil
-        panel?.orderOut(nil)
-        panel = nil
         action = nil
+        guard let p = panel else { return }
+        panel = nil
+        guard animated else { return p.orderOut(nil) }
+        NSAnimationContext.runAnimationGroup { ctx in
+            ctx.duration = Self.fade
+            p.animator().alphaValue = 0
+        }
+        Task {
+            try? await Task.sleep(for: .seconds(Self.fade))
+            p.orderOut(nil)
+        }
+    }
+
+    private static let fade: TimeInterval = 0.2
+
+    private func icon(_ kind: HUDKind) -> NSImageView {
+        let view = NSImageView()
+        view.image = NSImage(systemSymbolName: kind.symbolName, accessibilityDescription: nil)?
+            .withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: 18, weight: .medium))
+        view.contentTintColor = switch kind {
+        case .success: .systemGreen
+        case .failure: .systemRed
+        case .info: .secondaryLabelColor
+        }
+        return view
+    }
+
+    /// 40 pt preview of a saved file.
+    private func thumbnail(_ image: NSImage) -> NSImageView {
+        let view = NSImageView(image: image)
+        view.imageScaling = .scaleProportionallyUpOrDown
+        view.wantsLayer = true
+        view.layer?.cornerRadius = 4
+        view.layer?.masksToBounds = true
+        view.widthAnchor.constraint(equalToConstant: 40).isActive = true
+        view.heightAnchor.constraint(equalToConstant: 40).isActive = true
+        return view
     }
 
     @objc private func runAction() {

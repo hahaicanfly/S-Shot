@@ -63,5 +63,14 @@
 | 53 | NFR-4 | 在 Retina 螢幕用觸控板框選一段小字截圖;同一區域用系統 ⌘⇧4 也截一張,兩張都用「預覽程式」打開 | S-Shot 的字跟系統截圖一樣銳利;兩張以相同大小開啟(「顯示檢閱器」中為 144 dpi) | RegionComposerTests (pixel-exact)、testEncodingRecordsDpiFromScale | [x] |
 | 54 | FR-31 | 中文系統下截圖,滑鼠逐一停在工具列每個圖示上,再逐一點擊 | 工具列無中文字;提示為中文且含快捷鍵(如「橢圓 (E)」);每個圖示功能與改版前相同;線寬/字級/遮蔽效果下拉只顯示圖示;完成鍵為強調色 | ToolbarItemsTests | [x] |
 | 55 | FR-31 | 系統設定 > 一般 > 語言與地區,把 English 拖到第一位,重開 S-Shot 後截圖 | 工具列提示改為英文(如「Ellipse (E)」);改回中文後恢復 | ToolbarItemsTests (language) | [x] |
+| 56 | F-010 B | 區域截圖 1440×900 左右的範圍,看標註視窗 | 標題為「S-Shot 標註 — 寬 × 高」(輸出像素);畫布四周有細框與柔和陰影;底部狀態列左側顯示「已複製到剪貼簿」 | StatusPresentationTests (title) | [x] |
+| 57 | F-010 B | 承上畫一個矩形;再全部 ⌘Z | 約 0.25 秒內狀態列變「已更新(含標註)」;全部撤銷後回到「已複製到剪貼簿」;文字靜態不閃爍 | StatusPresentationTests (preview status) | [x] |
+| 58 | F-010 B | 標註視窗開著時,到別的 App 複製一段文字(或用「擷取文字」);回來再畫一筆 | 1 秒內狀態列變橘色「剪貼簿已被其他內容取代」;再畫一筆後恢復「已更新(含標註)」 | StatusPresentationTests (replaced) | [x] |
+| 59 | F-010 B | 狀態列按「100%」「適合視窗」;再用 ⌘+ / ⌘- / 觸控板縮放 | 縮放切換正確;右側百分比隨時更新(如 67%、100%、150%);淺色/深色模式皆清楚 | StatusPresentationTests (percent) | [x] |
+| 60 | F-010 D | 「複製並儲存」模式按完成;「只複製」模式按完成(或跳過標註) | 存檔時 HUD 有綠色勾、40pt 縮圖、訊息與檔名、「在 Finder 中顯示」鈕;只複製時只有綠勾與訊息、無縮圖;HUD 淡入淡出、不搶焦點 | StatusPresentationTests (HUD) | [x] |
+| 61 | F-010 D | 觸發一次失敗(如 OCR 對空白畫面)與一般提示 | 失敗為紅色圖示,一般提示為灰色資訊圖示 | StatusPresentationTests (kind) | [x] |
+| 62 | F-010 F | 點選單列圖示 | 每項前有 SF Symbol;區域/全螢幕右側顯示目前快捷鍵(預設 ⌥⇧4、⌥⇧3),視窗截圖無快捷鍵時不顯示 | StatusPresentationTests (menu, hotkey) | [x] |
+| 63 | F-010 F | 到設定改區域截圖快捷鍵,不重開 App 再打開選單 | 選單右側快捷鍵同步更新 | — | [x] |
+| 64 | F-010 F | 選單 > 延時截圖(3 秒):點上方「5 秒」,再選「區域截圖」;重開 App 後再看 | 點秒數時選單不關閉,父項目標題變「延時截圖(5 秒)」;倒數 5 秒;重開 App 回到 3 秒 | StatusPresentationTests (delay) | [x] |
 
 已知限制:錄影 / GIF 未支援(⌥⇧5 保留);視窗截圖預設無快捷鍵。

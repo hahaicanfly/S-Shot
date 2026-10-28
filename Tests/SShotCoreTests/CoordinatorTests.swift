@@ -35,10 +35,13 @@ final class FakeClipboard: Clipboard {
     var scales: [CGFloat] = []
     var shouldFail = false
     var clears = 0
+    var owned = true
+    var ownsContents: Bool { owned }
     func copy(_ image: CGImage, scale: CGFloat) throws {
         if shouldFail { throw Failure() }
         copied.append(image)
         scales.append(scale)
+        owned = true // like the pasteboard: our write makes us the owner again
     }
     func clear() { clears += 1 }
 }

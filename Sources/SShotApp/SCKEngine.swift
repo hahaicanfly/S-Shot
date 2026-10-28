@@ -138,6 +138,8 @@ final class SystemClipboard: Clipboard {
         ownedChangeCount = pb.changeCount
     }
 
+    var ownsContents: Bool { ownedChangeCount == NSPasteboard.general.changeCount }
+
     func clear() {
         let pb = NSPasteboard.general
         if pb.changeCount == ownedChangeCount { pb.clearContents() }

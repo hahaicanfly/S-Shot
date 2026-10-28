@@ -58,6 +58,11 @@ public enum Zoom {
         steps.last { $0 < current - 0.001 } ?? steps.first!
     }
 
+    /// e.g. "67%" for the annotator's status bar.
+    public static func percentText(_ magnification: CGFloat) -> String {
+        "\(Int((magnification * 100).rounded()))%"
+    }
+
     /// Largest magnification (≤ 1) at which `content` fits inside `viewport`.
     public static func fit(content: CGSize, in viewport: CGSize) -> CGFloat {
         guard content.width > 0, content.height > 0 else { return 1 }

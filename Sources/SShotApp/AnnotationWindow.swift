@@ -202,12 +202,18 @@ final class AnnotationWindowController: NSObject, NSWindowDelegate, NSTextFieldD
     private var pendingChange: DispatchWorkItem?
     /// Persists the last-used tool and style (FR-8).
     var onPreferencesChange: ((AnnotationPreferences) -> Void)?
+    /// Re-checks the preview clipboard; polled while the window is open so a replacement shows up.
+    var clipboardStatus: (() -> ClipboardStatus?)? { didSet { refreshClipboardStatus() } }
+    private var clipboardPoll: Task<Void, Never>?
 
     private var toolControl: NSSegmentedControl!
     private var colorWell: NSColorWell!
     private var widthPopup: NSPopUpButton!
     private var textSizePopup: NSPopUpButton!
     private var redactPopup: NSPopUpButton!
+    private let clipboardIcon = NSImageView()
+    private let clipboardLabel = NSTextField(labelWithString: "")
+    private let zoomLabel = NSTextField(labelWithString: "")
     private var textField: NSTextField?
     private var textPoint: CGPoint = .zero
     /// Index of the text annotation being re-edited; nil while typing a new one (FR-29).
@@ -222,14 +228,16 @@ final class AnnotationWindowController: NSObject, NSWindowDelegate, NSTextFieldD
         let viewport = CGSize(width: screen.width * 0.8, height: screen.height * 0.75)
         let fit = Zoom.fit(content: canvas.frame.size, in: viewport)
         let shown = CGSize(width: canvas.frame.width * fit, height: canvas.frame.height * fit)
-        window = NSWindow(contentRect: CGRect(origin: .zero, size: CGSize(width: max(shown.width, 960), height: shown.height + 44)),
+        // Toolbar 44 + status bar 28.
+        window = NSWindow(contentRect: CGRect(origin: .zero, size: CGSize(width: max(shown.width, 960), height: shown.height + 72)),
                           styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
         super.init()
-        window.title = "S-Shot 標註"
+        window.title = AnnotatorStatus.title(pixelWidth: image.width, pixelHeight: image.height)
         window.isReleasedWhenClosed = false
         window.delegate = self
         window.contentView = buildContent()
         scrollView.magnification = fit
+        updateZoomLabel()
         window.center()
         canvas.onPlaceText = { [weak self] p in self?.beginText(at: p) }
         canvas.onRecognizeText = { [weak self] rect in self?.recognizeText(in: rect) }
@@ -283,16 +291,94 @@ final class AnnotationWindowController: NSObject, NSWindowDelegate, NSTextFieldD
         scrollView.minMagnification = Zoom.steps.first!
         scrollView.maxMagnification = Zoom.steps.last!
         scrollView.backgroundColor = .underPageBackgroundColor
+        scrollView.contentView.postsBoundsChangedNotifications = true
+        NotificationCenter.default.addObserver(self, selector: #selector(clipBoundsChanged),
+                                               name: NSView.boundsDidChangeNotification, object: scrollView.contentView)
+        decorateCanvas()
 
-        let stack = NSStackView(views: [bar, scrollView])
+        let separator = NSBox()
+        separator.boxType = .separator
+        let statusBar = buildStatusBar()
+        let stack = NSStackView(views: [bar, scrollView, separator, statusBar])
         stack.orientation = .vertical
         stack.spacing = 0
         stack.alignment = .leading
         stack.setHuggingPriority(.defaultLow, for: .vertical)
-        bar.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
-        scrollView.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
+        for view in [bar, scrollView, separator, statusBar] {
+            view.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
+        }
         return stack
     }
+
+    /// Thin frame and soft shadow so the capture stands out from the page background.
+    private func decorateCanvas() {
+        canvas.wantsLayer = true
+        guard let layer = canvas.layer else { return }
+        layer.masksToBounds = false
+        layer.borderWidth = 0.5
+        layer.borderColor = NSColor.black.withAlphaComponent(0.2).cgColor
+        layer.shadowColor = NSColor.black.cgColor
+        layer.shadowOpacity = 0.3
+        layer.shadowRadius = 6
+        layer.shadowOffset = .zero
+        layer.shadowPath = CGPath(rect: canvas.bounds, transform: nil)
+    }
+
+    /// Clipboard status on the left; zoom controls and the current zoom on the right (F-010 B).
+    private func buildStatusBar() -> NSView {
+        clipboardLabel.font = .systemFont(ofSize: 11)
+        clipboardLabel.lineBreakMode = .byTruncatingTail
+        clipboardIcon.symbolConfiguration = NSImage.SymbolConfiguration(pointSize: 11, weight: .regular)
+        zoomLabel.font = .monospacedDigitSystemFont(ofSize: 11, weight: .regular)
+        zoomLabel.textColor = .secondaryLabelColor
+        zoomLabel.alignment = .right
+        zoomLabel.widthAnchor.constraint(equalToConstant: 40).isActive = true
+        let fitButton = statusButton("適合視窗", #selector(zoomToFitAction))
+        let actualButton = statusButton("100%", #selector(actualSizeAction))
+        let spacer = NSView()
+        spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        let bar = NSStackView(views: [clipboardIcon, clipboardLabel, spacer, fitButton, actualButton, zoomLabel])
+        bar.spacing = 6
+        bar.edgeInsets = NSEdgeInsets(top: 4, left: 10, bottom: 4, right: 10)
+        bar.heightAnchor.constraint(equalToConstant: 27).isActive = true
+        return bar
+    }
+
+    private func statusButton(_ title: String, _ action: Selector) -> NSButton {
+        let b = NSButton(title: title, target: self, action: action)
+        b.bezelStyle = .accessoryBarAction
+        b.controlSize = .small
+        b.font = .systemFont(ofSize: 11)
+        return b
+    }
+
+    private func refreshClipboardStatus() {
+        guard let status = clipboardStatus?() else {
+            clipboardIcon.image = nil
+            clipboardLabel.stringValue = ""
+            return
+        }
+        clipboardIcon.image = NSImage(systemSymbolName: status.symbolName, accessibilityDescription: nil)
+        let color: NSColor = status.isWarning ? .systemOrange : .secondaryLabelColor
+        clipboardIcon.contentTintColor = color
+        clipboardLabel.textColor = color
+        clipboardLabel.stringValue = status.text
+    }
+
+    /// Called by the owner right after it updated the clipboard.
+    func clipboardDidChange() { refreshClipboardStatus() }
+
+    @objc private func clipBoundsChanged() { updateZoomLabel() }
+
+    private func updateZoomLabel() {
+        zoomLabel.stringValue = Zoom.percentText(scrollView.magnification)
+    }
+
+    @objc private func zoomToFitAction() {
+        scrollView.animator().magnification = Zoom.fit(content: canvas.frame.size, in: scrollView.contentSize)
+    }
+
+    @objc private func actualSizeAction() { scrollView.animator().magnification = 1 }
 
     /// The item's SF Symbol (nil if this macOS lacks it, so callers fall back to text).
     private func symbol(_ item: ToolbarItem, pointSize: CGFloat? = nil) -> NSImage? {
@@ -390,6 +476,12 @@ final class AnnotationWindowController: NSObject, NSWindowDelegate, NSTextFieldD
         window.makeKeyAndOrderFront(nil)
         window.makeFirstResponder(canvas)
         installKeyMonitor()
+        clipboardPoll = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(1))
+                self?.refreshClipboardStatus()
+            }
+        }
     }
 
     private var monitor: Any?
@@ -420,8 +512,7 @@ final class AnnotationWindowController: NSObject, NSWindowDelegate, NSTextFieldD
         case .delete: canvas.apply(canvas.session.deleteSelection())
         case .zoomIn: scrollView.animator().magnification = Zoom.zoomIn(from: scrollView.magnification)
         case .zoomOut: scrollView.animator().magnification = Zoom.zoomOut(from: scrollView.magnification)
-        case .zoomToFit:
-            scrollView.animator().magnification = Zoom.fit(content: canvas.frame.size, in: scrollView.contentSize)
+        case .zoomToFit: zoomToFitAction()
         case .cancel:
             // Esc first drops the selection; with nothing selected it closes the window as before.
             if canvas.session.clearSelection() {
@@ -568,9 +659,9 @@ final class AnnotationWindowController: NSObject, NSWindowDelegate, NSTextFieldD
                 guard !text.isEmpty else { return HUD.shared.show("未辨識到文字") }
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(text, forType: .string)
-                HUD.shared.show("已複製 \(text.split(separator: "\n").count) 行文字到剪貼簿")
+                HUD.shared.show("已複製 \(text.split(separator: "\n").count) 行文字到剪貼簿", kind: .success)
             } catch {
-                HUD.shared.show("文字辨識失敗:\(error.localizedDescription)")
+                HUD.shared.show("文字辨識失敗:\(error.localizedDescription)", kind: .failure)
             }
         }
     }
@@ -601,6 +692,7 @@ final class AnnotationWindowController: NSObject, NSWindowDelegate, NSTextFieldD
     func windowWillClose(_ notification: Notification) {
         finished = true
         pendingChange?.cancel()
+        clipboardPoll?.cancel()
         if canvas.session.isSelectingText { NSCursor.pop() }
         if let monitor { NSEvent.removeMonitor(monitor) }
         onClose?()
