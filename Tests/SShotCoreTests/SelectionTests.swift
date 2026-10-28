@@ -14,7 +14,10 @@ final class SelectionStateMachineTests: XCTestCase {
         m.mouseDown(at: CGPoint(x: 900, y: 100))
         m.mouseDragged(to: CGPoint(x: 1100, y: 300))
         XCTAssertEqual(m.dragRect, CGRect(x: 900, y: 100, width: 200, height: 200))
-        XCTAssertEqual(m.mouseUp(at: CGPoint(x: 1100, y: 300)), .region(CGRect(x: 900, y: 100, width: 200, height: 200)))
+        // F-010 C: releasing enters adjustment; Enter confirms.
+        XCTAssertNil(m.mouseUp(at: CGPoint(x: 1100, y: 300)))
+        XCTAssertTrue(m.isAdjusting)
+        XCTAssertEqual(m.keyDown(keyCode: 36), .region(CGRect(x: 900, y: 100, width: 200, height: 200)))
     }
 
     func testTinyRegionCancels() {
@@ -27,6 +30,7 @@ final class SelectionStateMachineTests: XCTestCase {
         let m = SelectionStateMachine(mode: .region, displays: displays)
         XCTAssertEqual(m.keyDown(keyCode: 53), .cancelled)
         XCTAssertNil(m.keyDown(keyCode: 0))
+        XCTAssertNil(m.keyDown(keyCode: 36), "Enter does nothing before a region is chosen")
         XCTAssertEqual(m.rightMouseDown(), .cancelled)
     }
 

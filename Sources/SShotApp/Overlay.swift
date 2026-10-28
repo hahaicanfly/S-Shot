@@ -9,6 +9,8 @@ final class OverlayController {
     private var machine: SelectionStateMachine
     private let frozen: [UInt32: CGImage]
     private var windows: [OverlayWindow] = []
+    /// Shown on the display under the pointer (F-010 C).
+    private lazy var hintBar = HintBar(target: self, action: #selector(confirmAction))
     private var continuation: CheckedContinuation<SelectionResult, Never>?
 
     private init(machine: SelectionStateMachine, frozen: [UInt32: CGImage]) {
@@ -47,11 +49,14 @@ final class OverlayController {
             w.orderFrontRegardless()
             if key == nil || NSMouseInRect(mouse, screen.frame, false) { key = (w, view) }
         }
-        // The overlay under the pointer takes keyboard focus (Esc); any overlay if the pointer is on no screen frame.
+        // The overlay under the pointer takes keyboard focus (Esc / Enter); any overlay if the pointer is on no
+        // screen frame. Key events reach the controller from that window wherever the pointer goes later.
         guard let (keyWindow, keyView) = key else { return finish(.cancelled) }
         NSApp.activate(ignoringOtherApps: true)
         keyWindow.makeKeyAndOrderFront(nil)
         keyWindow.makeFirstResponder(keyView)
+        NSCursor.crosshair.set()
+        placeHintBar(in: keyView)
     }
 
     // MARK: Event forwarding (global points)
@@ -59,10 +64,21 @@ final class OverlayController {
     var state: SelectionStateMachine { machine }
     func frozenImage(for id: UInt32) -> CGImage? { frozen[id] }
 
-    func moved(_ p: CGPoint) { machine.mouseMoved(to: p); redraw() }
-    func down(_ p: CGPoint) { if let r = machine.mouseDown(at: p) { finish(r) } else { redraw() } }
+    func moved(_ p: CGPoint) {
+        machine.mouseMoved(to: p)
+        cursor(for: machine.hitTest(p)).set()
+        redraw()
+    }
+    func down(_ p: CGPoint, clickCount: Int) {
+        if let r = machine.mouseDown(at: p, clickCount: clickCount) { finish(r) } else { redraw() }
+        if case .inside = machine.hitTest(p) { NSCursor.closedHand.set() }
+    }
     func dragged(_ p: CGPoint) { machine.mouseDragged(to: p); redraw() }
-    func up(_ p: CGPoint) { if let r = machine.mouseUp(at: p) { finish(r) } }
+    func up(_ p: CGPoint) {
+        if let r = machine.mouseUp(at: p) { return finish(r) }
+        cursor(for: machine.hitTest(p)).set()
+        redraw()
+    }
     func key(_ code: UInt16) -> Bool {
         guard let r = machine.keyDown(keyCode: code) else { return false }
         finish(r)
@@ -70,11 +86,47 @@ final class OverlayController {
     }
     func rightDown() { finish(machine.rightMouseDown()) }
 
-    private func redraw() { windows.forEach { $0.contentView?.needsDisplay = true } }
+    @objc private func confirmAction() { if let r = machine.confirm() { finish(r) } }
+
+    private func redraw() {
+        windows.forEach { $0.contentView?.needsDisplay = true }
+        if let p = machine.pointer,
+           let view = windows.compactMap({ $0.contentView as? OverlayView }).first(where: { $0.display.bounds.contains(p) }) {
+            placeHintBar(in: view)
+        } else if let view = hintBar.superview as? OverlayView {
+            placeHintBar(in: view)
+        }
+    }
+
+    /// Top centre of `view`'s display, or bottom centre when that would cover the selection.
+    private func placeHintBar(in view: OverlayView) {
+        if hintBar.superview !== view { view.addSubview(hintBar) }
+        hintBar.update(text: machine.hint, showsConfirm: machine.isAdjusting)
+        let size = hintBar.fittingSize
+        // Keep clear of the menu bar and the Dock (view is flipped: y grows downwards).
+        let screen = view.window?.screen
+        let top = screen.map { $0.frame.maxY - $0.visibleFrame.maxY } ?? 0
+        let bottom = screen.map { $0.visibleFrame.minY - $0.frame.minY } ?? 0
+        var frame = CGRect(x: (view.bounds.width - size.width) / 2, y: top + Theme.Spacing.m, width: size.width, height: size.height)
+        if let r = machine.dragRect, view.local(r).intersects(frame.insetBy(dx: 0, dy: -Theme.Spacing.s)) {
+            frame.origin.y = view.bounds.height - bottom - size.height - Theme.Spacing.m
+        }
+        hintBar.frame = frame.integral
+    }
+
+    /// macOS 14 has no public diagonal-resize cursor, so corners keep the crosshair (as in the annotator).
+    private func cursor(for hit: SelectionHit?) -> NSCursor {
+        switch hit {
+        case .handle(let h) where !h.isCorner: h.isHorizontalEdge ? .resizeLeftRight : .resizeUpDown
+        case .inside: .openHand
+        default: .crosshair
+        }
+    }
 
     private func finish(_ result: SelectionResult) {
         guard let continuation else { return }
         self.continuation = nil
+        hintBar.removeFromSuperview()
         windows.forEach { $0.orderOut(nil); $0.contentView = nil } // views hold the controller strongly
         windows.removeAll()
         NSCursor.arrow.set()
@@ -103,7 +155,7 @@ final class OverlayWindow: NSWindow {
 
 @MainActor
 final class OverlayView: NSView {
-    private let display: DisplayInfo
+    let display: DisplayInfo
     /// Strong on purpose: while the overlay is up, its views are the only owners of the controller
     /// (`run` returns only when it finishes). `finish()` drops the windows, which breaks the cycle.
     private let controller: OverlayController
@@ -129,13 +181,13 @@ final class OverlayView: NSView {
         let p = convert(e.locationInWindow, from: nil)
         return CGPoint(x: p.x + display.bounds.minX, y: p.y + display.bounds.minY)
     }
-    private func local(_ r: CGRect) -> CGRect { r.offsetBy(dx: -display.bounds.minX, dy: -display.bounds.minY) }
+    func local(_ r: CGRect) -> CGRect { r.offsetBy(dx: -display.bounds.minX, dy: -display.bounds.minY) }
 
     override func keyDown(with event: NSEvent) {
         if !controller.key(event.keyCode) { super.keyDown(with: event) }
     }
     override func mouseMoved(with event: NSEvent) { controller.moved(global(event)) }
-    override func mouseDown(with event: NSEvent) { controller.down(global(event)) }
+    override func mouseDown(with event: NSEvent) { controller.down(global(event), clickCount: event.clickCount) }
     override func mouseDragged(with event: NSEvent) { controller.dragged(global(event)) }
     override func mouseUp(with event: NSEvent) { controller.up(global(event)) }
     override func rightMouseDown(with event: NSEvent) { controller.rightDown() }
@@ -153,34 +205,59 @@ final class OverlayView: NSView {
         }
         let dim = NSBezierPath(rect: bounds)
         if let r = highlight { dim.append(NSBezierPath(rect: r)); dim.windingRule = .evenOdd }
-        NSColor.black.withAlphaComponent(0.3).setFill()
+        NSColor.black.withAlphaComponent(0.45).setFill()
         dim.fill()
         if let r = highlight {
-            (state.mode == .window ? NSColor.systemBlue : NSColor.white).setStroke()
-            let border = NSBezierPath(rect: r); border.lineWidth = 1.5; border.stroke()
-            if state.mode == .window { NSColor.systemBlue.withAlphaComponent(0.15).setFill(); NSBezierPath(rect: r).fill() }
+            // White outside, brand blue inside: the edge reads on light and dark content alike.
+            NSColor.white.withAlphaComponent(0.9).setStroke()
+            let outer = NSBezierPath(rect: r.insetBy(dx: -0.5, dy: -0.5)); outer.lineWidth = 1; outer.stroke()
+            Theme.brand.setStroke()
+            let inner = NSBezierPath(rect: r.insetBy(dx: 0.75, dy: 0.75)); inner.lineWidth = 1.5; inner.stroke()
+            if state.mode == .window { Theme.brand.withAlphaComponent(0.15).setFill(); NSBezierPath(rect: r).fill() }
         }
+        if state.isAdjusting, let r = state.dragRect { drawHandles(around: local(r)) }
         if let r = highlight, let label = state.sizeLabel { drawLabel(label, below: r) }
         if state.mode == .region, let frozen, let p = state.pointer, display.bounds.contains(p) {
-            drawMagnifier(frozen, at: CGPoint(x: p.x - display.bounds.minX, y: p.y - display.bounds.minY))
+            drawMagnifier(frozen, at: CGPoint(x: p.x - display.bounds.minX, y: p.y - display.bounds.minY), info: state.pointerLabel)
+        }
+    }
+
+    /// Eight 8pt grips (grabbed within `SelectionStateMachine.handleHitSize`).
+    private func drawHandles(around r: CGRect) {
+        let side: CGFloat = 8
+        for p in [CGPoint(x: r.minX, y: r.minY), CGPoint(x: r.midX, y: r.minY), CGPoint(x: r.maxX, y: r.minY),
+                  CGPoint(x: r.maxX, y: r.midY), CGPoint(x: r.maxX, y: r.maxY), CGPoint(x: r.midX, y: r.maxY),
+                  CGPoint(x: r.minX, y: r.maxY), CGPoint(x: r.minX, y: r.midY)] {
+            let box = NSBezierPath(rect: CGRect(x: p.x - side / 2, y: p.y - side / 2, width: side, height: side))
+            NSColor.white.setFill()
+            box.fill()
+            Theme.brand.setStroke()
+            box.lineWidth = 1
+            box.stroke()
         }
     }
 
     /// FR-22: "W × H" under the selection's bottom-right corner (kept inside the screen).
     private func drawLabel(_ text: String, below r: CGRect) {
-        let attrs: [NSAttributedString.Key: Any] = [.font: NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .medium),
-                                                    .foregroundColor: NSColor.white]
-        let size = (text as NSString).size(withAttributes: attrs)
+        let size = (text as NSString).size(withAttributes: Self.labelAttributes)
         var box = CGRect(x: r.maxX - size.width - 12, y: r.maxY + 6, width: size.width + 12, height: size.height + 6)
         if box.maxY > bounds.maxY { box.origin.y = r.maxY - box.height - 6 }
         box.origin.x = max(bounds.minX + 4, box.origin.x)
+        Self.drawChip(box)
+        (text as NSString).draw(at: CGPoint(x: box.minX + 6, y: box.minY + 3), withAttributes: Self.labelAttributes)
+    }
+
+    static let labelAttributes: [NSAttributedString.Key: Any] = [
+        .font: NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .medium), .foregroundColor: NSColor.white]
+
+    /// The dark rounded background shared by the size label, magnifier info and hint bar.
+    static func drawChip(_ box: CGRect) {
         NSColor.black.withAlphaComponent(0.75).setFill()
         NSBezierPath(roundedRect: box, xRadius: 4, yRadius: 4).fill()
-        (text as NSString).draw(at: CGPoint(x: box.minX + 6, y: box.minY + 3), withAttributes: attrs)
     }
 
     /// FR-22: enlarged pixels around the pointer, offset so it never covers the pointer itself.
-    private func drawMagnifier(_ frozen: CGImage, at p: CGPoint) {
+    private func drawMagnifier(_ frozen: CGImage, at p: CGPoint, info: String?) {
         let s = Self.magnifierSource, m = Self.magnifierSize
         let source = SelectionGeometry.clipped(
             SelectionGeometry.pixelRect(for: CGRect(x: p.x - s / 2, y: p.y - s / 2, width: s, height: s), scale: display.scale),
@@ -207,5 +284,90 @@ final class OverlayView: NSView {
         cross.stroke()
         NSColor.white.setStroke()
         let ring = NSBezierPath(ovalIn: frame); ring.lineWidth = 2; ring.stroke()
+        let pixel = SelectionGeometry.pixelRect(for: CGRect(origin: p, size: CGSize(width: 1, height: 1)), scale: display.scale).origin
+        drawMagnifierInfo(info, hex: PixelColor.hex(in: frozen, x: Int(pixel.x), y: Int(pixel.y)), under: frame)
     }
+
+    /// Pointer coordinates and the sRGB colour code under the magnifier (above it near the bottom edge).
+    private func drawMagnifierInfo(_ info: String?, hex: String?, under frame: CGRect) {
+        let lines = [info, hex].compactMap { $0 }
+        guard !lines.isEmpty else { return }
+        let attrs = Self.labelAttributes
+        let lineHeight = ("0" as NSString).size(withAttributes: attrs).height
+        let swatch: CGFloat = hex == nil ? 0 : lineHeight // colour square plus its gap
+        let width = lines.map { ($0 as NSString).size(withAttributes: attrs).width }.max()! + swatch + 12
+        var box = CGRect(x: frame.midX - width / 2, y: frame.maxY + 6, width: width, height: lineHeight * CGFloat(lines.count) + 6)
+        if box.maxY > bounds.maxY { box.origin.y = frame.minY - box.height - 6 }
+        Self.drawChip(box)
+        var y = box.minY + 3
+        if let info {
+            (info as NSString).draw(at: CGPoint(x: box.minX + 6, y: y), withAttributes: attrs)
+            y += lineHeight
+        }
+        if let hex, let color = NSColor(hex: hex) {
+            let square = CGRect(x: box.minX + 6, y: y + 2, width: lineHeight - 4, height: lineHeight - 4)
+            color.setFill()
+            NSBezierPath(rect: square).fill()
+            NSColor.white.setStroke()
+            NSBezierPath(rect: square).stroke()
+            (hex as NSString).draw(at: CGPoint(x: square.maxX + 4, y: y), withAttributes: attrs)
+        }
+    }
+}
+
+/// "#RRGGBB" → sRGB colour, for the magnifier's swatch.
+private extension NSColor {
+    convenience init?(hex: String) {
+        guard hex.count == 7, hex.first == "#", let v = UInt32(hex.dropFirst(), radix: 16) else { return nil }
+        self.init(srgbRed: CGFloat(v >> 16 & 0xFF) / 255, green: CGFloat(v >> 8 & 0xFF) / 255, blue: CGFloat(v & 0xFF) / 255, alpha: 1)
+    }
+}
+
+/// The overlay's hint text plus, while adjusting, the "Capture" button (F-010 C).
+@MainActor
+final class HintBar: NSView {
+    private let label = NSTextField(labelWithString: "")
+    private let button: FirstMouseButton
+
+    init(target: AnyObject, action: Selector) {
+        button = FirstMouseButton(title: "截取", image: NSImage(systemSymbolName: "checkmark", accessibilityDescription: nil)!,
+                                  target: target, action: action)
+        super.init(frame: .zero)
+        label.font = .systemFont(ofSize: 13, weight: .medium)
+        label.textColor = .white
+        button.imagePosition = .imageLeading
+        button.bezelStyle = .rounded
+        button.bezelColor = .controlAccentColor
+        button.contentTintColor = .white
+        button.controlSize = .small
+        let stack = NSStackView(views: [label, button])
+        stack.spacing = Theme.Spacing.m
+        stack.edgeInsets = NSEdgeInsets(top: Theme.Spacing.s, left: Theme.Spacing.l, bottom: Theme.Spacing.s, right: Theme.Spacing.m)
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(stack)
+        NSLayoutConstraint.activate([
+            stack.leadingAnchor.constraint(equalTo: leadingAnchor), stack.trailingAnchor.constraint(equalTo: trailingAnchor),
+            stack.topAnchor.constraint(equalTo: topAnchor), stack.bottomAnchor.constraint(equalTo: bottomAnchor),
+        ])
+    }
+    required init?(coder: NSCoder) { fatalError() }
+
+    func update(text: String, showsConfirm: Bool) {
+        label.stringValue = text
+        button.isHidden = !showsConfirm
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        NSColor.black.withAlphaComponent(0.75).setFill()
+        NSBezierPath(roundedRect: bounds, xRadius: Theme.panelRadius, yRadius: Theme.panelRadius).fill()
+    }
+
+    override func resetCursorRects() { addCursorRect(bounds, cursor: .arrow) }
+    /// Clicks on the bar itself must not start a new selection underneath it.
+    override func mouseDown(with event: NSEvent) {}
+}
+
+/// Overlay windows are often not key; the first click must still press the button.
+final class FirstMouseButton: NSButton {
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 }

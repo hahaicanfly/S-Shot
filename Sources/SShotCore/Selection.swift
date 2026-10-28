@@ -33,6 +33,36 @@ public enum SelectionResult: Equatable, Sendable {
 
 /// Overlay selection logic (FR-1, FR-3, FR-22, FR-27). Every overlay window feeds global points
 /// into one shared machine and draws from its state; no AppKit here.
+/// One of the eight grips around an adjustable region (F-010 C).
+public enum SelectionHandle: CaseIterable, Sendable {
+    case topLeft, top, topRight, right, bottomRight, bottom, bottomLeft, left
+
+    func point(in r: CGRect) -> CGPoint {
+        switch self {
+        case .topLeft: CGPoint(x: r.minX, y: r.minY)
+        case .top: CGPoint(x: r.midX, y: r.minY)
+        case .topRight: CGPoint(x: r.maxX, y: r.minY)
+        case .right: CGPoint(x: r.maxX, y: r.midY)
+        case .bottomRight: CGPoint(x: r.maxX, y: r.maxY)
+        case .bottom: CGPoint(x: r.midX, y: r.maxY)
+        case .bottomLeft: CGPoint(x: r.minX, y: r.maxY)
+        case .left: CGPoint(x: r.minX, y: r.midY)
+        }
+    }
+
+    /// Edges and corners resize along one or both axes.
+    public var isCorner: Bool { [.topLeft, .topRight, .bottomRight, .bottomLeft].contains(self) }
+    public var isHorizontalEdge: Bool { self == .left || self == .right }
+}
+
+public enum SelectionHit: Equatable, Sendable {
+    case handle(SelectionHandle)
+    case inside
+    case outside
+}
+
+/// Region and window selection. In region mode a finished drag stays adjustable (handles, move,
+/// re-drag) until Enter, a double-click inside or `confirm()` (F-010 C).
 public struct SelectionStateMachine: Sendable {
     public let mode: CaptureMode
     public let displays: [DisplayInfo]
@@ -40,8 +70,21 @@ public struct SelectionStateMachine: Sendable {
     public private(set) var dragRect: CGRect?
     public private(set) var hovered: WindowInfo?
     public private(set) var pointer: CGPoint?
-    private var anchor: CGPoint?
+    /// True once a region has been drawn and not yet confirmed.
+    public private(set) var isAdjusting = false
+    private var gesture: Gesture?
+    /// The adjustable region before the current gesture, restored when the gesture yields nothing usable.
+    private var previous: CGRect?
     private static let escapeKeyCode: UInt16 = 53
+    private static let returnKeyCodes: Set<UInt16> = [36, 76]
+    /// Handles are drawn 8pt wide but grabbed within 14pt.
+    public static let handleHitSize: CGFloat = 14
+
+    private enum Gesture: Sendable {
+        case draw(anchor: CGPoint)
+        case resize(SelectionHandle, from: CGRect, start: CGPoint)
+        case move(from: CGRect, start: CGPoint)
+    }
 
     public init(mode: CaptureMode, displays: [DisplayInfo], windows: [WindowInfo] = []) {
         self.mode = mode; self.displays = displays; self.windows = windows
@@ -52,34 +95,91 @@ public struct SelectionStateMachine: Sendable {
         if mode == .window { hovered = windows.first { $0.bounds.contains(p) } }
     }
 
+    /// What is under `p` while adjusting; nil when there is no adjustable region.
+    public func hitTest(_ p: CGPoint) -> SelectionHit? {
+        guard isAdjusting, let r = dragRect else { return nil }
+        let half = Self.handleHitSize / 2
+        if let h = SelectionHandle.allCases.first(where: { h in
+            let c = h.point(in: r)
+            return abs(p.x - c.x) <= half && abs(p.y - c.y) <= half
+        }) { return .handle(h) }
+        return r.contains(p) ? .inside : .outside
+    }
+
     @discardableResult
-    public mutating func mouseDown(at p: CGPoint) -> SelectionResult? {
+    public mutating func mouseDown(at p: CGPoint, clickCount: Int = 1) -> SelectionResult? {
         pointer = p
         if mode == .window {
             hovered = windows.first { $0.bounds.contains(p) }
             return hovered.map { .window($0.id) } ?? .cancelled
         }
-        anchor = p
+        if let r = dragRect, let hit = hitTest(p) {
+            switch hit {
+            case .handle(let h):
+                gesture = .resize(h, from: r, start: p)
+                return nil
+            case .inside:
+                if clickCount >= 2 { return .region(r) }
+                gesture = .move(from: r, start: p)
+                return nil
+            case .outside:
+                previous = r
+                isAdjusting = false
+            }
+        }
+        gesture = .draw(anchor: p)
         dragRect = CGRect(origin: p, size: .zero)
         return nil
     }
 
     public mutating func mouseDragged(to p: CGPoint) {
         pointer = p
-        guard mode == .region, let anchor else { return }
-        dragRect = SelectionGeometry.normalizedRect(from: anchor, to: p)
+        guard mode == .region, let gesture else { return }
+        switch gesture {
+        case .draw(let anchor):
+            dragRect = SelectionGeometry.normalizedRect(from: anchor, to: p)
+        case .resize(let h, let from, let start):
+            dragRect = Self.resized(from, handle: h, by: CGPoint(x: p.x - start.x, y: p.y - start.y)).intersection(screenBounds)
+        case .move(let from, let start):
+            dragRect = Self.kept(from.offsetBy(dx: p.x - start.x, dy: p.y - start.y), in: screenBounds)
+        }
     }
 
-    /// nil when no drag was in progress (e.g. the mouse went down before the overlay appeared).
+    /// nil when no drag was in progress (e.g. the mouse went down before the overlay appeared),
+    /// or when the region stays adjustable. `.cancelled` only for a too-small first drag.
     public mutating func mouseUp(at p: CGPoint) -> SelectionResult? {
-        guard mode == .region, let anchor else { return nil }
-        let rect = SelectionGeometry.normalizedRect(from: anchor, to: p)
-        self.anchor = nil
-        return SelectionGeometry.isValid(rect) ? .region(rect) : .cancelled
+        guard mode == .region, let gesture else { return nil }
+        mouseDragged(to: p)
+        self.gesture = nil
+        let valid = dragRect.map(SelectionGeometry.isValid) ?? false
+        switch gesture {
+        case .draw:
+            if valid {
+                previous = nil
+            } else if let previous { // a stray click outside keeps the earlier region
+                dragRect = previous
+                self.previous = nil
+            } else {
+                dragRect = nil
+                return .cancelled
+            }
+        case .resize(_, let from, _), .move(let from, _):
+            if !valid { dragRect = from }
+        }
+        isAdjusting = true
+        return nil
     }
 
     public func keyDown(keyCode: UInt16) -> SelectionResult? {
-        keyCode == Self.escapeKeyCode ? .cancelled : nil
+        if keyCode == Self.escapeKeyCode { return .cancelled }
+        if Self.returnKeyCodes.contains(keyCode) { return confirm() }
+        return nil
+    }
+
+    /// The hint bar's "Capture" button; nil until there is an adjustable region.
+    public func confirm() -> SelectionResult? {
+        guard isAdjusting, gesture == nil, let r = dragRect else { return nil }
+        return .region(r)
     }
 
     public func rightMouseDown() -> SelectionResult { .cancelled }
@@ -89,6 +189,62 @@ public struct SelectionStateMachine: Sendable {
         guard let r = dragRect, let scale = DisplayInfo.outputScale(for: r, in: displays) else { return nil }
         let grid = SelectionGeometry.pixelRect(for: r, scale: scale) // same snapping as RegionComposer
         return "\(Int(grid.width)) × \(Int(grid.height))"
+    }
+
+    /// Text for the overlay's hint bar.
+    public var hint: String {
+        if mode == .window { return "點選要截取的視窗・Esc 取消" }
+        return isAdjusting ? "拖曳把手調整・Enter 截取・Esc 取消" : "拖曳選取範圍・Esc 取消"
+    }
+
+    /// Pointer position in global points for the magnifier, e.g. "812, 344".
+    public var pointerLabel: String? {
+        pointer.map { "\(Int($0.x.rounded(.down))), \(Int($0.y.rounded(.down)))" }
+    }
+
+    /// Bounding box of all displays; adjusted regions stay inside it.
+    private var screenBounds: CGRect { displays.map(\.bounds).reduce(CGRect.null) { $0.union($1) } }
+
+    private static func resized(_ r: CGRect, handle h: SelectionHandle, by d: CGPoint) -> CGRect {
+        var (minX, minY, maxX, maxY) = (r.minX, r.minY, r.maxX, r.maxY)
+        switch h {
+        case .topLeft: minX += d.x; minY += d.y
+        case .top: minY += d.y
+        case .topRight: maxX += d.x; minY += d.y
+        case .right: maxX += d.x
+        case .bottomRight: maxX += d.x; maxY += d.y
+        case .bottom: maxY += d.y
+        case .bottomLeft: minX += d.x; maxY += d.y
+        case .left: minX += d.x
+        }
+        return SelectionGeometry.normalizedRect(from: CGPoint(x: minX, y: minY), to: CGPoint(x: maxX, y: maxY))
+    }
+
+    /// `r` shifted (not shrunk) so it lies inside `bounds`.
+    private static func kept(_ r: CGRect, in bounds: CGRect) -> CGRect {
+        var r = r
+        r.origin.x = min(max(r.minX, bounds.minX), bounds.maxX - r.width)
+        r.origin.y = min(max(r.minY, bounds.minY), bounds.maxY - r.height)
+        return r
+    }
+}
+
+/// The magnifier's colour code (F-010 C).
+public enum PixelColor {
+    /// "#RRGGBB" of the pixel at (x, y), top-left origin, converted to sRGB; nil outside the image.
+    public static func hex(in image: CGImage, x: Int, y: Int) -> String? {
+        guard (0..<image.width).contains(x), (0..<image.height).contains(y),
+              let space = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
+        var pixel = [UInt8](repeating: 0, count: 4)
+        let drawn: Bool = pixel.withUnsafeMutableBytes { buffer in
+            guard let ctx = CGContext(data: buffer.baseAddress, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+                                      space: space, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return false }
+            // Place the wanted pixel on the context's only pixel (CG origin is bottom-left).
+            ctx.draw(image, in: CGRect(x: -x, y: y - image.height + 1, width: image.width, height: image.height))
+            return true
+        }
+        guard drawn else { return nil }
+        return String(format: "#%02X%02X%02X", pixel[0], pixel[1], pixel[2])
     }
 }
 
