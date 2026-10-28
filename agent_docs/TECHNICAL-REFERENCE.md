@@ -1,11 +1,11 @@
 # S-Shot — Technical Reference
 
-> AI agent 技術百科。架構大改後同步更新。最後更新:2026-10-06(F-008 / Spec v1.1)。
+> AI agent 技術百科。架構大改後同步更新。最後更新:2026-10-28(F-010 / Spec v1.2)。
 
 ## 1. Project Overview
 **Core mission**: macOS 選單列截圖 App —— 區域(可跨螢幕)/全螢幕/視窗截圖、延時截圖、標註(畫筆、箭頭、矩形、橢圓、螢光筆、編號、文字、馬賽克/模糊)、OCR,完成後依設定複製到剪貼簿及/或存檔。
-**Spec**: `docs/specs/SPEC-sshot.md` v1.1(FR-/NFR- 編號為測試追溯依據)。
-**Current version**: 1.0.0 bundle 版本(功能對應 Spec v1.1;ExecPlan F-006 → F-007 → F-008)
+**Spec**: `docs/specs/SPEC-sshot.md` v1.2(FR-/NFR- 編號為測試追溯依據)。
+**Current version**: 1.0.0 bundle 版本(功能對應 Spec v1.2;ExecPlan F-006 → F-007 → F-008 → F-010;bundle 版本尚未隨 F-010 調整)
 
 ## 2. Tech Stack
 | Layer | Technology | Notes |
@@ -28,14 +28,15 @@
 | 檔案 | 內容 |
 |------|------|
 | `GeometryAndNaming.swift` | 選取矩形、點→像素、裁切、像素尺寸、視窗所屬螢幕;檔名與 (n) 衝突 |
-| `Selection.swift` | `DisplayInfo` / `WindowInfo`(全域座標:左上原點、points);`SelectionStateMachine`(覆蓋層拖曳/Esc/視窗 hover/尺寸標示);`RegionComposer`(跨螢幕合成,混合縮放取最高) |
+| `Selection.swift` | `DisplayInfo` / `WindowInfo`(全域座標:左上原點、points);`SelectionStateMachine`(覆蓋層拖曳/Esc/視窗 hover/尺寸標示;F-010 調整狀態:`SelectionHandle`、`hitTest`、移動/縮放並限制在螢幕聯集、`confirm`、提示文字、座標標籤);`PixelColor`(像素 → sRGB HEX);`RegionComposer`(跨螢幕合成,混合縮放取最高) |
 | `Settings.swift` | `Settings`(格式、資料夾、快捷鍵、完成後動作、跳過標註、視窗陰影、標註偏好);舊版 JSON 相容解碼;衝突/保留快捷鍵偵測 |
 | `HotkeyRegistry.swift` | 快捷鍵註冊簿記、失敗回報、suspend/resume;`HotkeyBackend` 協定 |
-| `Coordinator.swift` | `CaptureEngine`(select → capture)、`Countdown`、`CaptureCoordinator`、`OutputSession`(重試只補做失敗步驟)、`ScreenshotSaver` |
+| `Coordinator.swift` | `CaptureEngine`(select → capture)、`Countdown`、`CaptureCoordinator`、`OutputSession`(重試只補做失敗步驟)、`ScreenshotSaver`;`PreviewClipboard`(標註中即時同步剪貼簿,`status`/`refreshStatus` 依 `Clipboard.ownsContents` 判斷是否被取代) |
 | `Annotation.swift` | 標註模型與 payload、快照式撤銷/重做(add/replace/remove)、`AnnotationRenderer`、`Redaction`(馬賽克/模糊)、`TextDrawing`、`ImageEncoder` |
 | `Annotator.swift` | `AnnotatorKeymap`、`Zoom`、`DrawingSession`(畫布手勢 → 標註 / 文字放置 / OCR 框選;FR-29 選取、移動、縮放、刪除、改樣式、文字重編;FR-30 橡皮擦路徑取樣) |
 | `AnnotationEditing.swift` | `AnnotationGeometry`(FR-29):命中測試、選取框、控制點、位移、縮放、`StyleChange` 套用 |
-| `ToolbarItems.swift` | `AnnotatorToolbar`(FR-31):工具列順序、SF Symbol、中英名稱、快捷鍵(工具鍵取自 `AnnotatorKeymap.key(for:)`);`ToolbarLanguage` 依第一偏好語言 |
+| `ToolbarItems.swift` | `AnnotatorToolbar`(FR-31):工具列順序、SF Symbol、中英名稱、快捷鍵(工具鍵取自 `AnnotatorKeymap.key(for:)`);`ToolbarLanguage` 依第一偏好語言;F-010 `toolGroups` 分組、`OptionBar`(情境選項列的標籤/選項/提示,含 OCR 模式) |
+| `StatusPresentation.swift` | F-010 呈現模型:`AnnotatorStatus`(標題)、`ClipboardStatus`、`HUDKind`/`HUDContent`、`Hotkey.displayString`/`menuKeyEquivalent`、`CaptureMenu`(選單項目、延時秒數) |
 | `TextRecognition.swift` | `TextRecognizer` 協定、`VisionTextRecognizer`、`OCRText`(區域、閱讀順序、合併) |
 | `PermissionWatcher.swift` | 授權輪詢(可注入時鐘) |
 | `RecentCaptures.swift` | 最近 5 筆截圖與儲存 |
@@ -44,17 +45,18 @@
 | 檔案 | 內容 |
 |------|------|
 | `SCKEngine.swift` | `CaptureEngine` 實作:區域模式先凍結所有螢幕再顯示覆蓋層;全螢幕/視窗擷取;`SystemClipboard` |
-| `Overlay.swift` | 每個螢幕一個覆蓋視窗,事件以全域座標送入 `SelectionStateMachine`;凍結畫面、尺寸標示、放大鏡 |
+| `Overlay.swift` | 每個螢幕一個覆蓋視窗,事件以全域座標送入 `SelectionStateMachine`;凍結畫面、尺寸標示、放大鏡 + 座標/色碼、調整把手與游標、`HintBar`(提示 + 「截取」鈕,跟隨游標所在螢幕) |
 | `HotkeyManager.swift` | `CarbonHotkeyBackend` + 把觸發轉給 AppDelegate |
-| `AnnotationWindow.swift` | 畫布(縮放的 NSScrollView)、工具列、文字輸入框、OCR 呼叫 |
-| `SettingsWindow.swift` | SwiftUI 設定頁(只合併自己編輯的欄位存回)、快捷鍵錄製、開機自啟 |
-| `HUD.swift` | 非啟用浮動提示 |
-| `AppDelegate.swift` | 選單列、延時選單與倒數、權限流程與一鍵重開、最近截圖選單、輸出流程 |
+| `AnnotationWindow.swift` | 畫布(縮放的 NSScrollView,外框陰影)、分組工具列 + 情境選項列(`SwatchButton`、系統取色器)、底部狀態列(剪貼簿狀態每秒輪詢、縮放)、文字輸入框、OCR 呼叫 |
+| `SettingsWindow.swift` | `SettingsTabsController`(工具列分頁,視窗高度隨內容)+ 三個 SwiftUI 分頁共用 `@Observable SettingsModel`(只合併自己編輯的欄位存回)、快捷鍵錄製、開機自啟 |
+| `HUD.swift` | 非啟用浮動提示(`HUDContent`:圖示、存檔縮圖、淡入淡出) |
+| `Theme.swift` | 間距 4/8/12/16、面板圓角、品牌藍(僅用於 S-Shot 自繪的選取框/把手);控制項跟隨系統強調色 |
+| `AppDelegate.swift` | 選單列(SF Symbol、快捷鍵顯示)、延時選單(頂部秒數選擇)與倒數、權限流程與一鍵重開、最近截圖選單、輸出流程 |
 
 ### 擷取流程
 ```
 快捷鍵 / 選單 → CaptureCoordinator.capture(mode, delay)
-  → engine.select(mode)         區域:凍結所有螢幕 → 覆蓋層 → .region(全域 rect)
+  → engine.select(mode)         區域:凍結所有螢幕 → 覆蓋層拖曳 → 調整 → Enter/雙擊/截取 → .region(全域 rect)
                                 視窗:覆蓋層 hover → .window(id);全螢幕:游標所在螢幕
   → [delay > 0] Countdown(選單列圖示倒數)→ engine.capture(target, fresh: true)
   → [delay = 0] engine.capture(target, fresh: false)(區域沿用凍結畫面)
@@ -66,7 +68,7 @@
 - 標註:影像像素,左上原點;線寬、字級以 pt 表示,渲染時乘以擷取 scale。
 
 ## 4. Testing Strategy
-TDD:先紅後綠;重構前先補特性化測試。`swift test` 必須全綠,SShotCore 行覆蓋率 ≥ 80%(F-008 結束時 96%)。系統整合以 `docs/specs/MANUAL-CHECKLIST.md` 手動驗證,清單標示哪些項目的邏輯已由單元測試覆蓋。
+TDD:先紅後綠;重構前先補特性化測試。`swift test` 必須全綠,SShotCore 行覆蓋率 ≥ 80%(F-008 結束時 96%;F-010 結束時 213 個測試)。系統整合以 `docs/specs/MANUAL-CHECKLIST.md` 手動驗證,清單標示哪些項目的邏輯已由單元測試覆蓋。
 
 ## 5. Known Limitations
 - ad-hoc 簽章:每次重新打包,螢幕錄製權限可能需重新授權;開機自啟在未正式簽章時可能無法註冊。
