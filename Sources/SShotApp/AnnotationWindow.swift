@@ -567,10 +567,12 @@ final class AnnotationWindowController: NSObject, NSWindowDelegate, NSTextFieldD
         window.makeKeyAndOrderFront(nil)
         window.makeFirstResponder(canvas)
         installKeyMonitor()
+        clipboardPoll?.cancel()
         clipboardPoll = Task { [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(1))
-                self?.refreshClipboardStatus()
+                guard let self else { return }
+                self.refreshClipboardStatus()
             }
         }
     }
@@ -801,7 +803,12 @@ final class AnnotationWindowController: NSObject, NSWindowDelegate, NSTextFieldD
         clipboardPoll?.cancel()
         if canvas.session.isSelectingText { NSCursor.pop() }
         if let monitor { NSEvent.removeMonitor(monitor) }
-        if NSColorPanel.sharedColorPanelExists, NSColorPanel.shared.isVisible { NSColorPanel.shared.close() }
+        if NSColorPanel.sharedColorPanelExists {
+            // The shared panel outlives this window; it must not keep messaging a closed controller.
+            NSColorPanel.shared.setTarget(nil)
+            NSColorPanel.shared.setAction(nil)
+            if NSColorPanel.shared.isVisible { NSColorPanel.shared.close() }
+        }
         onClose?()
     }
 }

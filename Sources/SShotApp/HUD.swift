@@ -1,4 +1,5 @@
 import AppKit
+import ImageIO
 import SShotCore
 
 /// Small non-activating toast near the top of the active screen (FR-6, FR-10).
@@ -7,6 +8,8 @@ import SShotCore
 final class HUD {
     static let shared = HUD()
     private var panel: NSPanel?
+    /// A panel still fading out, removed at once if another toast replaces it.
+    private var fading: NSPanel?
     private var hideTask: Task<Void, Never>?
     private var action: (() -> Void)?
 
@@ -17,11 +20,11 @@ final class HUD {
 
     func show(_ content: HUDContent, actionTitle: String? = nil, duration: Duration = .seconds(3), action: (() -> Void)? = nil) {
         hide(animated: false)
+        fading?.orderOut(nil)
+        fading = nil
         self.action = action
         var views: [NSView] = [icon(content.kind)]
-        if let url = content.thumbnailURL, let image = NSImage(contentsOf: url) {
-            views.append(thumbnail(image))
-        }
+        if let url = content.thumbnailURL { views.append(thumbnail(of: url)) }
         let label = NSTextField(labelWithString: content.message)
         label.font = .systemFont(ofSize: 13, weight: .medium)
         if let detail = content.detail {
@@ -91,13 +94,15 @@ final class HUD {
         guard let p = panel else { return }
         panel = nil
         guard animated else { return p.orderOut(nil) }
+        fading = p
         NSAnimationContext.runAnimationGroup { ctx in
             ctx.duration = Self.fade
             p.animator().alphaValue = 0
         }
-        Task {
+        Task { [weak self] in
             try? await Task.sleep(for: .seconds(Self.fade))
             p.orderOut(nil)
+            if self?.fading === p { self?.fading = nil }
         }
     }
 
@@ -115,9 +120,13 @@ final class HUD {
         return view
     }
 
-    /// 40 pt preview of a saved file.
-    private func thumbnail(_ image: NSImage) -> NSImageView {
-        let view = NSImageView(image: image)
+    /// 40 pt preview of a saved file, decoded off the main thread at thumbnail size.
+    private func thumbnail(of url: URL) -> NSImageView {
+        let view = NSImageView()
+        Task { [weak view] in
+            let image = await Task.detached(priority: .userInitiated) { Self.thumbnailImage(url, maxPixels: 120) }.value
+            if let image { view?.image = NSImage(cgImage: image, size: .zero) }
+        }
         view.imageScaling = .scaleProportionallyUpOrDown
         view.wantsLayer = true
         view.layer?.cornerRadius = 4
@@ -125,6 +134,14 @@ final class HUD {
         view.widthAnchor.constraint(equalToConstant: 40).isActive = true
         view.heightAnchor.constraint(equalToConstant: 40).isActive = true
         return view
+    }
+
+    nonisolated private static func thumbnailImage(_ url: URL, maxPixels: Int) -> CGImage? {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
+        let options: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true,
+                                        kCGImageSourceCreateThumbnailWithTransform: true,
+                                        kCGImageSourceThumbnailMaxPixelSize: maxPixels]
+        return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
     }
 
     @objc private func runAction() {

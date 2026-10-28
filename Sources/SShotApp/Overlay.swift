@@ -70,7 +70,8 @@ final class OverlayController {
         redraw()
     }
     func down(_ p: CGPoint, clickCount: Int) {
-        if let r = machine.mouseDown(at: p, clickCount: clickCount) { finish(r) } else { redraw() }
+        if let r = machine.mouseDown(at: p, clickCount: clickCount) { return finish(r) }
+        redraw()
         if case .inside = machine.hitTest(p) { NSCursor.closedHand.set() }
     }
     func dragged(_ p: CGPoint) { machine.mouseDragged(to: p); redraw() }

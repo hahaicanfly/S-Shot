@@ -31,8 +31,6 @@ public enum SelectionResult: Equatable, Sendable {
     case cancelled
 }
 
-/// Overlay selection logic (FR-1, FR-3, FR-22, FR-27). Every overlay window feeds global points
-/// into one shared machine and draws from its state; no AppKit here.
 /// One of the eight grips around an adjustable region (F-010 C).
 public enum SelectionHandle: CaseIterable, Sendable {
     case topLeft, top, topRight, right, bottomRight, bottom, bottomLeft, left
@@ -61,8 +59,9 @@ public enum SelectionHit: Equatable, Sendable {
     case outside
 }
 
-/// Region and window selection. In region mode a finished drag stays adjustable (handles, move,
-/// re-drag) until Enter, a double-click inside or `confirm()` (F-010 C).
+/// Overlay selection logic (FR-1, FR-3, FR-22, FR-27). Every overlay window feeds global points
+/// into one shared machine and draws from its state; no AppKit here. In region mode a finished drag
+/// stays adjustable (handles, move, re-drag) until Enter, a double-click inside or `confirm()` (F-010 C).
 public struct SelectionStateMachine: Sendable {
     public let mode: CaptureMode
     public let displays: [DisplayInfo]
