@@ -10,6 +10,8 @@ public protocol FileSystem: Sendable {
 public protocol Clipboard {
     /// `scale` is pixels per point, recorded as the image's DPI.
     func copy(_ image: CGImage, scale: CGFloat) throws
+    /// Removes the last copied image, unless something else has replaced it since.
+    func clear()
 }
 
 /// A captured image plus the backing scale of the display it came from (pixels per point).
@@ -131,6 +133,11 @@ public final class CaptureCoordinator {
         OutputSession(image: image, scale: scale, clipboard: clipboard, saver: saver, settings: settings)
     }
 
+    /// Clipboard sync for an annotator window; call `update(annotations: [])` when it opens.
+    public func makePreviewClipboard(image: CGImage, scale: CGFloat) -> PreviewClipboard {
+        PreviewClipboard(image: image, scale: scale, clipboard: clipboard)
+    }
+
     /// One-shot "Done" (no retry state). Returns the saved file, or nil when the action does not save.
     @discardableResult
     public func complete(image: CGImage, annotations: [Annotation], scale: CGFloat = 1) throws -> URL? {
@@ -174,8 +181,9 @@ public final class OutputSession {
     }
 
     /// Runs the steps of the configured `OutputAction` (FR-25); both are attempted and the first
-    /// error is rethrown after both ran.
-    public func complete(annotations: [Annotation]) throws -> OutputResult {
+    /// error is rethrown after both ran. `copy: false` skips the clipboard step (the annotator
+    /// keeps the clipboard current itself via `PreviewClipboard`).
+    public func complete(annotations: [Annotation], copy: Bool = true) throws -> OutputResult {
         let current = settings()
         let action = current.outputAction
         if annotations != lastAnnotations {
@@ -183,7 +191,7 @@ public final class OutputSession {
             saveIsCurrent = false
             lastAnnotations = annotations
         }
-        let needsCopy = action.copies && !copied
+        let needsCopy = copy && action.copies && !copied
         let needsSave = action.saves && !saveIsCurrent
         var firstError: Error?
         if needsCopy || needsSave {
@@ -199,6 +207,34 @@ public final class OutputSession {
             }
         }
         if let firstError { throw firstError }
-        return OutputResult(savedURL: action.saves ? savedURL : nil, copied: action.copies && copied)
+        return OutputResult(savedURL: action.saves ? savedURL : nil, copied: copy && action.copies && copied)
+    }
+}
+
+/// Keeps the clipboard showing the annotator's current result while the window is open,
+/// and clears it when the window closes.
+public final class PreviewClipboard {
+    private let image: CGImage
+    private let scale: CGFloat
+    private let clipboard: Clipboard
+    private var lastAnnotations: [Annotation]?
+    private var released = false
+
+    init(image: CGImage, scale: CGFloat, clipboard: Clipboard) {
+        self.image = image; self.scale = scale; self.clipboard = clipboard
+    }
+
+    /// Re-copies the rendered image when the annotations changed; a no-op after `release()`.
+    public func update(annotations: [Annotation]) throws {
+        guard !released, annotations != lastAnnotations else { return }
+        try clipboard.copy(AnnotationRenderer.render(base: image, annotations: annotations, scale: scale), scale: scale)
+        lastAnnotations = annotations
+    }
+
+    /// Clears the clipboard once; later updates are ignored.
+    public func release() {
+        guard !released else { return }
+        released = true
+        clipboard.clear()
     }
 }

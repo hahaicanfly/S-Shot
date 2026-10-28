@@ -125,13 +125,22 @@ final class SCKEngine: CaptureEngine, Sendable {
 }
 
 /// Writes the finished image to the system pasteboard as PNG (full pixel size).
-struct SystemClipboard: Clipboard {
+final class SystemClipboard: Clipboard {
     struct WriteFailed: LocalizedError { var errorDescription: String? { "無法寫入剪貼簿" } }
+    /// Pasteboard change count right after our last write; nil when we don't own the contents.
+    private var ownedChangeCount: Int?
 
     func copy(_ image: CGImage, scale: CGFloat) throws {
         let data = try ImageEncoder.encode(image, format: .png, scale: scale)
         let pb = NSPasteboard.general
         pb.clearContents()
         guard pb.setData(data, forType: .png) else { throw WriteFailed() }
+        ownedChangeCount = pb.changeCount
+    }
+
+    func clear() {
+        let pb = NSPasteboard.general
+        if pb.changeCount == ownedChangeCount { pb.clearContents() }
+        ownedChangeCount = nil
     }
 }

@@ -154,19 +154,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func showAnnotator(_ image: CGImage, scale: CGFloat) {
         let session = coordinator.makeOutputSession(image: image, scale: scale)
+        // The clipboard follows the annotator while it is open and is cleared when it closes.
+        let preview = coordinator.makePreviewClipboard(image: image, scale: scale)
+        syncPreview(preview, [])
         let controller = AnnotationWindowController(image: image, scale: scale,
                                                     preferences: store.load().annotation) { [weak self] annotations in
             guard let self else { return false }
             do {
-                let result = try session.complete(annotations: annotations)
-                self.didOutput(result)
+                // "Done" only saves (per the output action); the clipboard is cleared on close.
+                let result = try session.complete(annotations: annotations, copy: false)
+                if result.savedURL != nil { self.didOutput(result) }
                 return true
             } catch {
                 self.showError("輸出失敗(視窗保留,重試只會補做失敗的步驟):\(error.localizedDescription)")
                 return false
             }
         }
-        controller.onClose = { [weak self] in self?.annotator = nil }
+        controller.onAnnotationsChange = { [weak self] in self?.syncPreview(preview, $0) }
+        controller.onClose = { [weak self] in
+            preview.release()
+            self?.annotator = nil
+        }
         controller.onPreferencesChange = { [store] p in
             var s = store.load()
             guard s.annotation != p else { return }
@@ -175,6 +183,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         annotator = controller
         controller.show()
+    }
+
+    private func syncPreview(_ preview: PreviewClipboard, _ annotations: [Annotation]) {
+        do { try preview.update(annotations: annotations) } catch {
+            HUD.shared.show("複製到剪貼簿失敗:\(error.localizedDescription)")
+        }
     }
 
     /// Records the file in "recent captures" (FR-23) and shows the confirmation HUD (FR-10).

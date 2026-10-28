@@ -7,7 +7,9 @@ final class CanvasView: NSView {
     let base: CGImage
     let scale: CGFloat
     var session: DrawingSession
-    var document = AnnotationDocument() { didSet { refreshCommitted() } }
+    var document = AnnotationDocument() { didSet { refreshCommitted(); onDocumentChange?() } }
+    /// Called after every document change (add, edit, delete, undo, redo).
+    var onDocumentChange: (() -> Void)?
     /// Called when a gesture asks for text input at an image-pixel point.
     var onPlaceText: ((CGPoint) -> Void)?
     /// Called with the OCR region (image pixels) when a text-selection drag ends.
@@ -195,6 +197,9 @@ final class AnnotationWindowController: NSObject, NSWindowDelegate, NSTextFieldD
     private let onDone: ([Annotation]) -> Bool
     private var finished = false
     var onClose: (() -> Void)?
+    /// Receives the annotations after edits, coalesced so a burst of changes renders once.
+    var onAnnotationsChange: (([Annotation]) -> Void)?
+    private var pendingChange: DispatchWorkItem?
     /// Persists the last-used tool and style (FR-8).
     var onPreferencesChange: ((AnnotationPreferences) -> Void)?
 
@@ -230,6 +235,7 @@ final class AnnotationWindowController: NSObject, NSWindowDelegate, NSTextFieldD
         canvas.onRecognizeText = { [weak self] rect in self?.recognizeText(in: rect) }
         canvas.onEditText = { [weak self] i in self?.editText(at: i) }
         canvas.onSelectionChange = { [weak self] in self?.updateOptionVisibility() }
+        canvas.onDocumentChange = { [weak self] in self?.scheduleAnnotationsChange() }
         syncToolbar()
     }
 
@@ -569,6 +575,16 @@ final class AnnotationWindowController: NSObject, NSWindowDelegate, NSTextFieldD
         }
     }
 
+    private func scheduleAnnotationsChange() {
+        pendingChange?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            guard let self, !self.finished else { return }
+            self.onAnnotationsChange?(self.canvas.document.annotations)
+        }
+        pendingChange = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25, execute: work)
+    }
+
     // MARK: Finish
 
     private func finish(done: Bool) {
@@ -584,6 +600,7 @@ final class AnnotationWindowController: NSObject, NSWindowDelegate, NSTextFieldD
 
     func windowWillClose(_ notification: Notification) {
         finished = true
+        pendingChange?.cancel()
         if canvas.session.isSelectingText { NSCursor.pop() }
         if let monitor { NSEvent.removeMonitor(monitor) }
         onClose?()

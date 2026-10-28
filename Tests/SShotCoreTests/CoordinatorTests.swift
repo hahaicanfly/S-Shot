@@ -34,11 +34,13 @@ final class FakeClipboard: Clipboard {
     var copied: [CGImage] = []
     var scales: [CGFloat] = []
     var shouldFail = false
+    var clears = 0
     func copy(_ image: CGImage, scale: CGFloat) throws {
         if shouldFail { throw Failure() }
         copied.append(image)
         scales.append(scale)
     }
+    func clear() { clears += 1 }
 }
 
 final class FakeEngine: CaptureEngine, @unchecked Sendable {
@@ -349,6 +351,38 @@ final class CaptureCoordinatorTests: XCTestCase {
         XCTAssertEqual(clip.copied.count, 1)
         XCTAssertEqual(fs.files.count, 1)
         XCTAssertEqual(r.message, "已複製並儲存")
+    }
+
+    // The annotator's "Done" saves only; the clipboard is handled by PreviewClipboard.
+    func testCompleteWithoutCopySkipsClipboard() throws {
+        let (c, _, clip, fs) = make(action: .copyAndSave)
+        let r = try c.makeOutputSession(image: makeSolidImage(width: 50, height: 40), scale: 1)
+            .complete(annotations: [], copy: false)
+        XCTAssertTrue(clip.copied.isEmpty)
+        XCTAssertEqual(fs.files.count, 1)
+        XCTAssertFalse(r.copied)
+        XCTAssertEqual(r.message, "已儲存")
+    }
+
+    // Preview: copied when the annotator opens, kept in step with edits, cleared on close.
+    func testPreviewClipboardCopiesOnOpenAndFollowsEdits() throws {
+        let (c, _, clip, _) = make(action: .saveOnly)
+        let preview = c.makePreviewClipboard(image: makeSolidImage(width: 50, height: 40), scale: 2)
+        XCTAssertTrue(clip.copied.isEmpty)
+        try preview.update(annotations: [])
+        XCTAssertEqual(clip.copied.count, 1)
+        XCTAssertEqual(clip.scales, [2])
+        let rect = Annotation(tool: .rectangle, style: .default, points: [CGPoint(x: 1, y: 1), CGPoint(x: 11, y: 11)])
+        try preview.update(annotations: [rect])
+        XCTAssertEqual(clip.copied.count, 2)
+        try preview.update(annotations: [rect]) // unchanged: no re-copy
+        XCTAssertEqual(clip.copied.count, 2)
+        XCTAssertEqual(clip.clears, 0)
+        preview.release()
+        preview.release()
+        XCTAssertEqual(clip.clears, 1)
+        try preview.update(annotations: []) // ignored once released
+        XCTAssertEqual(clip.copied.count, 2)
     }
 
     // FR-10: cancel leaves no trace
