@@ -583,8 +583,17 @@ final class AnnotationWindowController: NSObject, NSWindowDelegate, NSTextFieldD
         window.makeKeyAndOrderFront(nil)
     }
 
-    /// What is drawn right now, for "save all and quit" (F-011 DEC-4).
-    var currentAnnotations: [Annotation] { canvas.document.annotations }
+    /// What is drawn right now, including text still being typed, for "save all and quit" (F-011 DEC-4).
+    func commitAnnotations() -> [Annotation] {
+        endText(commit: true)
+        return canvas.document.annotations
+    }
+
+    /// Closes without output, like Cancel (used once "save all" has saved this card).
+    func dismiss() { finish(done: false) }
+
+    /// The editor whose "+" last took the shared colour panel; only it may release the panel.
+    private static weak var colorPanelOwner: AnnotationWindowController?
 
     private var monitor: Any?
     private func installKeyMonitor() {
@@ -656,6 +665,7 @@ final class AnnotationWindowController: NSObject, NSWindowDelegate, NSTextFieldD
         panel.color = NSColor(srgbRed: c.red, green: c.green, blue: c.blue, alpha: c.alpha)
         panel.setTarget(self)
         panel.setAction(#selector(colorChanged(_:)))
+        Self.colorPanelOwner = self
         panel.orderFront(nil)
     }
     @objc private func colorChanged(_ panel: NSColorPanel) {
@@ -812,8 +822,9 @@ final class AnnotationWindowController: NSObject, NSWindowDelegate, NSTextFieldD
         clipboardPoll?.cancel()
         if canvas.session.isSelectingText { NSCursor.pop() }
         if let monitor { NSEvent.removeMonitor(monitor) }
-        if NSColorPanel.sharedColorPanelExists {
+        if Self.colorPanelOwner === self, NSColorPanel.sharedColorPanelExists {
             // The shared panel outlives this window; it must not keep messaging a closed controller.
+            // Another open editor that took the panel later keeps it.
             NSColorPanel.shared.setTarget(nil)
             NSColorPanel.shared.setAction(nil)
             if NSColorPanel.shared.isVisible { NSColorPanel.shared.close() }

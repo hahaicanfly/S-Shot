@@ -37,13 +37,6 @@ final class CaptureQueueTests: XCTestCase {
         XCTAssertFalse(q.canSaveOrDiscard(99))
     }
 
-    func testEditingIDs() {
-        var q = CaptureQueue()
-        let a = q.add(captured()), b = q.add(captured())
-        q.beginEditing(a)
-        XCTAssertEqual(q.editingIDs, [a])
-        XCTAssertEqual(q.items.filter { !$0.isEditing }.map(\.id), [b])
-    }
 }
 
 final class CardStackLayoutTests: XCTestCase {
@@ -164,6 +157,34 @@ final class CaptureCardOutputTests: XCTestCase {
         XCTAssertEqual(clip.copied.count, 1)
         try preview.update(annotations: [Annotation(tool: .rectangle, style: .default, points: [.zero, CGPoint(x: 5, y: 5)])])
         XCTAssertEqual(clip.copied.count, 1, "no syncing after release")
+    }
+
+    // Review W3: with several editors open, each one knows whether the clipboard still holds *its* image.
+    func testEachPreviewTracksItsOwnClipboardWrite() throws {
+        let (c, _, _) = make(action: .copyAndSave)
+        let a = c.makePreviewClipboard(image: makeSolidImage(width: 10, height: 10), scale: 1)
+        let b = c.makePreviewClipboard(image: makeSolidImage(width: 12, height: 12), scale: 1)
+        try a.update(annotations: [])
+        XCTAssertTrue(a.ownsClipboard)
+        try b.update(annotations: [])
+        XCTAssertFalse(a.ownsClipboard, "another editor wrote after A")
+        XCTAssertEqual(a.refreshStatus(), .replaced)
+        XCTAssertEqual(b.refreshStatus(), .copied)
+        try c.copy(CapturedImage(image: makeSolidImage(width: 8, height: 8), scale: 1)) // a new capture
+        XCTAssertEqual(b.refreshStatus(), .replaced)
+    }
+
+    func testPreviewDoesNotOwnBeforeItsFirstCopy() {
+        let (c, _, _) = make(action: .copyAndSave)
+        XCTAssertFalse(c.makePreviewClipboard(image: makeSolidImage(width: 10, height: 10), scale: 1).ownsClipboard)
+    }
+
+    // Review W2: a non-RGB capture still gets a thumbnail (a nil result used to be retried forever).
+    func testThumbnailOfAGrayImage() throws {
+        let ctx = try XCTUnwrap(CGContext(data: nil, width: 800, height: 400, bitsPerComponent: 8, bytesPerRow: 0,
+                                          space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue))
+        let thumb = try XCTUnwrap(ImageThumbnail.make(try XCTUnwrap(ctx.makeImage()), maxPixels: 200))
+        XCTAssertEqual(thumb.width, 200)
     }
 
     func testThumbnailIsDownscaled() throws {

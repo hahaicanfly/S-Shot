@@ -24,7 +24,6 @@ public struct CaptureQueue: Sendable {
 
     public var isEmpty: Bool { items.isEmpty }
     public var count: Int { items.count }
-    public var editingIDs: [Int] { items.filter(\.isEditing).map(\.id) }
 
     @discardableResult
     public mutating func add(_ captured: CapturedImage) -> Int {
@@ -143,11 +142,18 @@ public enum ImageThumbnail {
         let s = CGFloat(maxPixels) / CGFloat(longer)
         let w = max(1, Int((CGFloat(image.width) * s).rounded())), h = max(1, Int((CGFloat(image.height) * s).rounded()))
         guard let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0,
-                                  space: image.colorSpace ?? CGColorSpace(name: CGColorSpace.sRGB)!,
+                                  space: rgbSpace(of: image),
                                   bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
         ctx.interpolationQuality = .high
         ctx.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
         return ctx.makeImage()
+    }
+
+    /// The image's own space when it is RGB (keeps P3 captures faithful), otherwise sRGB: an RGBA
+    /// context cannot be made in a grey or CMYK space.
+    private static func rgbSpace(of image: CGImage) -> CGColorSpace {
+        if let space = image.colorSpace, space.model == .rgb { return space }
+        return CGColorSpace(name: CGColorSpace.sRGB)!
     }
 }
 

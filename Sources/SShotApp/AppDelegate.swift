@@ -246,7 +246,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let thumb = await Task.detached(priority: .userInitiated) { ImageThumbnail.make(image, maxPixels: 400) }.value
             thumbnailsInFlight.remove(item.id)
             guard queue.item(item.id) != nil else { return }
-            thumbnails[item.id] = thumb
+            thumbnails[item.id] = thumb ?? image // never retry a failed thumbnail (review W2)
             refreshCards()
         }
     }
@@ -288,9 +288,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                                                     preferences: store.load().annotation) { [weak self] annotations in
             guard let self else { return false }
             do {
-                // The clipboard already holds the result, so "Done" only saves (per the output action).
-                let result = try session.complete(annotations: annotations, copy: false)
-                if result.savedURL != nil { self.didOutput(result) }
+                // The clipboard usually holds the result already; copy again only if a newer capture,
+                // another editor or another app has replaced it since (review W1).
+                let result = try session.complete(annotations: annotations, copy: !preview.ownsClipboard)
+                if result.savedURL != nil || result.copied { self.didOutput(result) }
                 self.queue.remove(id)
                 return true
             } catch {
@@ -341,11 +342,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func saveAll() -> Bool {
         for item in queue.items {
             do {
-                let url = try coordinator.save(item.captured, annotations: editors[item.id]?.currentAnnotations ?? [])
+                let url = try coordinator.save(item.captured, annotations: editors[item.id]?.commitAnnotations() ?? [])
                 var recents = recentsStore.load()
                 recents.add(url)
                 recentsStore.save(recents)
                 queue.remove(item.id)
+                // If a later save fails and quitting is cancelled, this editor's Done must not save again.
+                editors[item.id]?.dismiss()
             } catch {
                 refreshCards()
                 showError("儲存失敗,已取消結束:\(error.localizedDescription)")

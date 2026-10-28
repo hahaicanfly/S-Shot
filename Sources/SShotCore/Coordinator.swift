@@ -12,10 +12,14 @@ public protocol Clipboard {
     func copy(_ image: CGImage, scale: CGFloat) throws
     /// False once something else has been written to the clipboard after our last copy.
     var ownsContents: Bool { get }
+    /// Changes with every write (the pasteboard's change count), so a writer can tell whether
+    /// the clipboard still holds what *it* wrote.
+    var changeToken: Int { get }
 }
 
 extension Clipboard {
     public var ownsContents: Bool { true }
+    public var changeToken: Int { 0 }
 }
 
 /// A captured image plus the backing scale of the display it came from (pixels per point).
@@ -238,6 +242,8 @@ public final class PreviewClipboard {
     private let clipboard: Clipboard
     private var lastAnnotations: [Annotation]?
     private var released = false
+    /// `Clipboard.changeToken` right after this preview's last write.
+    private var token: Int?
     /// What the annotator's status bar shows; nil until the first copy attempt.
     public private(set) var status: ClipboardStatus?
 
@@ -255,13 +261,20 @@ public final class PreviewClipboard {
             throw error
         }
         lastAnnotations = annotations
+        token = clipboard.changeToken
         status = annotations.isEmpty ? .copied : .updated
+    }
+
+    /// True while the clipboard still holds this preview's last write — not another app's, another
+    /// editor's or a newer capture's (F-011 review W1/W3).
+    public var ownsClipboard: Bool {
+        token != nil && clipboard.ownsContents && clipboard.changeToken == token
     }
 
     /// Re-checks ownership: a copy that something else has since overwritten becomes `.replaced`.
     @discardableResult
     public func refreshStatus() -> ClipboardStatus? {
-        if status == .copied || status == .updated, !clipboard.ownsContents { status = .replaced }
+        if status == .copied || status == .updated, !ownsClipboard { status = .replaced }
         return status
     }
 

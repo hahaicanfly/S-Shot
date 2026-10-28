@@ -36,11 +36,14 @@ final class FakeClipboard: Clipboard {
     var shouldFail = false
     var owned = true
     var ownsContents: Bool { owned }
+    /// Like the pasteboard's change count: bumped by every write.
+    private(set) var changeToken = 0
     func copy(_ image: CGImage, scale: CGFloat) throws {
         if shouldFail { throw Failure() }
         copied.append(image)
         scales.append(scale)
         owned = true // like the pasteboard: our write makes us the owner again
+        changeToken += 1
     }
 }
 

@@ -142,4 +142,5 @@ final class SystemClipboard: Clipboard {
     }
 
     var ownsContents: Bool { ownedChangeCount == NSPasteboard.general.changeCount }
+    var changeToken: Int { NSPasteboard.general.changeCount }
 }

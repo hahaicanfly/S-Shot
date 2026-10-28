@@ -64,6 +64,7 @@ final class CardStackController {
     /// Replaces the cards; `screen` (when given) moves the stack to that display.
     func update(_ cards: [CardModel], on screen: NSScreen? = nil) {
         if let screen { self.screen = screen }
+        let added = !Set(cards.map(\.id)).isSubset(of: Set(self.cards.map(\.id)))
         self.cards = cards
         let ids = Set(cards.map(\.id))
         for (id, view) in views where !ids.contains(id) {
@@ -79,8 +80,11 @@ final class CardStackController {
             expanded = false
             return
         }
-        if cards.count == 1 { expanded = false }
-        layout(animated: panel.isVisible)
+        if cards.count == 1 {
+            expanded = false
+            hoverTask?.cancel()
+        }
+        layout(animated: panel.isVisible, scrollToNewest: added)
         if !panel.isVisible {
             panel.orderFrontRegardless()
             CaptureExclusions.windowIDs.insert(CGWindowID(panel.windowNumber))
@@ -104,12 +108,16 @@ final class CardStackController {
         hoverTask = Task { [weak self] in
             try? await Task.sleep(for: want ? CardStackLayout.expandDelay : CardStackLayout.collapseDelay)
             guard let self, !Task.isCancelled else { return }
-            self.expanded = want
-            self.layout(animated: true)
+            self.expanded = want && self.cards.count > 1 // a card may have gone while waiting
+            self.layout(animated: true, scrollToNewest: true)
         }
     }
 
-    private func layout(animated: Bool) {
+    /// `scrollToNewest` only when a card is added or the stack opens/closes, so a refresh (thumbnail
+    /// ready, card being edited) keeps the user's scroll position.
+    private func layout(animated: Bool, scrollToNewest: Bool) {
+        // The capture's screen may have been unplugged since.
+        if let s = screen, !NSScreen.screens.contains(s) { screen = nil }
         let visible = (screen ?? SCKEngine.screenUnderMouse()).visibleFrame
         let sizes = cards.map { CardStackLayout.cardSize(forImage: $0.imageSize) }
         let frames = expanded
@@ -152,7 +160,7 @@ final class CardStackController {
             }
         }
         scrollView.hasVerticalScroller = frames.scrolls
-        scrollView.contentView.scroll(to: .zero) // the newest card sits at the bottom
+        if scrollToNewest || !frames.scrolls { scrollView.contentView.scroll(to: .zero) } // newest at the bottom
     }
 }
 
