@@ -2,12 +2,12 @@
 
 | Field | Value |
 |------|-----|
-| Status | in_progress |
+| Status | review |
 | Owner Agent | tech-lead |
 | Branch | feat/ui-polish(從本機 master e05c59d 切出;見 DEC-1) |
 | Created | 2026-10-28 |
 | Last Updated | 2026-10-28 |
-| Linked PR | 待開 |
+| Linked PR | 無(DEC-9:本機合併) |
 
 ## 1. Goal
 依 2026-10-28 的 UI 審視提案(A–G 共 7 項)優化 S-Shot 的介面與操作體驗,分 3 批交付;每批都經「線框 → 評議 → 實作」三階段,使用者 OK 才進下一階段。
@@ -78,8 +78,8 @@ Scope Baseline: target user=S-Shot 使用者 / success metric=3 批 acceptance �
 21. [x] build/test/打包;MANUAL-CHECKLIST 新增批次 3 項目 → 使用者實機確認 → commit
 
 ### 收尾
-22. [ ] fresh-context code-reviewer 審查全部 diff,處理 Blocker/Warning
-23. [ ] 更新 SPEC、TECHNICAL-REFERENCE;使用者決定是否開 PR(push 前須同意)
+22. [x] fresh-context code-reviewer 審查全部 diff,處理 Blocker/Warning(0 Blocker;3 Warning 已修,見 Progress Log)
+23. [x] 更新 SPEC、TECHNICAL-REFERENCE(已完成:Spec v1.2);使用者決定不開 PR,本機 fast-forward 合併回 master(DEC-9)
 
 ## 5. Verification Strategy
 ```acceptance
@@ -104,6 +104,8 @@ branch: python3 scripts/execplan-lint.py docs/plans/active/F-010-ui-polish.md
 - [2026-10-28] tech-lead 使用者選批次 3 方向 1(DEC-8),進入 Phase 3 TDD
 - [2026-10-28] tech-lead 批次 3 步驟 18–20 完成:`SelectionStateMachine` 調整狀態(`SelectionHandle`/`SelectionHit`/`hitTest`/`confirm`/`hint`/`pointerLabel`,clamp 至螢幕聯集、過小還原、框外單點保留)、`PixelColor.hex`(sRGB);Overlay 暗化 45%、內外描邊、把手、游標、`HintBar`(含 ✓ 截取,避開選單列/Dock 與選取框)、放大鏡座標 + HEX;設定頁 `SettingsModel`(@Observable 共用)+ `SettingsTabsController` 工具列三分頁,衝突警告獨立一行;測試 213/213(+15);release 建置無警告;MANUAL-CHECKLIST #3 預期更新、新增 #73–#83 待實機確認
 - [2026-10-28] tech-lead 使用者回報 #73–#83 實機全數 OK;批次 3 commit,進入收尾(步驟 22–23)
+- [2026-10-28] tech-lead fresh-context code-reviewer:0 Blocker / 3 Warning / 5 Suggestion,build+test PASS。已修:W1 雙擊確認後游標殘留 closedHand(Overlay `down` 先 return)、W2 HUD 縮圖改 `CGImageSourceCreateThumbnailAtIndex` 於背景解碼、W3 關窗時清除 NSColorPanel target/action;S1 輪詢 Task `guard let self` 且重複 show 先取消、S2 HUD 淡出中的面板在新提示出現時立即移除、S5 `SelectionStateMachine` 文件註解歸位。未處理(非阻擋,留待日後):S3 `PixelColor.hex` 每次重繪取樣的效能未量測、S4 大型畫布 layer 記憶體未量測/自訂色無選中指示/`SwatchButton` 無輔助標籤。SPEC 升 v1.2(FR-1/4/22/26 修訂、FR-32~35)、TECHNICAL-REFERENCE 同步。測試 213/213,release 建置無警告
+- [2026-10-28] tech-lead 使用者指示「尚未 commit 檔案都 commit,直接把開發分支合併回 master」:commit 審查修正、SESSION-HANDOFF.md 與 docs/Gemini_Generated_Image_*.jpeg,本機 fast-forward 合併 master(未 push)
 
 ## 7. Decision Log
 - DEC-1: 使用者選擇「先在本機把 feat/preview-clipboard 合併進 master(不 push)再切分支」。本機 master 因此領先 origin/master 1 個 commit,`feat/preview-clipboard` 分支仍在;push 或開 PR 前須與使用者確認處理方式(刪除該分支、或先為它開 PR)。
@@ -112,6 +114,8 @@ branch: python3 scripts/execplan-lint.py docs/plans/active/F-010-ui-polish.md
 - DEC-3 (2026-10-28): 批次 1 Phase 1 線框已經使用者 OK(未回答 3 個小問題,採預設:顯示「剪貼簿已被取代」、延時秒數不記憶預設 3 秒、「只複製」的 HUD 不放縮圖)。Phase 2 評議已提出 3 方案,推薦方案 1,**使用者尚未擇一**。
 
 - DEC-4 (2026-10-28): 使用者選定批次 1 方案 1(精簡)。方案 2/3 的原始細節未存檔,接手 session 依名稱重建後再請使用者擇一。
+
+- DEC-9 (2026-10-28): 使用者指示所有未 commit 檔案一併 commit,不開 PR,直接在本機把 `feat/ui-polish` fast-forward 合併回 master;未 push。審查修正(#60、#76 相關)未經使用者實機重測即合併。
 
 ### 批次 1 設計規格(Phase 1 線框 + Phase 2 方案 1,已確認)
 **標註視窗**:標題 `S-Shot 標註 — W × H`;畫布加外框與陰影;底部新增狀態列——左:剪貼簿狀態(靜態圖示+文字,三態:已複製到剪貼簿 / 已更新(含標註) 不閃爍,僅以靜態文字呈現 / 剪貼簿已被其他內容取代 以警示色);右:`[適合視窗][100%]` 與目前縮放比例。尺寸只放標題列,不在狀態列重複。
@@ -144,4 +148,4 @@ branch: python3 scripts/execplan-lint.py docs/plans/active/F-010-ui-polish.md
 ## 9. Handoff Manifest
 - Next agent: tech-lead
 - Required reading before resuming: `CLAUDE.md`、本檔、`.claude/uiux/WORKFLOW.md`、`docs/specs/SPEC-sshot.md`
-- Current state marker: 收尾中(fresh-context code review)
+- Current state marker: [HUMAN_ATTENTION_REQUIRED: post-merge-decisions](push、`feat/preview-clipboard`/`feat/ui-polish` 分支刪除、歸檔 F-006~F-010 需使用者決定)
