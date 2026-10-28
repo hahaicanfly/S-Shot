@@ -68,7 +68,6 @@ final class StatusPresentationTests: XCTestCase {
     func testClipboardOwnershipDefaultsToTrue() {
         final class Minimal: Clipboard {
             func copy(_ image: CGImage, scale: CGFloat) throws {}
-            func clear() {}
         }
         XCTAssertTrue(Minimal().ownsContents)
     }

@@ -8,7 +8,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let recentsStore = RecentCapturesStore()
     private let recentsMenu = NSMenu()
     private let settingsWindow = SettingsWindowController()
-    private var annotator: AnnotationWindowController?
+    /// Captures waiting on their preview cards, and the annotation window of each card being edited (F-011).
+    private var queue = CaptureQueue()
+    private var editors: [Int: AnnotationWindowController] = [:]
+    private let cards = CardStackController()
     private var capturing = false
     private var captureItems: [CaptureMode: NSMenuItem] = [:]
     private let delayedItem = NSMenuItem(title: "延時截圖", action: nil, keyEquivalent: "")
@@ -28,6 +31,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         HotkeyManager.shared.apply(store.load().hotkeys)
         refreshShortcuts(store.load().hotkeys)
+        cards.onEdit = { [weak self] id in self?.editCard(id) }
+        cards.onSave = { [weak self] id in self?.saveCard(id) }
+        cards.onDiscard = { [weak self] id in self?.discardCard(id) }
     }
 
     private func buildMenu() -> NSMenu {
@@ -173,8 +179,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
+    /// Only one selection overlay at a time; open annotation windows no longer block capturing (F-011).
     private func startCapture(_ mode: CaptureMode, delay: Int = 0) {
-        guard !capturing, annotator == nil else { return }
+        guard !capturing else { return }
         capturing = true
         Task { @MainActor in
             defer {
@@ -188,7 +195,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     self?.showCountdown(n > 0 ? n : nil) // 0 = done: restore the icon before capturing
                 }) else { return }
                 if store.load().skipAnnotation, outputDirectly(captured) { return }
-                showAnnotator(captured.image, scale: captured.scale)
+                addCard(captured)
             } catch CaptureError.permissionDenied {
                 _ = CGRequestScreenCaptureAccess()
                 showPermissionAlert()
@@ -198,29 +205,93 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
-    /// FR-25 "skip annotation". Returns false on failure so the caller opens the annotator to retry.
+    /// FR-25 "skip annotation". Returns false on failure so the caller keeps the capture as a card.
     private func outputDirectly(_ captured: CapturedImage) -> Bool {
         do {
             didOutput(try coordinator.makeOutputSession(image: captured.image, scale: captured.scale).complete(annotations: []))
             return true
         } catch {
-            showError("輸出失敗,已開啟標註視窗以便重試:\(error.localizedDescription)")
+            showError("輸出失敗,已保留為預覽卡片以便重試:\(error.localizedDescription)")
             return false
         }
     }
 
-    private func showAnnotator(_ image: CGImage, scale: CGFloat) {
+    // MARK: Preview cards (F-011)
+
+    /// DEC-1: the new capture goes to the clipboard at once; DEC-7: the stack moves to the capture's screen.
+    private func addCard(_ captured: CapturedImage) {
+        queue.add(captured)
+        do { try coordinator.copy(captured) } catch {
+            HUD.shared.show("複製到剪貼簿失敗:\(error.localizedDescription)", kind: .failure)
+        }
+        refreshCards(on: SCKEngine.screenUnderMouse())
+    }
+
+    private func refreshCards(on screen: NSScreen? = nil) {
+        cards.update(queue.items.map { item in
+            CardModel(id: item.id, imageSize: CGSize(width: item.image.width, height: item.image.height),
+                      thumbnail: thumbnails[item.id], isEditing: item.isEditing)
+        }, on: screen)
+        thumbnails = thumbnails.filter { id, _ in queue.item(id) != nil }
+        for item in queue.items where thumbnails[item.id] == nil { makeThumbnail(item) }
+    }
+
+    /// Cards draw a downscaled copy, made off the main thread (DEC-8).
+    private var thumbnails: [Int: CGImage] = [:]
+    private var thumbnailsInFlight: Set<Int> = []
+    private func makeThumbnail(_ item: PendingCapture) {
+        guard thumbnailsInFlight.insert(item.id).inserted else { return }
+        let image = item.image
+        Task { @MainActor in
+            let thumb = await Task.detached(priority: .userInitiated) { ImageThumbnail.make(image, maxPixels: 400) }.value
+            thumbnailsInFlight.remove(item.id)
+            guard queue.item(item.id) != nil else { return }
+            thumbnails[item.id] = thumb
+            refreshCards()
+        }
+    }
+
+    private func editCard(_ id: Int) {
+        if let editor = editors[id] { return editor.focus() }
+        guard let item = queue.item(id), queue.beginEditing(id) else { return }
+        showAnnotator(for: item)
+        refreshCards()
+    }
+
+    /// DEC-5: always saves, then the card goes away; on failure the card stays for another try.
+    private func saveCard(_ id: Int) {
+        guard queue.canSaveOrDiscard(id), let item = queue.item(id) else { return }
+        do {
+            let url = try coordinator.save(item.captured)
+            queue.remove(id)
+            refreshCards()
+            didOutput(OutputResult(savedURL: url, copied: false))
+        } catch {
+            HUD.shared.show("儲存失敗:\(error.localizedDescription)", kind: .failure)
+        }
+    }
+
+    private func discardCard(_ id: Int) {
+        guard queue.canSaveOrDiscard(id) else { return }
+        queue.remove(id)
+        refreshCards()
+    }
+
+    /// DEC-3: Done outputs per the after-Done action and removes the card; Cancel keeps the card.
+    private func showAnnotator(for item: PendingCapture) {
+        let (id, image, scale) = (item.id, item.image, item.scale)
         let session = coordinator.makeOutputSession(image: image, scale: scale)
-        // The clipboard follows the annotator while it is open and is cleared when it closes.
+        // The clipboard follows this annotator while it is open; closing leaves it as it is (DEC-1).
         let preview = coordinator.makePreviewClipboard(image: image, scale: scale)
         syncPreview(preview, [])
         let controller = AnnotationWindowController(image: image, scale: scale,
                                                     preferences: store.load().annotation) { [weak self] annotations in
             guard let self else { return false }
             do {
-                // "Done" only saves (per the output action); the clipboard is cleared on close.
+                // The clipboard already holds the result, so "Done" only saves (per the output action).
                 let result = try session.complete(annotations: annotations, copy: false)
                 if result.savedURL != nil { self.didOutput(result) }
+                self.queue.remove(id)
                 return true
             } catch {
                 self.showError("輸出失敗(視窗保留,重試只會補做失敗的步驟):\(error.localizedDescription)")
@@ -234,7 +305,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         controller.onClose = { [weak self] in
             preview.release()
-            self?.annotator = nil
+            guard let self else { return }
+            self.editors[id] = nil
+            self.queue.endEditing(id)
+            self.refreshCards()
         }
         controller.onPreferencesChange = { [store] p in
             var s = store.load()
@@ -242,8 +316,43 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             s.annotation = p
             store.save(s)
         }
-        annotator = controller
+        editors[id] = controller
         controller.show()
+    }
+
+    // MARK: Quit (F-011 DEC-4)
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard let prompt = QuitPrompt.make(pending: queue.count) else { return .terminateNow }
+        NSApp.activate(ignoringOtherApps: true)
+        let alert = NSAlert()
+        alert.messageText = prompt.message
+        alert.informativeText = prompt.informative
+        prompt.buttons.forEach { alert.addButton(withTitle: $0) }
+        let index = alert.runModal().rawValue - NSApplication.ModalResponse.alertFirstButtonReturn.rawValue
+        switch QuitPrompt.choice(forButtonIndex: index) {
+        case .quit: return .terminateNow
+        case .cancel: return .terminateCancel
+        case .saveAllAndQuit: return saveAll() ? .terminateNow : .terminateCancel
+        }
+    }
+
+    /// Saves every card, with the annotations of open editors; stops at the first failure.
+    private func saveAll() -> Bool {
+        for item in queue.items {
+            do {
+                let url = try coordinator.save(item.captured, annotations: editors[item.id]?.currentAnnotations ?? [])
+                var recents = recentsStore.load()
+                recents.add(url)
+                recentsStore.save(recents)
+                queue.remove(item.id)
+            } catch {
+                refreshCards()
+                showError("儲存失敗,已取消結束:\(error.localizedDescription)")
+                return false
+            }
+        }
+        return true
     }
 
     private func syncPreview(_ preview: PreviewClipboard, _ annotations: [Annotation]) {

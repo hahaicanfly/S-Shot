@@ -34,7 +34,6 @@ final class FakeClipboard: Clipboard {
     var copied: [CGImage] = []
     var scales: [CGFloat] = []
     var shouldFail = false
-    var clears = 0
     var owned = true
     var ownsContents: Bool { owned }
     func copy(_ image: CGImage, scale: CGFloat) throws {
@@ -43,7 +42,6 @@ final class FakeClipboard: Clipboard {
         scales.append(scale)
         owned = true // like the pasteboard: our write makes us the owner again
     }
-    func clear() { clears += 1 }
 }
 
 final class FakeEngine: CaptureEngine, @unchecked Sendable {
@@ -367,7 +365,8 @@ final class CaptureCoordinatorTests: XCTestCase {
         XCTAssertEqual(r.message, "已儲存")
     }
 
-    // Preview: copied when the annotator opens, kept in step with edits, cleared on close.
+    // Preview: copied when the annotator opens and kept in step with edits; since F-011 (DEC-1)
+    // closing stops the syncing but leaves the clipboard as it is.
     func testPreviewClipboardCopiesOnOpenAndFollowsEdits() throws {
         let (c, _, clip, _) = make(action: .saveOnly)
         let preview = c.makePreviewClipboard(image: makeSolidImage(width: 50, height: 40), scale: 2)
@@ -380,10 +379,8 @@ final class CaptureCoordinatorTests: XCTestCase {
         XCTAssertEqual(clip.copied.count, 2)
         try preview.update(annotations: [rect]) // unchanged: no re-copy
         XCTAssertEqual(clip.copied.count, 2)
-        XCTAssertEqual(clip.clears, 0)
         preview.release()
         preview.release()
-        XCTAssertEqual(clip.clears, 1)
         try preview.update(annotations: []) // ignored once released
         XCTAssertEqual(clip.copied.count, 2)
     }

@@ -10,21 +10,21 @@
 |---|------|------|------|------|------|
 | 1 | FR-4 | 啟動 App | 選單列出現相機圖示,Dock 無圖示 | — | [ ] |
 | 2 | FR-6 | 首次截圖 | 跳出權限引導;允許後重開 App 可截圖 | — | [ ] |
-| 3 | FR-1 | 選單 > 區域截圖,拖曳 | 十字游標,選取框即時顯示;放開後進入調整狀態(F-010),按 Enter 後開啟標註視窗 | — | [ ] |
+| 3 | FR-1 | 選單 > 區域截圖,拖曳 | 十字游標,選取框即時顯示;放開後進入調整狀態(F-010),按 Enter 後右下角出現預覽卡片(F-011),按 Edit 開啟標註視窗 | — | [ ] |
 | 4 | FR-1 | 區域截圖按 Esc / 拖曳小於 4px | 取消,無視窗、無檔案 | SelectionStateMachineTests | [ ] |
-| 5 | FR-2 | 全螢幕截圖(多螢幕時游標所在螢幕) | 標註視窗顯示整個螢幕 | — | [ ] |
+| 5 | FR-2 | 全螢幕截圖(多螢幕時游標所在螢幕) | 預覽卡片 Edit 後,標註視窗顯示整個螢幕 | — | [ ] |
 | 6 | FR-3 | 視窗截圖,移動滑鼠 | 藍色高亮游標下視窗,點擊後擷取該視窗 | SelectionStateMachineTests (hover) | [ ] |
 | 7 | FR-7/8 | 畫筆、箭頭、矩形、換顏色與線寬 | 繪製符合選擇 | — | [ ] |
 | 8 | FR-9 | ⌘Z / ⌘⇧Z 與按鈕 | 撤銷/重做正確 | AnnotationDocumentTests, AnnotatorKeymapTests | [ ] |
-| 9 | FR-10 | 按「完成」 | 剪貼簿可貼上標註後圖片;檔案出現在存檔資料夾 | CaptureCoordinatorTests | [ ] |
-| 10 | FR-10 | 按「取消」或關閉視窗 | 剪貼簿不變,無新檔案 | CaptureCoordinatorTests.testCancelProducesNothing | [ ] |
+| 9 | FR-10 | 從卡片 Edit,畫標註後按「完成」 | 剪貼簿可貼上標註後圖片;檔案出現在存檔資料夾;該卡片消失(F-011) | CaptureCoordinatorTests | [ ] |
+| 10 | FR-10 | 從卡片 Edit 後按「取消」或關閉視窗 | 無新檔案;卡片仍在(F-011 DEC-3);剪貼簿保留截圖(F-011 DEC-1,不再清除) | CaptureCoordinatorTests.testCancelProducesNothing | [ ] |
 | 11 | FR-12/13 | 檢查 ~/Pictures/S-Shot | 資料夾自動建立,檔名 `S-Shot yyyy-MM-dd HH.mm.ss.png` | FileNamerTests, ScreenshotSaverTests | [ ] |
 | 12 | FR-14 | Retina 螢幕全螢幕截圖 | 檔案像素等於螢幕實際像素 | RenderingTests, RegionComposerTests | [ ] |
 | 13 | FR-11 | 設定切 JPG 後截圖 | 輸出 .jpg | ScreenshotSaverTests.testJpgSetting | [ ] |
 | 14 | FR-5 | 設定改快捷鍵;設為 ⌘⇧3 | 新快捷鍵生效;⌘⇧3/4/5 顯示衝突警告;重複顯示重複警告 | SettingsTests, HotkeyRegistryTests | [ ] |
 | 15 | FR-15 | 結束並重開 App | 設定保留 | SettingsTests.testRoundTrip | [ ] |
 | 16 | NFR-2 | 快捷鍵到選取介面 | 體感 < 300ms | — | [ ] |
-| 17 | FR-10 | 標註視窗按 Esc | 視窗關閉,剪貼簿不變,無新檔案 | AnnotatorKeymapTests (Esc) | [ ] |
+| 17 | FR-10 | 標註視窗按 Esc | 視窗關閉,無新檔案,卡片仍在,剪貼簿保留截圖(F-011) | AnnotatorKeymapTests (Esc) | [ ] |
 | 18 | NFR-2 | 4K/5K 螢幕全螢幕截圖後快速拖曳畫筆 | 筆劃跟手,無明顯延遲 | — | [ ] |
 | 19 | FR-3/14 | 混合縮放多螢幕(Retina + 外接 1x):在另一螢幕上做視窗截圖 | 輸出像素 = 視窗大小 × 該螢幕縮放;標註線寬視覺一致 | SelectionGeometryTests, RegionComposerTests | [ ] |
 | 20 | FR-5 | 設定頁錄製快捷鍵,按下目前已使用的同一組合 | 可錄回;錄製結束後全域快捷鍵仍可用 | HotkeyRegistryTests (suspend/resume) | [ ] |
@@ -44,7 +44,7 @@
 | 34 | FR-1/22 | 區域截圖,移動滑鼠並拖曳 | 背景畫面凍結;游標旁有放大鏡;選框下方顯示「寬 × 高」(輸出像素) | SelectionStateMachineTests | [ ] |
 | 35 | FR-27 | 多螢幕(最好一台 Retina + 一台 1x):從一個螢幕拖曳到另一個 | 輸出包含兩邊內容、位置正確,解析度以較高縮放輸出;螢幕間空白處為黑色 | RegionComposerTests | [ ] |
 | 36 | FR-26 | 選單 > 延時截圖 > 區域 3 秒:選範圍後打開一個下拉選單 | 選單列圖示依序顯示 3、2、1 後恢復相機圖示;輸出是倒數結束時的畫面(含下拉選單) | CaptureCoordinatorTests (delay) | [ ] |
-| 37 | FR-25 | 設定切「只複製」「只儲存」各截一張;再開「跳過標註」截一張 | 只複製:無新檔;只儲存:剪貼簿不變;跳過標註:不開標註視窗,直接輸出並出現提示 | CaptureCoordinatorTests (action) | [ ] |
+| 37 | FR-25 | 設定切「只複製」「只儲存」各截一張;再開「跳過標註」截一張 | 只複製:無新檔;只儲存:剪貼簿不變;跳過標註:不建卡片、不開標註視窗,直接輸出並出現提示(F-011 DEC-5) | CaptureCoordinatorTests (action) | [ ] |
 | 38 | FR-23 | 連續存 3 張 → 選單「最近截圖」→ 點一項;刪除其中一個檔案再開選單 | 最新在上;點擊於 Finder 選取;已刪除的項目消失 | RecentCapturesTests | [ ] |
 | 39 | FR-24 | 設定開「視窗截圖包含陰影」,PNG 格式做視窗截圖 | 輸出含視窗陰影與透明背景,視窗本體未被縮小 [UNCONFIRMED: SCContentFilter.contentRect 是否含陰影範圍] | — | [ ] |
 | 40 | FR-28 | 設定開「開機時自動啟動」,登出再登入 | 「系統設定 > 一般 > 登入項目」出現 S-Shot 並自動啟動;若無法註冊,設定頁顯示原因 | — | [ ] |
@@ -91,5 +91,17 @@
 | 81 | F-010 C | 視窗截圖模式 | 提示條為「點選要截取的視窗・Esc 取消」,無把手、無截取鈕;點擊視窗直接截取 | SelectionAdjustTests (hints) | [x] |
 | 82 | F-010 E | 開設定,依序點「一般」「截圖」「快捷鍵」 | 工具列有齒輪/相機/鍵盤三個分頁;視窗高度隨內容動畫調整、寬度固定;各設定與改版前相同且修改後立即生效 | — | [x] |
 | 83 | F-010 E | 在「快捷鍵」把區域截圖設成 ⌘⇧4;再把全螢幕設成同一組;切到「一般」改完成後動作再切回 | 衝突警告以獨立一行(含警示圖示)完整顯示;跨分頁修改不會互相覆蓋;「恢復預設快捷鍵」有效 | SettingsAnnotationRenderingTests (HotkeyConflicts) | [x] |
+| 84 | F-011 | 區域截一張 | 截圖所在螢幕右下角(避開 Dock)出現單張預覽卡片,縮圖完整不裁切;剪貼簿立即可貼上該截圖;不開標註視窗、不搶目前 App 的焦點 | CaptureCardOutputTests (copy), CardStackLayoutTests | [x] |
+| 85 | F-011 | 滑鼠移到卡片上 | 縮圖變暗,中央出現 Edit(強調色)與 Save,左上角出現 ✕;移開後恢復;滑鼠提示文字正確 | — | [x] |
+| 86 | F-011 | 連續截 4 張(含一次延時截圖) | 每次都能截;卡片疊成一疊,最新在最前、最多露出 3 層並顯示張數「4」;剪貼簿為最後一張;截圖畫面中不會出現卡片本身 | CaptureQueueTests, CardStackLayoutTests (collapsed) | [x] |
+| 87 | F-011 | 滑鼠移入堆疊停一下,再移出 | 約 0.15 秒後向上展開成一列,最新那張留在原位;移出約 0.5 秒後收回;只擦過不會閃動 | CardStackLayoutTests (expanded) | [x] |
+| 88 | F-011 | 展開後對中間一張按 Save、另一張按 ✕ | Save:存檔、出現含縮圖的 HUD、加入「最近截圖」、該卡片消失;✕:卡片消失、無檔案;其他卡片不受影響 | CaptureCardOutputTests (save), CaptureQueueTests | [x] |
+| 89 | F-011 | 設定「只複製」後對卡片按 Save | 仍會存檔(Save 一律存檔) | CaptureCardOutputTests (ignores action) | [x] |
+| 90 | F-011 | 對一張卡片按 Edit;標註視窗開著時再截一張;回來看卡片 | 能在編輯中繼續截圖;被編輯的卡片顯示「✎ 編輯中」,按鈕變「前往視窗」(按下把視窗帶到前面),Save 與 ✕ 停用 | CaptureQueueTests (editing) | [x] |
+| 91 | F-011 | 兩張卡片各自 Edit,同時開兩個標註視窗分別完成/取消 | 兩個視窗互不干擾;完成的那張卡片消失並依設定輸出,取消的那張卡片恢復一般狀態 | CaptureQueueTests | [x] |
+| 92 | F-011 | 堆疊 10 張以上後展開 | 展開列超過螢幕高度時可捲動,一開始顯示最新幾張 | CardStackLayoutTests (scrolls) | [x] |
+| 93 | F-011 | 有 2 張卡片(其中一張編輯中並畫了標註)時,選單「結束 S-Shot」→ 分別試「取消」「全部儲存後結束」;再重開截一張後選「直接結束」 | 出現「還有 2 張截圖尚未處理」;取消:App 不結束;全部儲存:兩張都存檔(編輯中那張含標註)後結束;直接結束:不存檔直接結束 | QuitPromptTests, CaptureCardOutputTests (annotations) | [x] |
+| 94 | F-011 | 存檔資料夾設為無寫入權限的位置,按卡片 Save | 出現紅色失敗 HUD,卡片保留;改回後再按 Save 成功 | CaptureCardOutputTests (failure) | [x] |
+| 95 | F-011 | 在副螢幕截圖;切換到全螢幕 App 或其他桌面空間 | 卡片移到副螢幕右下角;在全螢幕 App / 其他空間仍看得到卡片;淺色/深色模式皆清楚 | CardStackLayoutTests (origin) | [x] |
 
 已知限制:錄影 / GIF 未支援(⌥⇧5 保留);視窗截圖預設無快捷鍵。

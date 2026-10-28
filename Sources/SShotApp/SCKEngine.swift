@@ -97,12 +97,15 @@ final class SCKEngine: CaptureEngine, Sendable {
     private func captureDisplay(_ id: CGDirectDisplayID, scale: CGFloat) async throws -> CGImage {
         let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
         guard let display = content.displays.first(where: { $0.displayID == id }) else { throw EngineError.displayNotFound }
+        // F-011: S-Shot's own preview cards never end up in a capture (or in the frozen frame).
+        let excludedIDs = await MainActor.run { CaptureExclusions.windowIDs }
+        let excluded = content.windows.filter { excludedIDs.contains($0.windowID) }
         let size = SelectionGeometry.pixelSize(for: CGSize(width: display.width, height: display.height), scale: scale)
         let cfg = SCStreamConfiguration()
         cfg.width = size.width
         cfg.height = size.height
         cfg.showsCursor = false
-        return try await SCScreenshotManager.captureImage(contentFilter: SCContentFilter(display: display, excludingWindows: []),
+        return try await SCScreenshotManager.captureImage(contentFilter: SCContentFilter(display: display, excludingWindows: excluded),
                                                           configuration: cfg)
     }
 
@@ -139,10 +142,4 @@ final class SystemClipboard: Clipboard {
     }
 
     var ownsContents: Bool { ownedChangeCount == NSPasteboard.general.changeCount }
-
-    func clear() {
-        let pb = NSPasteboard.general
-        if pb.changeCount == ownedChangeCount { pb.clearContents() }
-        ownedChangeCount = nil
-    }
 }

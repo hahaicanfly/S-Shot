@@ -577,6 +577,15 @@ final class AnnotationWindowController: NSObject, NSWindowDelegate, NSTextFieldD
         }
     }
 
+    /// Brings an already open window back to the front (a card's "Go to window").
+    func focus() {
+        NSApp.activate(ignoringOtherApps: true)
+        window.makeKeyAndOrderFront(nil)
+    }
+
+    /// What is drawn right now, for "save all and quit" (F-011 DEC-4).
+    var currentAnnotations: [Annotation] { canvas.document.annotations }
+
     private var monitor: Any?
     private func installKeyMonitor() {
         monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] e in

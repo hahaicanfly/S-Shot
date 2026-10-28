@@ -10,8 +10,6 @@ public protocol FileSystem: Sendable {
 public protocol Clipboard {
     /// `scale` is pixels per point, recorded as the image's DPI.
     func copy(_ image: CGImage, scale: CGFloat) throws
-    /// Removes the last copied image, unless something else has replaced it since.
-    func clear()
     /// False once something else has been written to the clipboard after our last copy.
     var ownsContents: Bool { get }
 }
@@ -139,6 +137,19 @@ public final class CaptureCoordinator {
         OutputSession(image: image, scale: scale, clipboard: clipboard, saver: saver, settings: settings)
     }
 
+    /// F-011 DEC-1: every new capture goes to the clipboard as soon as it is taken.
+    public func copy(_ captured: CapturedImage) throws {
+        try clipboard.copy(captured.image, scale: captured.scale)
+    }
+
+    /// A preview card's "Save": always writes a file, whatever the after-Done action, and leaves
+    /// the clipboard alone (F-011 DEC-5). `annotations` come from an open editor when quitting (DEC-4).
+    public func save(_ captured: CapturedImage, annotations: [Annotation] = []) throws -> URL {
+        let output = annotations.isEmpty ? captured.image
+            : AnnotationRenderer.render(base: captured.image, annotations: annotations, scale: captured.scale)
+        return try saver.save(output, settings: settings(), scale: captured.scale)
+    }
+
     /// Clipboard sync for an annotator window; call `update(annotations: [])` when it opens.
     public func makePreviewClipboard(image: CGImage, scale: CGFloat) -> PreviewClipboard {
         PreviewClipboard(image: image, scale: scale, clipboard: clipboard)
@@ -157,6 +168,8 @@ public final class CaptureCoordinator {
 public struct OutputResult: Equatable, Sendable {
     public let savedURL: URL?
     public let copied: Bool
+
+    public init(savedURL: URL?, copied: Bool) { self.savedURL = savedURL; self.copied = copied }
 
     /// Confirmation shown after "Done" (FR-10).
     public var message: String {
@@ -217,8 +230,8 @@ public final class OutputSession {
     }
 }
 
-/// Keeps the clipboard showing the annotator's current result while the window is open,
-/// and clears it when the window closes.
+/// Keeps the clipboard showing the annotator's current result while the window is open.
+/// Closing stops the syncing; the clipboard keeps its last image (F-011 DEC-1).
 public final class PreviewClipboard {
     private let image: CGImage
     private let scale: CGFloat
@@ -252,10 +265,6 @@ public final class PreviewClipboard {
         return status
     }
 
-    /// Clears the clipboard once; later updates are ignored.
-    public func release() {
-        guard !released else { return }
-        released = true
-        clipboard.clear()
-    }
+    /// Stops syncing; later updates are ignored.
+    public func release() { released = true }
 }
