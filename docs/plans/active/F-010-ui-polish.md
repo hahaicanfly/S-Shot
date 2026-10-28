@@ -70,12 +70,12 @@ Scope Baseline: target user=S-Shot 使用者 / success metric=3 批 acceptance �
 15. [x] build/test/打包;MANUAL-CHECKLIST 新增批次 2 項目 → 使用者實機確認 → commit
 
 ### 批次 3:C + E
-16. [ ] Phase 1 線框:Overlay 把手與提示條、放大鏡色碼;設定頁分頁 → 使用者 OK
-17. [ ] Phase 2 評議 → 使用者擇一
-18. [ ] TDD:`SelectionStateMachine` 增加「確認前可調整」狀態與把手命中;色碼取樣轉換
-19. [ ] 實作 Overlay(暗化 45%、內描邊、8 把手、Enter 確認、提示條、座標/HEX)
-20. [ ] 實作設定頁 TabView(一般/截圖/快捷鍵/標註)與衝突警告整行顯示
-21. [ ] build/test/打包;MANUAL-CHECKLIST 新增批次 3 項目 → 使用者實機確認 → commit
+16. [x] Phase 1 線框:Overlay 把手與提示條、放大鏡色碼;設定頁分頁 → 使用者 OK
+17. [x] Phase 2 評議 → 使用者選方向 1 macOS 標準(DEC-8)
+18. [x] TDD:`SelectionStateMachine` 增加「確認前可調整」狀態與把手命中;色碼取樣轉換
+19. [x] 實作 Overlay(暗化 45%、內描邊、8 把手、Enter 確認、提示條、座標/HEX)
+20. [x] 實作設定頁 TabView(一般/截圖/快捷鍵;「標註」依 DEC-7 取消)與衝突警告整行顯示
+21. [x] build/test/打包;MANUAL-CHECKLIST 新增批次 3 項目 → 使用者實機確認 → commit
 
 ### 收尾
 22. [ ] fresh-context code-reviewer 審查全部 diff,處理 Blocker/Warning
@@ -100,6 +100,10 @@ branch: python3 scripts/execplan-lint.py docs/plans/active/F-010-ui-polish.md
 - [2026-10-28] tech-lead 使用者選批次 2 方向 1(DEC-6),進入 Phase 3 TDD
 - [2026-10-28] tech-lead 批次 2 步驟 12–14 完成:Core 新增 `AnnotatorToolbar.toolGroups`/`customColor`、`OptionBar`(情境標籤/選項/提示,含 OCR 兩種模式)、`AnnotationStyle.presetIndex`;App 新增 `Theme.swift`、`SwatchButton`,工具列 4 組分段控制、情境選項列、撤銷/重做 disabled、取色器隨窗關閉;測試 198/198(+7);release 建置無警告;MANUAL-CHECKLIST 新增 #65–#72 待實機確認
 - [2026-10-28] tech-lead 使用者回報 #65–#72 實機全數 OK;批次 2 commit,進入批次 3 Phase 1 線框
+- [2026-10-28] tech-lead 批次 3 Phase 1 線框經使用者確認並回答 3 個決策(DEC-7);Phase 2 評議提出
+- [2026-10-28] tech-lead 使用者選批次 3 方向 1(DEC-8),進入 Phase 3 TDD
+- [2026-10-28] tech-lead 批次 3 步驟 18–20 完成:`SelectionStateMachine` 調整狀態(`SelectionHandle`/`SelectionHit`/`hitTest`/`confirm`/`hint`/`pointerLabel`,clamp 至螢幕聯集、過小還原、框外單點保留)、`PixelColor.hex`(sRGB);Overlay 暗化 45%、內外描邊、把手、游標、`HintBar`(含 ✓ 截取,避開選單列/Dock 與選取框)、放大鏡座標 + HEX;設定頁 `SettingsModel`(@Observable 共用)+ `SettingsTabsController` 工具列三分頁,衝突警告獨立一行;測試 213/213(+15);release 建置無警告;MANUAL-CHECKLIST #3 預期更新、新增 #73–#83 待實機確認
+- [2026-10-28] tech-lead 使用者回報 #73–#83 實機全數 OK;批次 3 commit,進入收尾(步驟 22–23)
 
 ## 7. Decision Log
 - DEC-1: 使用者選擇「先在本機把 feat/preview-clipboard 合併進 master(不 push)再切分支」。本機 master 因此領先 origin/master 1 個 commit,`feat/preview-clipboard` 分支仍在;push 或開 PR 前須與使用者確認處理方式(刪除該分支、或先為它開 PR)。
@@ -124,6 +128,14 @@ branch: python3 scripts/execplan-lint.py docs/plans/active/F-010-ui-polish.md
 **③ 畫布、④ 狀態列**:沿用批次 1。
 **SShotCore**:「工具/選取 → 情境標籤、選項集合、提示」邏輯與工具分組移入 Core(先寫測試);`ToolbarItemsTests` 依新順序調整。
 
+- DEC-7 (2026-10-28): 批次 3 Phase 1 線框確認。使用者決定:(1) 依 ExecPlan,區域選取放開後先進入調整狀態,按 Enter(或雙擊框內、提示條「✓ 截取」)才截圖;(2) 設定頁只做 3 個分頁(一般/截圖/快捷鍵),不新增設定項目——§4 步驟 20 的「標註」分頁取消;(3) 放大鏡色碼只顯示、不提供複製。
+- DEC-8 (2026-10-28): 批次 3 採方向 1「macOS 標準」:提示條為深色半透明圓角條(同尺寸標籤樣式)含「✓ 截取」按鈕,與選取框重疊時移到螢幕下方;把手白底品牌藍框(視覺 8pt、命中 14pt),四邊用左右/上下調整游標、四角十字、框內手形;內描邊品牌藍;HEX 轉 sRGB;只有無位移的雙擊才確認;縮小下限同 `isValid`;延時截圖先選定再倒數。設定頁用 `NSTabViewController` 工具列分頁(齒輪/相機/鍵盤),高度依內容調整。
+
+### 批次 3 線框(Phase 1,已確認)
+**C Overlay**:選取中同現況;放開進入「調整中」——8 把手縮放、框內拖曳移動、框外拖曳重選;Enter / 框內雙擊 / 提示條「✓ 截取」確認;Esc / 右鍵取消。提示條在游標所在螢幕上方置中,文字依狀態(選取前 / 調整中 / 視窗模式)。暗化 45%、選取框內描邊。放大鏡下加座標(點)與 HEX 色碼。視窗模式不進入調整狀態。
+**E 設定**:分頁「一般」(完成後動作、跳過標註、開機啟動)/「截圖」(格式、存檔資料夾、視窗陰影)/「快捷鍵」(三列 + 恢復預設;衝突警告獨立一整行)。欄位與語意不變。
+**SShotCore**:`SelectionStateMachine` 調整狀態、把手命中、移動/縮放並限制在螢幕聯集內;像素 → HEX 轉換。
+
 ## 8. Open Questions
 - ~~Q0~~: 已解決 → DEC-4 方案 1。
 - Q1: remote 是否可用(`gh pr list` 先前回報 Could not resolve to a Repository)?影響最後是否開 PR。
@@ -132,4 +144,4 @@ branch: python3 scripts/execplan-lint.py docs/plans/active/F-010-ui-polish.md
 ## 9. Handoff Manifest
 - Next agent: tech-lead
 - Required reading before resuming: `CLAUDE.md`、本檔、`.claude/uiux/WORKFLOW.md`、`docs/specs/SPEC-sshot.md`
-- Current state marker: [HUMAN_ATTENTION_REQUIRED: batch3-phase1-wireframe-approval]
+- Current state marker: 收尾中(fresh-context code review)
