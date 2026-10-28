@@ -140,9 +140,9 @@ final class CanvasView: NSView {
         if let preview = session.editPreview { AnnotationRenderer.draw([preview], in: ctx, scale: scale) }
         drawSelection(in: ctx)
         if let selection = session.selection {
-            ctx.setFillColor(NSColor.systemBlue.withAlphaComponent(0.15).cgColor)
+            ctx.setFillColor(Theme.brand.withAlphaComponent(0.15).cgColor)
             ctx.fill(selection)
-            ctx.setStrokeColor(NSColor.systemBlue.cgColor)
+            ctx.setStrokeColor(Theme.brand.cgColor)
             ctx.setLineWidth(1 * scale)
             ctx.stroke(selection)
         }
@@ -156,7 +156,7 @@ final class CanvasView: NSView {
         // One screen point in image pixels, so the chrome keeps its size at any zoom.
         let unit = CGFloat(base.width) / bounds.width / (enclosingScrollView?.magnification ?? 1)
         ctx.saveGState()
-        ctx.setStrokeColor(NSColor.systemBlue.cgColor)
+        ctx.setStrokeColor(Theme.brand.cgColor)
         ctx.setLineWidth(1 * unit)
         ctx.setLineDash(phase: 0, lengths: [4 * unit, 3 * unit])
         ctx.stroke(AnnotationGeometry.frame(of: a, scale: scale).insetBy(dx: -3 * unit, dy: -3 * unit))
@@ -169,6 +169,39 @@ final class CanvasView: NSView {
             ctx.stroke(r)
         }
         ctx.restoreGState()
+    }
+}
+
+/// Round colour swatch; the chosen one gets an accent ring with a gap around the colour (F-010 A).
+final class SwatchButton: NSButton {
+    private let swatchColor: NSColor
+    var isChosen = false { didSet { if isChosen != oldValue { needsDisplay = true } } }
+
+    init(color: NSColor, target: AnyObject, action: Selector) {
+        swatchColor = color
+        super.init(frame: CGRect(x: 0, y: 0, width: 22, height: 22))
+        self.target = target
+        self.action = action
+        isBordered = false
+        title = ""
+        widthAnchor.constraint(equalToConstant: 22).isActive = true
+        heightAnchor.constraint(equalToConstant: 22).isActive = true
+    }
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func draw(_ dirtyRect: NSRect) {
+        if isChosen {
+            NSColor.controlAccentColor.setStroke()
+            let ring = NSBezierPath(ovalIn: bounds.insetBy(dx: 1, dy: 1))
+            ring.lineWidth = 2
+            ring.stroke()
+        }
+        let dot = NSBezierPath(ovalIn: bounds.insetBy(dx: 4, dy: 4))
+        swatchColor.setFill()
+        dot.fill()
+        NSColor.separatorColor.setStroke() // keeps white and black visible in either appearance
+        dot.lineWidth = 1
+        dot.stroke()
     }
 }
 
@@ -185,8 +218,7 @@ final class CenteringClipView: NSClipView {
 
 @MainActor
 final class AnnotationWindowController: NSObject, NSWindowDelegate, NSTextFieldDelegate {
-    /// Toolbar order, icons and tooltips come from SShotCore (FR-31).
-    private static let toolOrder = AnnotatorToolbar.tools.map(\.tool)
+    /// Toolbar groups, order, icons and tooltips come from SShotCore (FR-31, F-010 A).
     private let language = ToolbarLanguage.current()
 
     private let window: NSWindow
@@ -206,8 +238,16 @@ final class AnnotationWindowController: NSObject, NSWindowDelegate, NSTextFieldD
     var clipboardStatus: (() -> ClipboardStatus?)? { didSet { refreshClipboardStatus() } }
     private var clipboardPoll: Task<Void, Never>?
 
-    private var toolControl: NSSegmentedControl!
-    private var colorWell: NSColorWell!
+    /// One segmented control per tool group; exactly one segment across them is selected.
+    private var toolGroups: [NSSegmentedControl] = []
+    private var swatches: [SwatchButton] = []
+    private var undoButton: NSButton!
+    private var redoButton: NSButton!
+    private let contextLabel = NSTextField(labelWithString: "")
+    private let hintLabel = NSTextField(labelWithString: "")
+    private var colorControls: NSView!
+    /// True while OCR runs, so the options row says so.
+    private var recognizing = false
     private var widthPopup: NSPopUpButton!
     private var textSizePopup: NSPopUpButton!
     private var redactPopup: NSPopUpButton!
@@ -228,8 +268,8 @@ final class AnnotationWindowController: NSObject, NSWindowDelegate, NSTextFieldD
         let viewport = CGSize(width: screen.width * 0.8, height: screen.height * 0.75)
         let fit = Zoom.fit(content: canvas.frame.size, in: viewport)
         let shown = CGSize(width: canvas.frame.width * fit, height: canvas.frame.height * fit)
-        // Toolbar 44 + status bar 28.
-        window = NSWindow(contentRect: CGRect(origin: .zero, size: CGSize(width: max(shown.width, 960), height: shown.height + 72)),
+        // Toolbar 44 + options row 28 + status bar 28.
+        window = NSWindow(contentRect: CGRect(origin: .zero, size: CGSize(width: max(shown.width, 960), height: shown.height + 100)),
                           styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
         super.init()
         window.title = AnnotatorStatus.title(pixelWidth: image.width, pixelHeight: image.height)
@@ -242,46 +282,55 @@ final class AnnotationWindowController: NSObject, NSWindowDelegate, NSTextFieldD
         canvas.onPlaceText = { [weak self] p in self?.beginText(at: p) }
         canvas.onRecognizeText = { [weak self] rect in self?.recognizeText(in: rect) }
         canvas.onEditText = { [weak self] i in self?.editText(at: i) }
-        canvas.onSelectionChange = { [weak self] in self?.updateOptionVisibility() }
-        canvas.onDocumentChange = { [weak self] in self?.scheduleAnnotationsChange() }
+        canvas.onSelectionChange = { [weak self] in self?.updateOptionBar() }
+        canvas.onDocumentChange = { [weak self] in
+            self?.updateUndoButtons()
+            self?.scheduleAnnotationsChange()
+        }
         syncToolbar()
     }
 
     // MARK: Layout
 
     private func buildContent() -> NSView {
-        toolControl = NSSegmentedControl(labels: AnnotatorToolbar.tools.map { _ in "" }, trackingMode: .selectOne,
-                                         target: self, action: #selector(toolChanged(_:)))
-        for (i, entry) in AnnotatorToolbar.tools.enumerated() {
-            if let image = symbol(entry.item) {
-                toolControl.setImage(image, forSegment: i)
-            } else {
-                toolControl.setLabel(entry.item.title(language), forSegment: i)
+        toolGroups = AnnotatorToolbar.toolGroups.enumerated().map { g, tools in
+            let control = NSSegmentedControl(labels: tools.map { _ in "" }, trackingMode: .selectOne,
+                                             target: self, action: #selector(toolChanged(_:)))
+            control.tag = g
+            for (i, tool) in tools.enumerated() {
+                let item = AnnotatorToolbar.item(for: tool)
+                if let image = symbol(item) {
+                    control.setImage(image, forSegment: i)
+                } else {
+                    control.setLabel(item.title(language), forSegment: i)
+                }
+                control.setToolTip(item.tooltip(language), forSegment: i)
             }
-            toolControl.setToolTip(entry.item.tooltip(language), forSegment: i)
+            return control
         }
-        let swatches = NSStackView(views: AnnotationStyle.presetColors.enumerated().map { i, c in swatch(c, tag: i) })
-        swatches.spacing = 3
-        colorWell = NSColorWell(frame: NSRect(x: 0, y: 0, width: 36, height: 24))
-        colorWell.target = self; colorWell.action = #selector(colorChanged(_:))
+        undoButton = iconButton(AnnotatorToolbar.undo, #selector(undoAction))
+        redoButton = iconButton(AnnotatorToolbar.redo, #selector(redoAction))
+        let ocr = iconButton(AnnotatorToolbar.ocr, #selector(ocrAction))
+        let cancel = textButton(AnnotatorToolbar.cancel, #selector(cancelAction))
+        let done = textButton(AnnotatorToolbar.done, #selector(doneAction))
+        done.bezelColor = .controlAccentColor
+        done.contentTintColor = .white
+        let spacer = NSView()
+        spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        let bar = NSStackView(views: toolGroups + [undoButton, redoButton, ocr, spacer, cancel, done])
+        bar.spacing = Theme.Spacing.s
+        bar.edgeInsets = NSEdgeInsets(top: Theme.Spacing.s, left: Theme.Spacing.m, bottom: Theme.Spacing.s, right: Theme.Spacing.m)
+        bar.setCustomSpacing(Theme.Spacing.l, after: toolGroups.last!)
+        bar.setCustomSpacing(Theme.Spacing.xs, after: undoButton)
+        bar.setCustomSpacing(Theme.Spacing.l, after: redoButton)
+
         widthPopup = popup(AnnotatorToolbar.lineWidthGroup, AnnotatorToolbar.lineWidths.map { ($0.item, Self.lineImage(width: $0.width)) },
                            #selector(widthChanged(_:)))
         textSizePopup = popup(AnnotatorToolbar.textSizeGroup, AnnotatorToolbar.textSizes.enumerated().map { i, e in
             (e.item, symbol(e.item, pointSize: [10, 13, 17][i]))
         }, #selector(textSizeChanged(_:)))
         redactPopup = popup(AnnotatorToolbar.redactEffectGroup, AnnotatorToolbar.redactEffects.map { ($0.item, symbol($0.item)) }, #selector(redactChanged(_:)))
-        let undo = iconButton(AnnotatorToolbar.undo, #selector(undoAction))
-        let redo = iconButton(AnnotatorToolbar.redo, #selector(redoAction))
-        let ocr = iconButton(AnnotatorToolbar.ocr, #selector(ocrAction))
-        let cancel = iconButton(AnnotatorToolbar.cancel, #selector(cancelAction))
-        let done = iconButton(AnnotatorToolbar.done, #selector(doneAction))
-        done.bezelColor = .controlAccentColor
-        let spacer = NSView()
-        spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
-        let bar = NSStackView(views: [toolControl, swatches, colorWell, widthPopup, textSizePopup, redactPopup,
-                                      undo, redo, ocr, spacer, cancel, done])
-        bar.spacing = 8
-        bar.edgeInsets = NSEdgeInsets(top: 8, left: 10, bottom: 8, right: 10)
+        let optionsRow = buildOptionsRow()
 
         scrollView.contentView = CenteringClipView()
         scrollView.documentView = canvas
@@ -299,12 +348,14 @@ final class AnnotationWindowController: NSObject, NSWindowDelegate, NSTextFieldD
         let separator = NSBox()
         separator.boxType = .separator
         let statusBar = buildStatusBar()
-        let stack = NSStackView(views: [bar, scrollView, separator, statusBar])
+        let topSeparator = NSBox()
+        topSeparator.boxType = .separator
+        let stack = NSStackView(views: [bar, optionsRow, topSeparator, scrollView, separator, statusBar])
         stack.orientation = .vertical
         stack.spacing = 0
         stack.alignment = .leading
         stack.setHuggingPriority(.defaultLow, for: .vertical)
-        for view in [bar, scrollView, separator, statusBar] {
+        for view in [bar, optionsRow, topSeparator, scrollView, separator, statusBar] {
             view.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
         }
         return stack
@@ -428,26 +479,55 @@ final class AnnotationWindowController: NSObject, NSWindowDelegate, NSTextFieldD
         return image
     }
 
-    private func swatch(_ c: RGBAColor, tag: Int) -> NSButton {
-        let b = NSButton(title: "", target: self, action: #selector(presetChosen(_:)))
-        b.tag = tag
-        b.isBordered = false
-        b.wantsLayer = true
-        b.layer?.backgroundColor = NSColor(srgbRed: c.red, green: c.green, blue: c.blue, alpha: c.alpha).cgColor
-        b.layer?.cornerRadius = 9
-        b.layer?.borderWidth = 1
-        b.layer?.borderColor = NSColor.separatorColor.cgColor
-        b.widthAnchor.constraint(equalToConstant: 18).isActive = true
-        b.heightAnchor.constraint(equalToConstant: 18).isActive = true
+    /// Context options under the toolbar: whom they apply to, then colour / width / size / effect, or a hint.
+    private func buildOptionsRow() -> NSView {
+        contextLabel.font = .systemFont(ofSize: 12, weight: .semibold)
+        contextLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
+        hintLabel.font = .systemFont(ofSize: 12)
+        hintLabel.textColor = .secondaryLabelColor
+        hintLabel.lineBreakMode = .byTruncatingTail
+        swatches = AnnotationStyle.presetColors.enumerated().map { i, c in
+            let b = SwatchButton(color: NSColor(srgbRed: c.red, green: c.green, blue: c.blue, alpha: c.alpha),
+                                 target: self, action: #selector(presetChosen(_:)))
+            b.tag = i
+            return b
+        }
+        let custom = iconButton(AnnotatorToolbar.customColor, #selector(customColorAction))
+        custom.bezelStyle = .accessoryBarAction
+        custom.controlSize = .small
+        let colors = NSStackView(views: swatches + [custom])
+        colors.spacing = Theme.Spacing.xs
+        colorControls = colors
+        for p in [widthPopup!, textSizePopup!, redactPopup!] { p.controlSize = .small }
+        let spacer = NSView()
+        spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        let row = NSStackView(views: [contextLabel, colors, widthPopup, textSizePopup, redactPopup, hintLabel, spacer])
+        row.spacing = Theme.Spacing.m
+        row.edgeInsets = NSEdgeInsets(top: 0, left: Theme.Spacing.m, bottom: 0, right: Theme.Spacing.m)
+        row.heightAnchor.constraint(equalToConstant: 28).isActive = true
+        return row
+    }
+
+    /// "✕ Cancel" / "✓ Done": icon plus title, tooltip with the key.
+    private func textButton(_ item: ToolbarItem, _ action: Selector) -> NSButton {
+        let b = NSButton(title: item.title(language), target: self, action: action)
+        if let image = symbol(item) {
+            b.image = image
+            b.imagePosition = .imageLeading
+        }
+        b.bezelStyle = .rounded
+        b.toolTip = item.tooltip(language)
         return b
     }
 
     /// Reflects `canvas.session` in the toolbar and persists it.
     private func syncToolbar() {
         let s = canvas.session
-        toolControl.selectedSegment = Self.toolOrder.firstIndex(of: s.tool) ?? 0
-        let c = s.style.color
-        colorWell.color = NSColor(srgbRed: c.red, green: c.green, blue: c.blue, alpha: c.alpha)
+        for (g, tools) in AnnotatorToolbar.toolGroups.enumerated() {
+            toolGroups[g].selectedSegment = tools.firstIndex(of: s.tool) ?? -1
+        }
+        let selectedSwatch = AnnotationStyle.presetIndex(of: s.style.color)
+        for (i, b) in swatches.enumerated() { b.isChosen = i == selectedSwatch }
         widthPopup.selectItem(at: AnnotationStyle.allowedLineWidths.firstIndex(of: s.style.lineWidth) ?? 1)
         textSizePopup.selectItem(at: TextSize.allCases.firstIndex(of: s.textSize) ?? 1)
         redactPopup.selectItem(at: RedactEffect.allCases.firstIndex(of: s.redactEffect) ?? 0)
@@ -455,18 +535,29 @@ final class AnnotationWindowController: NSObject, NSWindowDelegate, NSTextFieldD
             p.toolTip = p.selectedItem?.toolTip
             p.setAccessibilityValue(p.selectedItem?.accessibilityLabel())
         }
-        updateOptionVisibility()
+        updateOptionBar()
+        updateUndoButtons()
         onPreferencesChange?(s.preferences)
     }
 
     /// Shows the options that apply to the selected annotation, or to the current tool when nothing is selected.
-    private func updateOptionVisibility() {
+    private func updateOptionBar() {
         let s = canvas.session
-        let annotations = canvas.document.annotations
-        let kind = s.selectedIndex.flatMap { annotations.indices.contains($0) ? annotations[$0].tool : nil } ?? s.tool
-        textSizePopup.isHidden = kind != .text
-        redactPopup.isHidden = kind != .redact
-        widthPopup.isHidden = kind == .text || kind == .redact || kind == .eraser
+        let mode: OptionBar.Mode = recognizing ? .recognizingText : s.isSelectingText ? .selectingText : .editing
+        let state = OptionBar.state(tool: s.tool, selected: OptionBar.selectedKind(index: s.selectedIndex, in: canvas.document.annotations),
+                                    mode: mode, language: language)
+        contextLabel.stringValue = state.label
+        colorControls.isHidden = !state.options.contains(.color)
+        widthPopup.isHidden = !state.options.contains(.lineWidth)
+        textSizePopup.isHidden = !state.options.contains(.textSize)
+        redactPopup.isHidden = !state.options.contains(.redactEffect)
+        hintLabel.stringValue = state.hint ?? ""
+        hintLabel.isHidden = state.hint == nil
+    }
+
+    private func updateUndoButtons() {
+        undoButton.isEnabled = canvas.document.canUndo
+        redoButton.isEnabled = canvas.document.canRedo
     }
 
     // MARK: Lifecycle
@@ -517,7 +608,7 @@ final class AnnotationWindowController: NSObject, NSWindowDelegate, NSTextFieldD
             // Esc first drops the selection; with nothing selected it closes the window as before.
             if canvas.session.clearSelection() {
                 canvas.needsDisplay = true
-                updateOptionVisibility()
+                updateOptionBar()
             } else {
                 finish(done: false)
             }
@@ -537,7 +628,7 @@ final class AnnotationWindowController: NSObject, NSWindowDelegate, NSTextFieldD
     // MARK: Toolbar actions
 
     @objc private func toolChanged(_ s: NSSegmentedControl) {
-        selectTool(Self.toolOrder[s.selectedSegment])
+        selectTool(AnnotatorToolbar.toolGroups[s.tag][s.selectedSegment])
     }
     private func selectTool(_ t: AnnotationTool) {
         canvas.session.selectTool(t)
@@ -547,8 +638,17 @@ final class AnnotationWindowController: NSObject, NSWindowDelegate, NSTextFieldD
     @objc private func presetChosen(_ b: NSButton) {
         restyle(.color(AnnotationStyle.presetColors[b.tag]))
     }
-    @objc private func colorChanged(_ w: NSColorWell) {
-        let c = w.color.usingColorSpace(.sRGB) ?? .red
+    /// "+": the system colour panel, closed again with the window.
+    @objc private func customColorAction() {
+        let panel = NSColorPanel.shared
+        let c = canvas.session.style.color
+        panel.color = NSColor(srgbRed: c.red, green: c.green, blue: c.blue, alpha: c.alpha)
+        panel.setTarget(self)
+        panel.setAction(#selector(colorChanged(_:)))
+        panel.orderFront(nil)
+    }
+    @objc private func colorChanged(_ panel: NSColorPanel) {
+        let c = panel.color.usingColorSpace(.sRGB) ?? .red
         restyle(.color(RGBAColor(red: c.redComponent, green: c.greenComponent, blue: c.blueComponent, alpha: c.alphaComponent)))
     }
     @objc private func widthChanged(_ p: NSPopUpButton) {
@@ -638,22 +738,28 @@ final class AnnotationWindowController: NSObject, NSWindowDelegate, NSTextFieldD
         canvas.session.clearSelection()
         canvas.session.isSelectingText = true
         canvas.needsDisplay = true
-        updateOptionVisibility()
+        updateOptionBar()
         NSCursor.crosshair.push()
-        HUD.shared.show("拖曳框選要辨識的範圍;按 Enter 辨識整張,Esc 取消", duration: .seconds(4))
     }
 
     private func stopSelectingText() {
         canvas.session.cancelSelection()
         NSCursor.pop()
         canvas.needsDisplay = true
+        updateOptionBar()
     }
 
     private func recognizeText(in rect: CGRect?) {
         if rect != nil { NSCursor.pop() }
         let region = OCRText.region(of: canvas.base, selection: rect)
         let recognizer = self.recognizer
+        recognizing = true
+        updateOptionBar()
         Task { @MainActor in
+            defer {
+                recognizing = false
+                updateOptionBar()
+            }
             do {
                 let text = OCRText.joined(try await recognizer.recognize(region))
                 guard !text.isEmpty else { return HUD.shared.show("未辨識到文字") }
@@ -695,6 +801,7 @@ final class AnnotationWindowController: NSObject, NSWindowDelegate, NSTextFieldD
         clipboardPoll?.cancel()
         if canvas.session.isSelectingText { NSCursor.pop() }
         if let monitor { NSEvent.removeMonitor(monitor) }
+        if NSColorPanel.sharedColorPanelExists, NSColorPanel.shared.isVisible { NSColorPanel.shared.close() }
         onClose?()
     }
 }

@@ -12,9 +12,12 @@ final class ToolbarItemsTests: XCTestCase {
         XCTAssertEqual(ToolbarLanguage.current(preferred: []), .english)
     }
 
+    // F-010 A: tools are grouped (freehand / shapes / marks / cleanup); the flat order follows the groups.
     func testEveryToolHasOneItemInToolbarOrder() {
-        XCTAssertEqual(AnnotatorToolbar.tools.map(\.tool), [.pen, .arrow, .rectangle, .ellipse, .highlighter,
-                                                            .number, .text, .redact, .eraser])
+        XCTAssertEqual(AnnotatorToolbar.toolGroups, [[.pen, .highlighter], [.arrow, .rectangle, .ellipse],
+                                                     [.number, .text], [.redact, .eraser]])
+        XCTAssertEqual(AnnotatorToolbar.tools.map(\.tool), AnnotatorToolbar.toolGroups.flatMap { $0 })
+        XCTAssertEqual(AnnotatorToolbar.tools.count, AnnotationTool.allCases.count)
         XCTAssertEqual(Set(AnnotatorToolbar.tools.map(\.tool)), Set(AnnotationTool.allCases))
     }
 
@@ -48,7 +51,8 @@ final class ToolbarItemsTests: XCTestCase {
     func testEveryControlHasASymbolAndBothLanguages() {
         let all = AnnotatorToolbar.tools.map(\.item) + AnnotatorToolbar.lineWidths.map(\.item)
             + AnnotatorToolbar.textSizes.map(\.item) + AnnotatorToolbar.redactEffects.map(\.item)
-            + [AnnotatorToolbar.undo, AnnotatorToolbar.redo, AnnotatorToolbar.ocr, AnnotatorToolbar.cancel, AnnotatorToolbar.done]
+            + [AnnotatorToolbar.undo, AnnotatorToolbar.redo, AnnotatorToolbar.ocr, AnnotatorToolbar.cancel, AnnotatorToolbar.done,
+               AnnotatorToolbar.customColor]
         for item in all {
             XCTAssertFalse(item.symbolName.isEmpty, item.en)
             XCTAssertFalse(item.zh.isEmpty, item.en)

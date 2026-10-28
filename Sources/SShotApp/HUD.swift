@@ -44,13 +44,13 @@ final class HUD {
             views.append(button)
         }
         let stack = NSStackView(views: views)
-        stack.spacing = 10
-        stack.edgeInsets = NSEdgeInsets(top: 10, left: 14, bottom: 10, right: 12)
+        stack.spacing = Theme.Spacing.s
+        stack.edgeInsets = NSEdgeInsets(top: Theme.Spacing.m, left: Theme.Spacing.l, bottom: Theme.Spacing.m, right: Theme.Spacing.m)
         let effect = NSVisualEffectView()
         effect.material = .hudWindow
         effect.state = .active
         effect.wantsLayer = true
-        effect.layer?.cornerRadius = 10
+        effect.layer?.cornerRadius = Theme.panelRadius
         effect.addSubview(stack)
         stack.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([

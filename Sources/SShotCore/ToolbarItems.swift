@@ -35,8 +35,12 @@ public struct ToolbarItem: Equatable, Sendable {
 /// What the annotation window's toolbar shows, in order. Tool shortcuts come from
 /// `AnnotatorKeymap`, so a tooltip can never advertise a key that does something else.
 public enum AnnotatorToolbar {
-    public static let tools: [(tool: AnnotationTool, item: ToolbarItem)] = [
-        (.pen, "scribble.variable", "畫筆", "Pen"),
+    /// Shown as separate segmented controls (F-010 A): freehand, shapes, marks, cleanup.
+    public static let toolGroups: [[AnnotationTool]] = [[.pen, .highlighter], [.arrow, .rectangle, .ellipse],
+                                                        [.number, .text], [.redact, .eraser]]
+
+    private static let toolItems: [AnnotationTool: ToolbarItem] = Dictionary(uniqueKeysWithValues: [
+        (AnnotationTool.pen, "scribble.variable", "畫筆", "Pen"),
         (.arrow, "arrow.up.right", "箭頭", "Arrow"),
         (.rectangle, "rectangle", "矩形", "Rectangle"),
         (.ellipse, "oval", "橢圓", "Ellipse"),
@@ -47,7 +51,10 @@ public enum AnnotatorToolbar {
         (.eraser, "eraser", "橡皮擦", "Eraser"),
     ].map { tool, symbol, zh, en in
         (tool, ToolbarItem(symbolName: symbol, zh: zh, en: en, shortcut: AnnotatorKeymap.key(for: tool)))
-    }
+    })
+
+    public static let tools: [(tool: AnnotationTool, item: ToolbarItem)] =
+        toolGroups.flatMap { $0 }.map { ($0, toolItems[$0]!) }
 
     public static func item(for tool: AnnotationTool) -> ToolbarItem {
         tools.first { $0.tool == tool }!.item
@@ -81,4 +88,52 @@ public enum AnnotatorToolbar {
     public static let ocr = ToolbarItem(symbolName: "text.viewfinder", zh: "擷取文字", en: "Copy Text (OCR)")
     public static let cancel = ToolbarItem(symbolName: "xmark", zh: "取消", en: "Cancel", shortcut: "Esc")
     public static let done = ToolbarItem(symbolName: "checkmark", zh: "完成", en: "Done", shortcut: "Enter")
+    public static let customColor = ToolbarItem(symbolName: "plus", zh: "自訂顏色", en: "Custom Color")
+}
+
+// MARK: - Context options row (F-010 A)
+
+public enum ToolOption: Hashable, Sendable {
+    case color, lineWidth, textSize, redactEffect
+}
+
+/// What the row under the toolbar shows: whom the options apply to, which options, or a hint instead.
+public struct OptionBarState: Equatable, Sendable {
+    public let label: String
+    public let options: [ToolOption]
+    public let hint: String?
+}
+
+public enum OptionBar {
+    public enum Mode: Sendable { case editing, selectingText, recognizingText }
+
+    /// Options of the selected annotation when there is one, otherwise of the current tool.
+    public static func state(tool: AnnotationTool, selected: AnnotationTool?, mode: Mode = .editing,
+                             language: ToolbarLanguage) -> OptionBarState {
+        let zh = language == .chinese
+        let ocr = AnnotatorToolbar.ocr.title(language)
+        switch mode {
+        case .selectingText:
+            return OptionBarState(label: ocr, options: [],
+                                  hint: zh ? "拖曳框選範圍・Enter 辨識整張・Esc 取消" : "Drag to select · Enter for whole image · Esc to cancel")
+        case .recognizingText:
+            return OptionBarState(label: ocr, options: [], hint: zh ? "辨識中…" : "Recognizing…")
+        case .editing:
+            break
+        }
+        let kind = selected ?? tool
+        let name = AnnotatorToolbar.item(for: kind).title(language)
+        let label = selected == nil ? name : (zh ? "已選取:\(name)" : "Selected: \(name)")
+        switch kind {
+        case .text: return OptionBarState(label: label, options: [.color, .textSize], hint: nil)
+        case .redact: return OptionBarState(label: label, options: [.redactEffect], hint: nil)
+        case .eraser: return OptionBarState(label: label, options: [], hint: zh ? "拖過標註即可擦除" : "Drag over annotations to erase")
+        default: return OptionBarState(label: label, options: [.color, .lineWidth], hint: nil)
+        }
+    }
+
+    /// The tool of the selected annotation; nil when nothing (or a stale index) is selected.
+    public static func selectedKind(index: Int?, in annotations: [Annotation]) -> AnnotationTool? {
+        index.flatMap { annotations.indices.contains($0) ? annotations[$0].tool : nil }
+    }
 }

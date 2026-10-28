@@ -30,6 +30,9 @@ public struct AnnotationStyle: Equatable, Codable, Sendable {
         RGBAColor(red: 1, green: 1, blue: 1, alpha: 1),          // white
     ]
     public init(color: RGBAColor, lineWidth: CGFloat) { self.color = color; self.lineWidth = lineWidth }
+
+    /// The swatch to mark as selected; nil for a custom colour.
+    public static func presetIndex(of color: RGBAColor) -> Int? { presetColors.firstIndex(of: color) }
 }
 
 public enum AnnotationTool: String, Codable, CaseIterable, Sendable {
