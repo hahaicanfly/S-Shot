@@ -2,7 +2,7 @@
 
 | Field | Value |
 |------|-----|
-| Status | in_progress |
+| Status | review |
 | Owner Agent | tech-lead |
 | Branch | feat/card-batch-actions(核准後從 master 579e1c9 切出) |
 | Created | 2026-10-28 |
@@ -67,8 +67,8 @@ Scope Baseline: target user=S-Shot 使用者(連續截圖者)/ success metric=�
 2. [x] TDD:`PendingCapture.capturedAt`(可注入時鐘)、卡片資訊文字;`CaptureQueue.batchIDs`(非編輯中,新到舊);批次按鈕文字與二次確認狀態(含 3 秒逾時);批次存檔結果訊息;`CardStackLayout.expanded` 加入標題列高度與資訊列
 3. [x] App:展開時的標題列(固定不捲動)、全部儲存 / 全部捨棄(二次確認)、卡片資訊列;AppDelegate 批次存檔(遇錯停止、HUD 張數與 Finder 選取)/ 批次捨棄
 4. [x] build/test/打包;MANUAL-CHECKLIST 新增項目 → 使用者實機確認 → commit
-5. [ ] fresh-context code-reviewer 審查,處理 Blocker/Warning
-6. [ ] 更新 SPEC(新增 FR-40)與 TECHNICAL-REFERENCE;合併方式由使用者決定
+5. [x] fresh-context code-reviewer 審查,處理 Blocker/Warning
+6. [x] 更新 SPEC(新增 FR-40)與 TECHNICAL-REFERENCE;合併方式由使用者決定
 
 ## 5. Verification Strategy
 ```acceptance
@@ -83,13 +83,16 @@ branch: python3 scripts/execplan-lint.py docs/plans/active/F-012-card-batch-acti
 - [2026-10-29] 使用者核准(「OK」);從 master 579e1c9 切出 feat/card-batch-actions,baseline 234/234
 - [2026-10-29] SShotCore TDD:新增 CardBatchTests 15 項(先紅後綠);F-011 兩個 expanded 版面測試依新版面(資訊列 18pt、標題列 28pt)更新期望值 → 249/249
 - [2026-10-29] App:BatchHeaderView、CardView 資訊列、AppDelegate saveAllCards/discardAllCards、addRecent 共用;build 0 warning;打包完成;MANUAL-CHECKLIST #96–102 待實機確認
-- [2026-10-29] 使用者實機確認 #96–102 全部通過(「全部測試 OK」);commit
+- [2026-10-29] 使用者實機確認 #96–102 全部通過(「全部測試 OK」);commit 52bb74b
+- [2026-10-29] fresh-context code-reviewer(sonnet):PASS,Blocker 0 / Warning 0 / Suggestion 4。採納 S1(`CardStackFrames.listHeight` 改為儲存值,修正浮點誤差造成「放得下卻判定要捲動」;新增回歸測試,已確認在舊程式上失敗)與 S2(確認期間批次張數改變即解除確認)→ 250/250;S3(大量存檔在主執行緒)、S4(暗化遮罩蓋住資訊列、DateFormatter 快取)暫不處理
+- [2026-10-29] SPEC v1.4 新增 FR-40;TECHNICAL-REFERENCE 同步;合併方式待使用者決定
 
 ## 7. Decision Log
 - DEC-1 (2026-10-28): 全部捨棄採就地二次確認——第一次按下變成「確定捨棄 N 張?」(警示色),3 秒內再按才執行;逾時、滑鼠離開收合都恢復原狀。不跳對話框、不提供復原。
 - DEC-2 (2026-10-28): 全部儲存 / 全部捨棄都略過編輯中的卡片(與單張 Save/✕ 停用規則一致);全部卡片都在編輯中時兩鈕停用。
 - DEC-3 (2026-10-28): 卡片資訊「HH:mm:ss · W × H」(輸出像素)只在展開時每張顯示;收合與單張時不顯示。
 - DEC-4 (2026-10-29): 二次確認等待期間若有新截圖加入,確認狀態立即重置,避免捨棄使用者還沒看到的卡片。
+- DEC-5 (2026-10-29): 依審查 S2,確認期間批次張數有任何變化(標註視窗開啟或關閉)也解除確認,第二下只會捨棄按第一下時看到的張數。
 
 ## 8. Open Questions
 - 無。
@@ -97,4 +100,4 @@ branch: python3 scripts/execplan-lint.py docs/plans/active/F-012-card-batch-acti
 ## 9. Handoff Manifest
 - Next agent: tech-lead
 - Required reading before resuming: `CLAUDE.md`、本檔、`docs/plans/active/F-011-capture-cards.md`、`.claude/uiux/WORKFLOW.md`、`agent_docs/TECHNICAL-REFERENCE.md`
-- Current state marker: [HANDOFF: code-review]
+- Current state marker: [HUMAN_ATTENTION_REQUIRED: merge-decision]
