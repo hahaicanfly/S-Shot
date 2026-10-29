@@ -34,6 +34,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         cards.onEdit = { [weak self] id in self?.editCard(id) }
         cards.onSave = { [weak self] id in self?.saveCard(id) }
         cards.onDiscard = { [weak self] id in self?.discardCard(id) }
+        cards.onSaveAll = { [weak self] in self?.saveAllCards() }
+        cards.onDiscardAll = { [weak self] in self?.discardAllCards() }
     }
 
     private func buildMenu() -> NSMenu {
@@ -230,7 +232,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func refreshCards(on screen: NSScreen? = nil) {
         cards.update(queue.items.map { item in
             CardModel(id: item.id, imageSize: CGSize(width: item.image.width, height: item.image.height),
-                      thumbnail: thumbnails[item.id], isEditing: item.isEditing)
+                      thumbnail: thumbnails[item.id], isEditing: item.isEditing, info: item.infoText())
         }, on: screen)
         thumbnails = thumbnails.filter { id, _ in queue.item(id) != nil }
         for item in queue.items where thumbnails[item.id] == nil { makeThumbnail(item) }
@@ -274,6 +276,37 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func discardCard(_ id: Int) {
         guard queue.canSaveOrDiscard(id) else { return }
         queue.remove(id)
+        refreshCards()
+    }
+
+    /// F-012: saves every card not being edited, newest first; stops at the first failure and keeps the rest.
+    private func saveAllCards() {
+        let ids = queue.batchIDs
+        var saved: [URL] = []
+        var failure: String?
+        for id in ids {
+            guard let item = queue.item(id) else { continue }
+            do {
+                let url = try coordinator.save(item.captured)
+                addRecent(url)
+                queue.remove(id)
+                saved.append(url)
+            } catch {
+                failure = error.localizedDescription
+                break
+            }
+        }
+        refreshCards()
+        let content = BatchSaveSummary.content(saved: saved, unsaved: ids.count - saved.count, error: failure)
+        guard !saved.isEmpty else { return HUD.shared.show(content) }
+        HUD.shared.show(content, actionTitle: "在 Finder 中顯示", duration: .seconds(5)) {
+            NSWorkspace.shared.activateFileViewerSelecting(saved)
+        }
+    }
+
+    /// F-012 DEC-1/2: reached only after the in-place confirmation; editing cards stay.
+    private func discardAllCards() {
+        for id in queue.batchIDs { queue.remove(id) }
         refreshCards()
     }
 
@@ -343,9 +376,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         for item in queue.items {
             do {
                 let url = try coordinator.save(item.captured, annotations: editors[item.id]?.commitAnnotations() ?? [])
-                var recents = recentsStore.load()
-                recents.add(url)
-                recentsStore.save(recents)
+                addRecent(url)
                 queue.remove(item.id)
                 // If a later save fails and quitting is cancelled, this editor's Done must not save again.
                 editors[item.id]?.dismiss()
@@ -366,18 +397,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     /// Records the file in "recent captures" (FR-23) and shows the confirmation HUD (FR-10).
     private func didOutput(_ result: OutputResult) {
-        if let url = result.savedURL {
-            var recents = recentsStore.load()
-            recents.add(url)
-            recentsStore.save(recents)
-        }
         guard let url = result.savedURL else {
             HUD.shared.show(HUDContent.output(result))
             return
         }
+        addRecent(url)
         HUD.shared.show(HUDContent.output(result), actionTitle: "在 Finder 中顯示", duration: .seconds(5)) {
             NSWorkspace.shared.activateFileViewerSelecting([url])
         }
+    }
+
+    private func addRecent(_ url: URL) {
+        var recents = recentsStore.load()
+        recents.add(url)
+        recentsStore.save(recents)
     }
 
     private var permissionWatch: Task<Void, Never>?

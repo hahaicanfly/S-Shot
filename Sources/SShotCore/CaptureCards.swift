@@ -7,11 +7,21 @@ import CoreGraphics
 public struct PendingCapture: Sendable {
     public let id: Int
     public let captured: CapturedImage
+    public let capturedAt: Date
     /// Its annotation window is open; Save and discard wait until it closes.
     public fileprivate(set) var isEditing = false
 
     public var image: CGImage { captured.image }
     public var scale: CGFloat { captured.scale }
+
+    /// "14:32:07 · 1440 × 900": capture time and output pixels, shown on expanded cards (F-012 DEC-3).
+    public func infoText(timeZone: TimeZone = .current) -> String {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.timeZone = timeZone
+        f.dateFormat = "HH:mm:ss"
+        return "\(f.string(from: capturedAt)) · \(image.width) × \(image.height)"
+    }
 }
 
 /// The captures shown as preview cards, newest first. Ids are never reused, so a stale id from a
@@ -26,10 +36,10 @@ public struct CaptureQueue: Sendable {
     public var count: Int { items.count }
 
     @discardableResult
-    public mutating func add(_ captured: CapturedImage) -> Int {
+    public mutating func add(_ captured: CapturedImage, at date: Date = Date()) -> Int {
         let id = nextID
         nextID += 1
-        items.insert(PendingCapture(id: id, captured: captured), at: 0)
+        items.insert(PendingCapture(id: id, captured: captured, capturedAt: date), at: 0)
         return id
     }
 
@@ -56,6 +66,68 @@ public struct CaptureQueue: Sendable {
 
     /// Save and ✕ are disabled while the card's editor is open (its Done would race them).
     public func canSaveOrDiscard(_ id: Int) -> Bool { item(id).map { !$0.isEditing } ?? false }
+
+    /// Cards that "save all" / "discard all" act on, newest first: editing cards are skipped (F-012 DEC-2).
+    public var batchIDs: [Int] { items.filter { !$0.isEditing }.map(\.id) }
+}
+
+// MARK: - Batch actions on the expanded list (F-012)
+
+public struct BatchBarState: Equatable, Sendable {
+    public let saveTitle: String
+    public let discardTitle: String
+    /// False when every card is being edited.
+    public let isEnabled: Bool
+    /// "Discard all" waits for its second press (shown in the warning colour).
+    public let isConfirming: Bool
+}
+
+public enum BatchBar {
+    /// `count` is the number of cards the batch acts on (`CaptureQueue.batchIDs`).
+    public static func state(count: Int, confirmingDiscard: Bool) -> BatchBarState {
+        let confirming = confirmingDiscard && count > 0
+        return BatchBarState(saveTitle: "全部儲存 (\(count))",
+                             discardTitle: confirming ? "確定捨棄 \(count) 張?" : "全部捨棄",
+                             isEnabled: count > 0, isConfirming: confirming)
+    }
+}
+
+/// DEC-1: "discard all" acts only on a second press within `timeout`; no dialog, no undo.
+public struct DiscardConfirmation: Sendable {
+    public enum Outcome: Equatable, Sendable { case armed, confirmed }
+    public static let timeout: TimeInterval = 3
+
+    private var armedAt: Date?
+
+    public init() {}
+
+    public func isArmed(at now: Date) -> Bool {
+        armedAt.map { now.timeIntervalSince($0) < Self.timeout } ?? false
+    }
+
+    @discardableResult
+    public mutating func press(at now: Date) -> Outcome {
+        if isArmed(at: now) {
+            armedAt = nil
+            return .confirmed
+        }
+        armedAt = now
+        return .armed
+    }
+
+    /// Timed out in the UI, or the list collapsed.
+    public mutating func reset() { armedAt = nil }
+}
+
+public enum BatchSaveSummary {
+    /// `saved` newest first; `unsaved` counts the batch cards left behind after `error` stopped the run.
+    public static func content(saved: [URL], unsaved: Int, error: String?) -> HUDContent {
+        guard let error else {
+            return HUDContent(kind: .success, message: "已儲存 \(saved.count) 張截圖", thumbnailURL: saved.first)
+        }
+        let message = saved.isEmpty ? "儲存失敗,\(unsaved) 張未儲存" : "已儲存 \(saved.count) 張,\(unsaved) 張未儲存"
+        return HUDContent(kind: .failure, message: message, detail: error)
+    }
 }
 
 // MARK: - Card stack layout (F-011 DEC-7/8)
@@ -63,10 +135,16 @@ public struct CaptureQueue: Sendable {
 /// Frames inside the card panel (AppKit coordinates: origin bottom-left), newest card first.
 public struct CardStackFrames: Equatable, Sendable {
     public let panelSize: CGSize
+    /// Card frames inside the (scrolling) list.
     public let frames: [CGRect]
-    /// Height of all cards; larger than `panelSize.height` when the expanded list scrolls.
+    /// Height of all cards; larger than `listHeight` when the expanded list scrolls.
     public let contentHeight: CGFloat
-    public var scrolls: Bool { contentHeight > panelSize.height }
+    /// The batch header above the list, in panel coordinates; expanded only (F-012).
+    public var header: CGRect? = nil
+
+    /// Visible height of the list below the header.
+    public var listHeight: CGFloat { panelSize.height - (header.map { $0.height + CardStackLayout.gap } ?? 0) }
+    public var scrolls: Bool { contentHeight > listHeight }
 }
 
 public enum CardStackLayout {
@@ -76,6 +154,9 @@ public enum CardStackLayout {
     public static let collapsedOffset: CGFloat = 6
     public static let collapsedLayers = 3
     public static let gap: CGFloat = 8
+    /// Expanded only: the batch header and the "time · size" row under each thumbnail (F-012).
+    public static let headerHeight: CGFloat = 28
+    public static let infoHeight: CGFloat = 18
     /// Distance from the visible frame's bottom-right corner.
     public static let margin: CGFloat = 16
     /// Hover delays: expand only after a short rest, collapse a little after leaving.
@@ -89,12 +170,15 @@ public enum CardStackLayout {
         return CGSize(width: cardWidth, height: h)
     }
 
-    /// The whole image, centred and uncropped, inside a card of `card` size.
-    public static func thumbnailRect(forImage size: CGSize, in card: CGSize) -> CGRect {
-        guard size.width > 0, size.height > 0 else { return CGRect(origin: .zero, size: card) }
-        let s = min(card.width / size.width, card.height / size.height)
+    /// The whole image, centred and uncropped, inside a card of `card` size above `bottom` points
+    /// kept for the info row.
+    public static func thumbnailRect(forImage size: CGSize, in card: CGSize, reservingBottom bottom: CGFloat = 0) -> CGRect {
+        let area = CGSize(width: card.width, height: max(card.height - bottom, 0))
+        guard size.width > 0, size.height > 0 else { return CGRect(origin: CGPoint(x: 0, y: bottom), size: area) }
+        let s = min(area.width / size.width, area.height / size.height)
         let fit = CGSize(width: size.width * s, height: size.height * s)
-        return CGRect(x: (card.width - fit.width) / 2, y: (card.height - fit.height) / 2, width: fit.width, height: fit.height)
+        return CGRect(x: (area.width - fit.width) / 2, y: bottom + (area.height - fit.height) / 2,
+                      width: fit.width, height: fit.height)
     }
 
     /// Up to three layers, older ones peeking out up and to the left; all use the top card's size.
@@ -109,17 +193,22 @@ public enum CardStackLayout {
         return CardStackFrames(panelSize: panel, frames: frames, contentHeight: panel.height)
     }
 
-    /// One column growing upwards; the newest card keeps its place at the bottom.
+    /// One column growing upwards; the newest card keeps its place at the bottom. Each card gains an
+    /// info row, and the batch header stays fixed above the list, which scrolls when it is too tall.
     public static func expanded(sizes: [CGSize], maxHeight: CGFloat) -> CardStackFrames {
         guard !sizes.isEmpty else { return CardStackFrames(panelSize: .zero, frames: [], contentHeight: 0) }
         var y: CGFloat = 0
         let frames = sizes.map { size in
-            defer { y += size.height + gap }
-            return CGRect(origin: CGPoint(x: 0, y: y), size: size)
+            let card = CGSize(width: size.width, height: size.height + infoHeight)
+            defer { y += card.height + gap }
+            return CGRect(origin: CGPoint(x: 0, y: y), size: card)
         }
         let content = y - gap
         let width = sizes.map(\.width).max()!
-        return CardStackFrames(panelSize: CGSize(width: width, height: min(content, maxHeight)), frames: frames, contentHeight: content)
+        let list = min(content, maxHeight - headerHeight - gap)
+        return CardStackFrames(panelSize: CGSize(width: width, height: list + gap + headerHeight), frames: frames,
+                               contentHeight: content,
+                               header: CGRect(x: 0, y: list + gap, width: width, height: headerHeight))
     }
 
     /// Bottom-right of the visible frame (AppKit screen coordinates).

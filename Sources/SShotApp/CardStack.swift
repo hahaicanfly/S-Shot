@@ -13,6 +13,8 @@ struct CardModel {
     let imageSize: CGSize
     let thumbnail: CGImage?
     let isEditing: Bool
+    /// "time · size", shown while the list is expanded (F-012 DEC-3).
+    let info: String
 }
 
 /// Preview cards in the bottom-right corner of the capture's screen: a collapsed stack that
@@ -22,16 +24,21 @@ final class CardStackController {
     var onEdit: ((Int) -> Void)?
     var onSave: ((Int) -> Void)?
     var onDiscard: ((Int) -> Void)?
+    var onSaveAll: (() -> Void)?
+    var onDiscardAll: (() -> Void)?
 
     private let panel: NSPanel
     private let root = CardRootView()
     private let scrollView = NSScrollView()
     private let content = NSView()
     private let countBadge = NSTextField(labelWithString: "")
+    private let header = BatchHeaderView()
     private var cards: [CardModel] = []
     private var views: [Int: CardView] = [:]
     private var expanded = false
     private var hoverTask: Task<Void, Never>?
+    private var confirmation = DiscardConfirmation()
+    private var confirmationTask: Task<Void, Never>?
     private var screen: NSScreen?
     /// Room around the cards for their shadows.
     private static let inset: CGFloat = 12
@@ -52,6 +59,10 @@ final class CardStackController {
         scrollView.verticalScrollElasticity = .none
         scrollView.documentView = content
         root.addSubview(scrollView)
+        header.isHidden = true
+        header.onSaveAll = { [weak self] in self?.onSaveAll?() }
+        header.onDiscardAll = { [weak self] in self?.discardAllPressed() }
+        root.addSubview(header)
         countBadge.font = .monospacedDigitSystemFont(ofSize: 11, weight: .semibold)
         countBadge.textColor = .white
         countBadge.alignment = .center
@@ -65,6 +76,8 @@ final class CardStackController {
     func update(_ cards: [CardModel], on screen: NSScreen? = nil) {
         if let screen { self.screen = screen }
         let added = !Set(cards.map(\.id)).isSubset(of: Set(self.cards.map(\.id)))
+        // A pending "discard all" must not take a card the user has not seen yet.
+        if added { resetConfirmation() }
         self.cards = cards
         let ids = Set(cards.map(\.id))
         for (id, view) in views where !ids.contains(id) {
@@ -75,9 +88,11 @@ final class CardStackController {
             let view = views[model.id] ?? makeView(model.id)
             view.model = model
         }
+        refreshHeader()
         guard !cards.isEmpty else {
             panel.orderOut(nil)
             expanded = false
+            resetConfirmation()
             return
         }
         if cards.count == 1 {
@@ -109,8 +124,39 @@ final class CardStackController {
             try? await Task.sleep(for: want ? CardStackLayout.expandDelay : CardStackLayout.collapseDelay)
             guard let self, !Task.isCancelled else { return }
             self.expanded = want && self.cards.count > 1 // a card may have gone while waiting
+            if !self.expanded { self.resetConfirmation() }
             self.layout(animated: true, scrollToNewest: true)
         }
+    }
+
+    // MARK: Batch header (F-012)
+
+    /// DEC-1: the first press turns the button into "確定捨棄 N 張?" for a few seconds; the second acts.
+    private func discardAllPressed() {
+        switch confirmation.press(at: Date()) {
+        case .confirmed:
+            resetConfirmation()
+            onDiscardAll?()
+        case .armed:
+            refreshHeader()
+            confirmationTask?.cancel()
+            confirmationTask = Task { [weak self] in
+                try? await Task.sleep(for: .seconds(DiscardConfirmation.timeout))
+                guard let self, !Task.isCancelled else { return }
+                self.resetConfirmation()
+            }
+        }
+    }
+
+    private func resetConfirmation() {
+        confirmationTask?.cancel()
+        confirmation.reset()
+        refreshHeader()
+    }
+
+    private func refreshHeader() {
+        let count = cards.filter { !$0.isEditing }.count // DEC-2: editing cards are skipped
+        header.state = BatchBar.state(count: count, confirmingDiscard: confirmation.isArmed(at: Date()))
     }
 
     /// `scrollToNewest` only when a card is added or the stack opens/closes, so a refresh (thumbnail
@@ -128,7 +174,12 @@ final class CardStackController {
         var origin = CardStackLayout.panelOrigin(size: frames.panelSize, visibleFrame: visible)
         origin.x -= i; origin.y -= i
         let panelFrame = CGRect(origin: origin, size: panelSize)
-        let contentSize = CGSize(width: panelSize.width, height: frames.contentHeight + 2 * i)
+        // Under a header the list keeps only the gap above its cards, so it never scrolls behind the header.
+        let top = frames.header == nil ? i : CardStackLayout.gap
+        let listSize = CGSize(width: panelSize.width, height: i + frames.listHeight + top)
+        let contentSize = CGSize(width: panelSize.width, height: i + frames.contentHeight + top)
+        header.isHidden = frames.header == nil
+        if let h = frames.header { header.frame = h.offsetBy(dx: i, dy: i) }
 
         // Collapsed: only the drawn layers are shown, newest in front; expanded: every card.
         let shown = Array(cards.prefix(frames.frames.count))
@@ -136,6 +187,7 @@ final class CardStackController {
             guard let view = views[model.id] else { continue }
             view.isHidden = n >= shown.count
             view.isInteractive = expanded || n == 0
+            view.showsInfo = expanded
         }
         for model in shown.reversed() { // re-add back to front so the newest card is on top
             if let view = views[model.id] { content.addSubview(view, positioned: .above, relativeTo: nil) }
@@ -153,7 +205,7 @@ final class CardStackController {
             ctx.duration = animated ? 0.2 : 0
             ctx.allowsImplicitAnimation = true
             panel.animator().setFrame(panelFrame, display: true)
-            scrollView.frame = CGRect(origin: .zero, size: panelSize)
+            scrollView.frame = CGRect(origin: .zero, size: listSize)
             content.frame = CGRect(origin: .zero, size: contentSize)
             for (n, model) in shown.enumerated() {
                 views[model.id]?.animator().frame = frames.frames[n].offsetBy(dx: i, dy: i)
@@ -187,6 +239,8 @@ final class CardView: NSView {
     var model: CardModel? { didSet { refresh() } }
     /// Collapsed stacks only let the front card react to the pointer.
     var isInteractive = true { didSet { if !isInteractive { setHover(false) } } }
+    /// Expanded cards show "time · size" in a row under the thumbnail (F-012 DEC-3).
+    var showsInfo = false { didSet { if showsInfo != oldValue { infoLabel.isHidden = !showsInfo; needsLayout = true } } }
 
     private let clip = NSView()
     private let backdrop = NSVisualEffectView()
@@ -196,6 +250,7 @@ final class CardView: NSView {
     private let saveButton = FirstMouseButton(title: "Save", target: nil, action: nil)
     private let closeButton = FirstMouseButton(title: "", target: nil, action: nil)
     private let editingBadge = NSTextField(labelWithString: "✎ 編輯中")
+    private let infoLabel = NSTextField(labelWithString: "")
     private var hovering = false
 
     override init(frame: NSRect) {
@@ -245,8 +300,14 @@ final class CardView: NSView {
         editingBadge.layer?.backgroundColor = NSColor.black.withAlphaComponent(0.6).cgColor
         editingBadge.layer?.cornerRadius = 4
 
+        infoLabel.font = .monospacedDigitSystemFont(ofSize: 10, weight: .regular)
+        infoLabel.textColor = .secondaryLabelColor
+        infoLabel.alignment = .center
+        infoLabel.lineBreakMode = .byTruncatingTail
+        infoLabel.isHidden = true
+
         addSubview(clip)
-        for v in [backdrop, imageView, dim, editingBadge] as [NSView] { clip.addSubview(v) }
+        for v in [backdrop, imageView, infoLabel, dim, editingBadge] as [NSView] { clip.addSubview(v) }
         dim.addSubview(editButton)
         dim.addSubview(saveButton)
         addSubview(closeButton)
@@ -259,23 +320,28 @@ final class CardView: NSView {
         layer?.shadowPath = CGPath(roundedRect: bounds, cornerWidth: Theme.panelRadius, cornerHeight: Theme.panelRadius, transform: nil)
         backdrop.frame = clip.bounds
         dim.frame = clip.bounds
+        let info = showsInfo ? CardStackLayout.infoHeight : 0
         if let model {
-            imageView.frame = CardStackLayout.thumbnailRect(forImage: model.imageSize, in: bounds.size)
+            imageView.frame = CardStackLayout.thumbnailRect(forImage: model.imageSize, in: bounds.size, reservingBottom: info)
         }
+        infoLabel.frame = CGRect(x: Theme.Spacing.xs, y: (info - 13) / 2, width: bounds.width - 2 * Theme.Spacing.xs, height: 13)
+        // Buttons and the editing badge stay within the thumbnail area, above the info row.
+        let midY = info + (bounds.height - info) / 2
         let e = editButton.fittingSize, s = saveButton.fittingSize
         let total = e.width + Theme.Spacing.s + s.width
-        editButton.frame = CGRect(x: (bounds.width - total) / 2, y: (bounds.height - e.height) / 2, width: e.width, height: e.height)
-        saveButton.frame = CGRect(x: editButton.frame.maxX + Theme.Spacing.s, y: (bounds.height - s.height) / 2,
+        editButton.frame = CGRect(x: (bounds.width - total) / 2, y: midY - e.height / 2, width: e.width, height: e.height)
+        saveButton.frame = CGRect(x: editButton.frame.maxX + Theme.Spacing.s, y: midY - s.height / 2,
                                   width: s.width, height: s.height)
         closeButton.frame = CGRect(x: Theme.Spacing.xs, y: bounds.height - 22 - Theme.Spacing.xs, width: 22, height: 22)
         let b = editingBadge.fittingSize
-        editingBadge.frame = CGRect(x: (bounds.width - b.width - 12) / 2, y: Theme.Spacing.s, width: b.width + 12, height: b.height + 2)
+        editingBadge.frame = CGRect(x: (bounds.width - b.width - 12) / 2, y: info + Theme.Spacing.s, width: b.width + 12, height: b.height + 2)
     }
 
     private func refresh() {
         guard let model else { return }
         if let thumb = model.thumbnail { imageView.image = NSImage(cgImage: thumb, size: .zero) }
         editingBadge.isHidden = !model.isEditing
+        infoLabel.stringValue = model.info
         editButton.title = model.isEditing ? "前往視窗" : "Edit"
         editButton.setAccessibilityLabel(model.isEditing ? "前往標註視窗" : "編輯")
         saveButton.isEnabled = !model.isEditing
@@ -305,4 +371,65 @@ final class CardView: NSView {
     @objc private func edit() { onEdit?() }
     @objc private func save() { onSave?() }
     @objc private func discard() { onDiscard?() }
+}
+
+/// "全部儲存 (N)" / "全部捨棄" above the expanded list (F-012); titles and state come from `BatchBar`.
+@MainActor
+final class BatchHeaderView: NSView {
+    var onSaveAll: (() -> Void)?
+    var onDiscardAll: (() -> Void)?
+    var state = BatchBar.state(count: 0, confirmingDiscard: false) { didSet { refresh() } }
+
+    private let backdrop = NSVisualEffectView()
+    private let saveButton = FirstMouseButton(title: "", target: nil, action: nil)
+    private let discardButton = FirstMouseButton(title: "", target: nil, action: nil)
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        backdrop.material = .hudWindow
+        backdrop.state = .active
+        backdrop.wantsLayer = true
+        backdrop.layer?.cornerRadius = Theme.panelRadius
+        backdrop.layer?.masksToBounds = true
+        addSubview(backdrop)
+        saveButton.target = self; saveButton.action = #selector(saveAll)
+        discardButton.target = self; discardButton.action = #selector(discardAll)
+        saveButton.toolTip = "儲存所有未在編輯中的截圖"
+        discardButton.toolTip = "捨棄所有未在編輯中的截圖(需再按一次確認)"
+        for b in [saveButton, discardButton] {
+            b.bezelStyle = .rounded
+            b.controlSize = .small
+            b.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+            b.lineBreakMode = .byTruncatingTail
+            addSubview(b)
+        }
+        refresh()
+    }
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func layout() {
+        super.layout()
+        backdrop.frame = bounds
+        let pad = Theme.Spacing.xs, h = saveButton.fittingSize.height
+        let w = (bounds.width - 2 * pad - Theme.Spacing.xs) / 2, y = (bounds.height - h) / 2
+        saveButton.frame = CGRect(x: pad, y: y, width: w, height: h)
+        discardButton.frame = CGRect(x: saveButton.frame.maxX + Theme.Spacing.xs, y: y, width: w, height: h)
+    }
+
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    private func refresh() {
+        saveButton.title = state.saveTitle
+        discardButton.title = state.discardTitle
+        saveButton.isEnabled = state.isEnabled
+        discardButton.isEnabled = state.isEnabled
+        discardButton.bezelColor = state.isConfirming ? .systemRed : nil
+        discardButton.contentTintColor = state.isConfirming ? .white : nil
+        saveButton.setAccessibilityLabel(state.saveTitle)
+        discardButton.setAccessibilityLabel(state.discardTitle)
+    }
+
+    @objc private func saveAll() { onSaveAll?() }
+    @objc private func discardAll() { onDiscardAll?() }
 }

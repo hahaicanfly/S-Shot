@@ -80,11 +80,12 @@ final class CardStackLayoutTests: XCTestCase {
     }
 
     func testExpandedStacksUpwardsNewestStaysInPlace() {
+        // F-012: every expanded card gains an 18pt info row; a 28pt header sits 8pt above the list.
         let l = CardStackLayout.expanded(sizes: [CGSize(width: 200, height: 100), CGSize(width: 200, height: 150)], maxHeight: 1000)
-        XCTAssertEqual(l.frames[0], CGRect(x: 0, y: 0, width: 200, height: 100))
-        XCTAssertEqual(l.frames[1], CGRect(x: 0, y: 108, width: 200, height: 150)) // 8pt gap
-        XCTAssertEqual(l.panelSize, CGSize(width: 200, height: 258))
-        XCTAssertEqual(l.contentHeight, 258)
+        XCTAssertEqual(l.frames[0], CGRect(x: 0, y: 0, width: 200, height: 118))
+        XCTAssertEqual(l.frames[1], CGRect(x: 0, y: 126, width: 200, height: 168)) // 8pt gap
+        XCTAssertEqual(l.contentHeight, 294)
+        XCTAssertEqual(l.panelSize, CGSize(width: 200, height: 294 + 8 + 28))
         XCTAssertFalse(l.scrolls)
     }
 
@@ -92,7 +93,7 @@ final class CardStackLayoutTests: XCTestCase {
         let l = CardStackLayout.expanded(sizes: Array(repeating: CGSize(width: 200, height: 160), count: 10), maxHeight: 700)
         XCTAssertTrue(l.scrolls)
         XCTAssertEqual(l.panelSize, CGSize(width: 200, height: 700))
-        XCTAssertEqual(l.contentHeight, 10 * 160 + 9 * 8)
+        XCTAssertEqual(l.contentHeight, 10 * (160 + 18) + 9 * 8)
         XCTAssertEqual(l.frames.count, 10)
     }
 
