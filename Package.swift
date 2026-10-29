@@ -13,9 +13,12 @@ let package = Package(
         .target(name: "SShotCore"),
         // F-013: screen recording / GIF logic lives apart from screenshots; SShotCore never imports it.
         .target(name: "SShotRecordCore", dependencies: ["SShotCore"]),
+        .target(name: "SShotRecord", dependencies: ["SShotRecordCore"],
+                swiftSettings: [.swiftLanguageMode(.v6)]),
         .executableTarget(name: "SShotApp", dependencies: ["SShotCore"],
                           swiftSettings: [.swiftLanguageMode(.v6)]),
         .testTarget(name: "SShotCoreTests", dependencies: ["SShotCore"]),
         .testTarget(name: "SShotRecordCoreTests", dependencies: ["SShotRecordCore"]),
+        .testTarget(name: "SShotRecordTests", dependencies: ["SShotRecord"]),
     ]
 )
