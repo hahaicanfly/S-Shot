@@ -15,6 +15,8 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/S-Shot"
 cp Resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
+# F-014: each target's localized text is a SwiftPM resource bundle; Bundle.module looks in Contents/Resources.
+for bundle in "$(dirname "$BIN")"/*.bundle; do cp -R "$bundle" "$APP/Contents/Resources/"; done
 
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
@@ -25,6 +27,8 @@ cat > "$APP/Contents/Info.plist" <<PLIST
     <key>CFBundleDisplayName</key><string>S-Shot</string>
     <key>CFBundleIdentifier</key><string>com.sshot.app</string>
     <key>CFBundleExecutable</key><string>S-Shot</string>
+    <key>CFBundleDevelopmentRegion</key><string>en</string>
+    <key>CFBundleLocalizations</key><array><string>en</string><string>zh-Hant</string></array>
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleIconFile</key><string>AppIcon</string>
     <key>CFBundleShortVersionString</key><string>${VERSION}</string>
