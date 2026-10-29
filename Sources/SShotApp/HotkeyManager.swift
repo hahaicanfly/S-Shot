@@ -62,19 +62,29 @@ final class HotkeyManager {
     private static let recordingID: UInt32 = 100 // capture modes use 1…3 (HotkeyRegistry.id(for:))
     /// Set in Settings (v2); nil = none.
     private var recordingHotkey: Hotkey?
+    private var recordingRegistered = false
+    /// Mirrors HotkeyRegistry: while the shortcut recorder listens, changes wait for `resume()`.
+    private var suspended = false
+    /// Whether a failure on `resume()` is news: it worked before, or it changed while suspended.
+    private var recordingNeedsNotice = false
 
     /// Registers `hotkey` for recording, replacing the previous one. False when it is taken (by another
-    /// app, or by a capture mode set to the same keys); nil just clears it.
+    /// app, or by a capture mode set to the same keys); nil just clears it. While suspended it is only
+    /// remembered and registered on `resume()`, after the capture hotkeys, as at launch (review v2 W2).
     @discardableResult
     func applyRecording(_ hotkey: Hotkey?) -> Bool {
         recordingHotkey = hotkey
+        if suspended {
+            recordingNeedsNotice = true
+            return true
+        }
         return registerRecording()
     }
 
     private func registerRecording() -> Bool {
         backend.unregister(id: Self.recordingID)
-        guard let recordingHotkey else { return true }
-        return backend.register(recordingHotkey, id: Self.recordingID)
+        recordingRegistered = recordingHotkey.map { backend.register($0, id: Self.recordingID) } ?? false
+        return recordingHotkey == nil || recordingRegistered
     }
     /// Called with the modes that failed to register, both on `apply` and when recording ends (`resume`).
     var onFailure: (([CaptureMode]) -> Void)?
@@ -82,13 +92,21 @@ final class HotkeyManager {
     func apply(_ hotkeys: [CaptureMode: Hotkey]) { report(registry.apply(hotkeys)) }
     /// The shortcut recorder in Settings must be able to receive ⌥⇧5 too (review W2).
     func suspend() {
+        guard !suspended else { return }
+        suspended = true
+        recordingNeedsNotice = recordingRegistered
         registry.suspend()
         backend.unregister(id: Self.recordingID)
     }
 
+    /// Only after a `suspend()` (the Settings window calls this on close as a backstop); a failure is
+    /// reported once, not on every close (review v2 W1).
     func resume() {
+        guard suspended else { return }
+        suspended = false
         report(registry.resume())
-        if !registerRecording() { onRecordingUnavailable?() }
+        if !registerRecording(), recordingNeedsNotice { onRecordingUnavailable?() }
+        recordingNeedsNotice = false
     }
 
     private func report(_ failed: [CaptureMode]) {
