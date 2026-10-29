@@ -98,17 +98,19 @@ final class RecordingController {
         let file = FileManager.default.temporaryDirectory.appendingPathComponent("S-Shot-\(UUID().uuidString).mp4")
         let screen = NSScreen.screens.first { SCKEngine.displayID(of: $0) == target.displayID }
         let options = recordingSettings()
+        // Shown before the stream starts so it already exists when S-Shot's windows are excluded.
+        if let frame, options.showsFrame { indicator.show(around: frame) }
         Task { @MainActor in
             do {
                 try await recorder.start(target, to: file, settings: options)
             } catch {
+                indicator.hide()
                 session.didEnd()
                 try? FileManager.default.removeItem(at: file)
                 onError?("錄影失敗:\(error.localizedDescription)")
                 return
             }
             current = (file, target, screen)
-            if let frame, options.showsFrame { indicator.show(around: frame) }
             onActiveChange?(true)
             if session.didStart() == .stop { finish() } // stop was pressed while starting
         }

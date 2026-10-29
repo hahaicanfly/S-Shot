@@ -30,15 +30,22 @@ public final class ScreenRecorder {
 
     public init() {}
 
+    /// Show S-Shot's own on-screen windows (frame, controls) before calling this, so they exist when
+    /// the filter is made.
     public func start(_ target: RecordingTarget, to url: URL, settings: RecordingSettings) async throws {
-        let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
+        // All windows, not only on-screen ones: a menu-bar app with nothing else showing is missing from
+        // the on-screen list, and then nothing of S-Shot was excluded (the red frame got recorded).
+        let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false)
         guard let display = content.displays.first(where: { $0.displayID == target.displayID }) else {
             throw Failure.displayNotFound
         }
         let pid = ProcessInfo.processInfo.processIdentifier
-        let filter = SCContentFilter(display: display,
-                                     excludingApplications: content.applications.filter { $0.processID == pid },
-                                     exceptingWindows: [])
+        let filter = if let me = content.applications.first(where: { $0.processID == pid }) {
+            SCContentFilter(display: display, excludingApplications: [me], exceptingWindows: [])
+        } else {
+            SCContentFilter(display: display,
+                            excludingWindows: content.windows.filter { $0.owningApplication?.processID == pid })
+        }
         let config = SCStreamConfiguration()
         config.sourceRect = target.sourceRect
         config.width = target.pixelWidth
