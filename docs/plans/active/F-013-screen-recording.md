@@ -82,8 +82,8 @@ Tests/
 
 ## 4. Step-by-step Plan
 1. [x] 使用者核准本 ExecPlan(含線框與 §8)→ baseline 250/250;feature-list 新增 F-013
-2. [ ] 結構:`Package.swift` 改 `.macOS(.v15)`、新增 `SShotRecordCore` / `SShotRecord` / `SShotRecordCoreTests`;`build-app.sh` 最低版本 15.0;build/test 綠、截圖行為不變 → commit
-3. [ ] TDD SShotRecordCore:錄影狀態機(閒置 → 選區 → 錄影中 → 停止中 → 完成/失敗;選區中按 ⌥⇧5 = 取消);選區夾到中心點所在螢幕、像素尺寸取偶數;GIF fps(10/20/50)→ 延遲與抽格時間點;MP4/GIF 檔名;小卡時長文字
+2. [x] 結構:`Package.swift` 改 `.macOS(.v15)`、新增 `SShotRecordCore` / `SShotRecord` / `SShotRecordCoreTests`;`build-app.sh` 最低版本 15.0;build/test 綠、截圖行為不變 → commit
+3. [x] TDD SShotRecordCore:錄影狀態機(閒置 → 選區 → 錄影中 → 停止中 → 完成/失敗;選區中按 ⌥⇧5 = 取消);選區夾到中心點所在螢幕、像素尺寸取偶數;GIF fps(10/20/50)→ 延遲與抽格時間點;MP4/GIF 檔名;小卡時長文字
 4. [ ] SShotRecord:`SCKRecorder`(MP4/H.264,排除 S-Shot 自身 App,顯示游標)、`RecordingIndicator`、`GIFExporter`(背景、進度、取消、LoopCount 0)
 5. [ ] 卡片:`CardStack` 支援影片小卡(縮圖、▶ 時長、id 命名空間區分截圖/錄影);Save 存 MP4、✕ 捨棄並刪暫存檔、Edit 開錄影編輯視窗
 6. [ ] `RecordingEditorWindow`:播放預覽、fps 分段按鈕、存成 GIF / 存成 MP4、進度與取消、完成後 HUD 與 Finder 顯示
@@ -106,6 +106,8 @@ isolation: sh -c 'test -d Sources/SShotRecordCore && ! grep -rlE "import (SShotR
 - [2026-10-29] 可行性研究(本機 SDK 標頭確認 API 與最低版本);使用者決定最低 macOS 15、錄影結果進側邊小卡、編輯模式轉 GIF、fps 10/20/50、獨立模組
 - [2026-10-29] tech-lead 起草(draft,待核准);從 master 3c98143 切出 feat/screen-recording,verify-branch-base PASS
 - [2026-10-29] 使用者回答 §8 Q1~Q3(「1. 可以 2. 保留小卡 3. 不用提示」),視為核准 → in_progress;baseline 250/250、build 無警告;feature-list 新增 F-013
+- [2026-10-29] 步驟 2+3:Package 改 macOS 15、新增 SShotRecordCore;TDD 33 項(先確認編譯失敗再實作)→ 250 + 33 全綠,build 0 warning,隔離檢查 PASS;commit 9637018
+- [2026-10-29] 步驟 4(程式完成,ScreenRecorder 待實機):SShotRecord 新增 ScreenRecorder / ClipMedia / GIFExporter / RecordingIndicator / RecordingEditorWindow;新增 SShotRecordTests 5 項整合測試(合成 MP4 → GIF:10/20/50 fps 影格數、延遲、循環、1x 尺寸、變動影格率、取消不留檔);GIF 取格改法見 DEC-11;連跑 3 次穩定;250 + 33 + 5 全綠;commit 20cc0a1
 
 ## 7. Decision Log
 - DEC-1 (2026-10-29): 最低版本提高到 macOS 15(使用者決定),改用 `SCRecordingOutput` 由系統寫檔,不自己接 `AVAssetWriter`。
@@ -118,6 +120,7 @@ isolation: sh -c 'test -d Sources/SShotRecordCore && ! grep -rlE "import (SShotR
 - DEC-8 (2026-10-29): MVP 不錄聲音(使用者確認 Q1「可以」)。
 - DEC-9 (2026-10-29): 在錄影編輯視窗存成 GIF 或 MP4 後,小卡保留、可再存另一種格式,直到按 Save 或 ✕(使用者 Q2「保留小卡」)。
 - DEC-10 (2026-10-29): 選 50 fps 不顯示檔案大小或播放相容性提示(使用者 Q3「不用提示」)。
+- DEC-11 (2026-10-29): GIF 取格改用 `AVAssetReader` 依序解碼一次,每個 GIF 時間點取「該時間或之前最後一格」。原因:`AVAssetImageGenerator` 逐時間點抽格在 50 fps 時出現 -11821 解碼失敗(整合測試重現);且螢幕錄影是變動影格率,「之前最後一格」才等於當下畫面。
 
 ## 8. Open Questions
 - 無(Q1~Q3 已於 2026-10-29 由使用者回答,見 DEC-8~10)。
