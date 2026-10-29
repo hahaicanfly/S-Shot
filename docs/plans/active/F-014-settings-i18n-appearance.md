@@ -73,9 +73,9 @@ Scope Baseline v2 (2026-10-29): F-013 未完成的文件步驟(SPEC v1.5、TECHN
 3. [x] TDD SShotCore:`AppLanguage`(跟隨系統/繁中/English ↔ `AppleLanguages` 值)、`AppAppearance`(跟隨系統/淺色/深色)、`Settings` 新增 `appearance` 與 `showsSystemShortcutWarnings`(舊資料缺欄位時取預設值)、`HotkeyConflicts` 依開關決定是否回傳系統衝突提示;`RecordingHotkeyConflicts` 同步 → commit
 4. [x] 設定視窗:固定大小(取所有分頁最大尺寸)、標題「設定」、不再依分頁改變大小;「一般」加外觀與語言;「快捷鍵」加提示開關;外觀於啟動與變更時套用到 `NSApp.appearance`;「立即重新啟動」→ commit
 5. [x] 字串搬移(分批,每批 build/test 綠後 commit):SShotCore → SShotRecordCore → SShotRecord → SShotApp;補齊英文翻譯;標註工具列保留既有 zh/en 成對文字與測試,只把 `ToolbarLanguage.current` 改成跟其他介面同一個語言判斷(DEC-7)
-6. [ ] build/test/打包;§5 機械檢查(無中文字串常值);MANUAL-CHECKLIST 新增項目;fresh-context code-reviewer 審查(含英文介面的截斷與格式參數)
+6. [x] build/test/打包;§5 機械檢查(無中文字串常值);MANUAL-CHECKLIST 新增項目;fresh-context code-reviewer 審查(含英文介面的截斷與格式參數)
 7. [ ] 使用者實機確認(中文、英文、深淺色、提示開關)
-8. [ ] SPEC v1.5(含 F-013 錄影與本計畫)、TECHNICAL-REFERENCE、README 同步;F-013 計畫步驟 16 打勾並結案;合併方式由使用者決定
+8. [x] SPEC v1.5(含 F-013 錄影與本計畫)、TECHNICAL-REFERENCE、README 同步;F-013 計畫步驟 16 打勾並結案;合併方式由使用者決定
 
 ## 5. Verification Strategy
 ```acceptance
@@ -98,6 +98,8 @@ no-cjk-literals: sh -c '! grep -rn --include="*.swift" "\"[^\"]*[一-龥]" Sourc
 - 2026-10-29: 步驟 4 完成(7c57297):scratch 探測確認「先以預設 sizingOptions 量 fittingSize、再設 `sizingOptions = []` 與相同 preferredContentSize」可讓分頁切換不改變視窗大小,`canPropagateSelectedChildViewControllerTitle = false` 後標題維持。快捷鍵分頁以「每列都有提示」的版本量高度,避免提示出現時被裁切。設定視窗字串已移到語系檔。視覺檢查留給實機測試(使用者的 S-Shot 正在執行,不以 UI 腳本操作)。
 - 2026-10-29: 步驟 5 完成(a17b635、e64e7e0、aafb23f、b014244,委派 sonnet 子 agent):單複數用成對 `.one` / `.other` key 在程式中選擇,英文單複數由 LocalizedCountTests 明確查 en 表驗證;`L10n` 拿掉 `locale: .current`(否則 `%ld` 加千分位,破壞既有標題測試)。主對話複驗:acceptance 5/5 PASS,測試 265 + 72 + 14,Tests 只刪 LocalizationTests 內 3 行。待查:英文在錄影控制列(固定 236 pt)等處可能被截斷。
 - 2026-10-29 [SCOPE-CHANGE: v1→v2]: 使用者要求 F-013 文件一起做,併入步驟 8。
+- 2026-10-29: 步驟 6:fresh-context code-reviewer(sonnet)0 Blocker、4 Warning:W1 錄影控制列 236 pt 放不下英文暫停狀態、W2「Screen Recording」超出 110 pt 標題欄、W3「Discard 12 cards?」超出批次按鈕、W4「立即重新啟動」固定等 1 秒,結束確認回答較慢時不會重新開啟。b36ea52 修正:控制列依目前語言最長狀態計算寬度、標題欄 130 pt、確認文字改「Discard %ld?」、重啟 helper 等舊 pid 結束才開啟且取消結束時終止 helper(shell 模擬驗證:等待中不觸發、結束後觸發、被終止則不觸發);「一般」分頁也以所有提示列都顯示的版本量高度。修正已送 fresh-context 複驗。
+- 2026-10-29: 步驟 8:文件同步 be4539d(SPEC v1.5 FR-41~53、TECHNICAL-REFERENCE 中英、README 中英 S-Shot 段、MANUAL-CHECKLIST #131–139、F-013 步驟 16 打勾;F-013 因手測 #103–130 未紀錄仍為 in_progress)。fresh-context 讀回驗證找到 1 處過時描述(控制列固定 236 pt),8a9d632 修正。打包時 codesign 因螢幕鎖定等待鑰匙圈授權。
 
 ## 7. Decision Log
 - DEC-1 (2026-10-29): 語系套用到整個 App,重新啟動後生效;做法為在 App 的 defaults 寫入 `AppleLanguages`,選「跟隨系統」時刪除該 key(使用者決定範圍與時機;做法依 §2 探測)。
