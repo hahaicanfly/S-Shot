@@ -178,9 +178,9 @@ public struct OutputResult: Equatable, Sendable {
     /// Confirmation shown after "Done" (FR-10).
     public var message: String {
         switch (savedURL != nil, copied) {
-        case (true, true): "已複製並儲存"
-        case (true, false): "已儲存"
-        case (false, _): "已複製到剪貼簿"
+        case (true, true): L10n.tr("output.copiedAndSaved")
+        case (true, false): L10n.tr("output.saved")
+        case (false, _): L10n.tr("output.copied")
         }
     }
 }

@@ -1,1 +1,42 @@
 /* SShotCore UI text (zh-Hant). Keys must match the other language file; see LocalizationTests. */
+
+/* Card stack batch bar and save summary */
+"cards.batch.saveAll" = "全部儲存 (%ld)";
+"cards.batch.discardAll" = "全部捨棄";
+"cards.batch.confirmDiscard.one" = "確定捨棄 %ld 張?";
+"cards.batch.confirmDiscard.other" = "確定捨棄 %ld 張?";
+"cards.batchSaved.one" = "已儲存 %ld 張截圖";
+"cards.batchSaved.other" = "已儲存 %ld 張截圖";
+"cards.batchSaveFailed" = "儲存失敗,%ld 張未儲存";
+"cards.batchPartial" = "已儲存 %ld 張,%ld 張未儲存";
+
+/* Quit with pending captures */
+"quit.message.one" = "還有 %ld 張截圖尚未處理";
+"quit.message.other" = "還有 %ld 張截圖尚未處理";
+"quit.informative.screenshots" = "直接結束的話,未儲存的截圖(包括編輯中的標註)會遺失。";
+"quit.button.saveAllAndQuit" = "全部儲存後結束";
+"quit.button.quit" = "直接結束";
+"quit.button.cancel" = "取消";
+
+/* Annotator status bar */
+"annotator.title" = "S-Shot 標註 — %ld × %ld";
+"clipboard.copied" = "已複製到剪貼簿";
+"clipboard.updated" = "已更新(含標註)";
+"clipboard.replaced" = "剪貼簿已被其他內容取代";
+"clipboard.failed" = "複製到剪貼簿失敗";
+
+/* Menu */
+"menu.capture.region" = "區域截圖";
+"menu.capture.fullScreen" = "全螢幕截圖";
+"menu.capture.window" = "視窗截圖";
+"menu.delay.seconds" = "%ld 秒";
+
+/* Selection overlay hints */
+"overlay.hint.window" = "點選要截取的視窗・Esc 取消";
+"overlay.hint.adjust" = "拖曳把手調整・Enter 截取・Esc 取消";
+"overlay.hint.select" = "拖曳選取範圍・Esc 取消";
+
+/* Output confirmation */
+"output.copiedAndSaved" = "已複製並儲存";
+"output.saved" = "已儲存";
+"output.copied" = "已複製到剪貼簿";

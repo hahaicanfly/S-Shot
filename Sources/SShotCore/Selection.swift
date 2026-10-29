@@ -192,8 +192,8 @@ public struct SelectionStateMachine: Sendable {
 
     /// Text for the overlay's hint bar.
     public var hint: String {
-        if mode == .window { return "點選要截取的視窗・Esc 取消" }
-        return isAdjusting ? "拖曳把手調整・Enter 截取・Esc 取消" : "拖曳選取範圍・Esc 取消"
+        if mode == .window { return L10n.tr("overlay.hint.window") }
+        return L10n.tr(isAdjusting ? "overlay.hint.adjust" : "overlay.hint.select")
     }
 
     /// Pointer position in global points for the magnifier, e.g. "812, 344".

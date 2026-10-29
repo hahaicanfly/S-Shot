@@ -5,7 +5,7 @@ import Foundation
 public enum AnnotatorStatus {
     /// Window title; the size is the output image in pixels.
     public static func title(pixelWidth: Int, pixelHeight: Int) -> String {
-        "S-Shot 標註 — \(pixelWidth) × \(pixelHeight)"
+        L10n.tr("annotator.title", pixelWidth, pixelHeight)
     }
 }
 
@@ -21,10 +21,10 @@ public enum ClipboardStatus: Equatable, Sendable {
 
     public var text: String {
         switch self {
-        case .copied: "已複製到剪貼簿"
-        case .updated: "已更新(含標註)"
-        case .replaced: "剪貼簿已被其他內容取代"
-        case .failed: "複製到剪貼簿失敗"
+        case .copied: L10n.tr("clipboard.copied")
+        case .updated: L10n.tr("clipboard.updated")
+        case .replaced: L10n.tr("clipboard.replaced")
+        case .failed: L10n.tr("clipboard.failed")
         }
     }
 
@@ -107,18 +107,18 @@ public struct CaptureMenuItem: Equatable, Sendable {
 
 public enum CaptureMenu {
     private static let entries: [(CaptureMode, String, String)] = [
-        (.region, "區域截圖", "rectangle.dashed"),
-        (.fullScreen, "全螢幕截圖", "display"),
-        (.window, "視窗截圖", "macwindow"),
+        (.region, "menu.capture.region", "rectangle.dashed"),
+        (.fullScreen, "menu.capture.fullScreen", "display"),
+        (.window, "menu.capture.window", "macwindow"),
     ]
 
     public static func items(hotkeys: [CaptureMode: Hotkey]) -> [CaptureMenuItem] {
-        entries.map { CaptureMenuItem(mode: $0.0, title: $0.1, symbolName: $0.2, hotkey: hotkeys[$0.0]) }
+        entries.map { CaptureMenuItem(mode: $0.0, title: L10n.tr($0.1), symbolName: $0.2, hotkey: hotkeys[$0.0]) }
     }
 
     /// Delay choices for the "delayed capture" submenu (FR-26); the choice is not persisted.
     public static let delaySeconds = [3, 5, 10]
     public static let defaultDelay = 3
 
-    public static func delayLabel(_ seconds: Int) -> String { "\(seconds) 秒" }
+    public static func delayLabel(_ seconds: Int) -> String { L10n.tr("menu.delay.seconds", seconds) }
 }

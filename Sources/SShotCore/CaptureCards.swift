@@ -86,8 +86,9 @@ public enum BatchBar {
     /// `count` is the number of cards the batch acts on (`CaptureQueue.batchIDs`).
     public static func state(count: Int, confirmingDiscard: Bool) -> BatchBarState {
         let confirming = confirmingDiscard && count > 0
-        return BatchBarState(saveTitle: "全部儲存 (\(count))",
-                             discardTitle: confirming ? "確定捨棄 \(count) 張?" : "全部捨棄",
+        return BatchBarState(saveTitle: L10n.tr("cards.batch.saveAll", count),
+                             discardTitle: confirming ? L10n.plural("cards.batch.confirmDiscard", count)
+                                                      : L10n.tr("cards.batch.discardAll"),
                              isEnabled: count > 0, isConfirming: confirming)
     }
 }
@@ -122,10 +123,17 @@ public struct DiscardConfirmation: Sendable {
 public enum BatchSaveSummary {
     /// `saved` newest first; `unsaved` counts the batch cards left behind after `error` stopped the run.
     public static func content(saved: [URL], unsaved: Int, error: String?) -> HUDContent {
+        content(saved: saved, unsaved: unsaved, error: error, in: .module)
+    }
+
+    static func content(saved: [URL], unsaved: Int, error: String?, in bundle: Bundle) -> HUDContent {
         guard let error else {
-            return HUDContent(kind: .success, message: "已儲存 \(saved.count) 張截圖", thumbnailURL: saved.first)
+            return HUDContent(kind: .success, message: L10n.plural("cards.batchSaved", saved.count, in: bundle),
+                              thumbnailURL: saved.first)
         }
-        let message = saved.isEmpty ? "儲存失敗,\(unsaved) 張未儲存" : "已儲存 \(saved.count) 張,\(unsaved) 張未儲存"
+        let message = saved.isEmpty
+            ? L10n.text("cards.batchSaveFailed", in: bundle, [unsaved])
+            : L10n.text("cards.batchPartial", in: bundle, [saved.count, unsaved])
         return HUDContent(kind: .failure, message: message, detail: error)
     }
 }
@@ -260,12 +268,16 @@ public struct QuitPrompt: Equatable, Sendable {
     public enum Choice: Equatable, Sendable { case saveAllAndQuit, quit, cancel }
 
     public let message: String
-    public let informative = "直接結束的話,未儲存的截圖(包括編輯中的標註)會遺失。"
-    public let buttons = ["全部儲存後結束", "直接結束", "取消"]
+    public let informative = L10n.tr("quit.informative.screenshots")
+    public let buttons = [L10n.tr("quit.button.saveAllAndQuit"), L10n.tr("quit.button.quit"), L10n.tr("quit.button.cancel")]
 
     /// nil when there is nothing to lose.
     public static func make(pending: Int) -> QuitPrompt? {
-        pending > 0 ? QuitPrompt(message: "還有 \(pending) 張截圖尚未處理") : nil
+        make(pending: pending, in: .module)
+    }
+
+    static func make(pending: Int, in bundle: Bundle) -> QuitPrompt? {
+        pending > 0 ? QuitPrompt(message: L10n.plural("quit.message", pending, in: bundle)) : nil
     }
 
     public static func choice(forButtonIndex i: Int) -> Choice {

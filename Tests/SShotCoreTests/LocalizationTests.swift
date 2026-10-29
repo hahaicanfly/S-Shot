@@ -38,7 +38,7 @@ final class LocalizationTests: XCTestCase {
     }
 
     func testEveryKeyUsedInCodeExists() throws {
-        let call = try NSRegularExpression(pattern: "L10n\\.tr\\(\"([^\"]+)\"")
+        let call = try NSRegularExpression(pattern: "L10n\\.(tr|text|plural)\\(\"([^\"]+)\"")
         for target in Self.targets {
             let en = try table(target, "en")
             let dir = Self.root.appendingPathComponent("Sources/\(target)")
@@ -46,9 +46,35 @@ final class LocalizationTests: XCTestCase {
             for case let url as URL in files where url.pathExtension == "swift" {
                 let source = try String(contentsOf: url, encoding: .utf8)
                 for match in call.matches(in: source, range: NSRange(source.startIndex..., in: source)) {
-                    let key = (source as NSString).substring(with: match.range(at: 1))
-                    XCTAssertNotNil(en[key], "\(target)/\(url.lastPathComponent): unknown key \(key)")
+                    let kind = (source as NSString).substring(with: match.range(at: 1))
+                    let key = (source as NSString).substring(with: match.range(at: 2))
+                    let keys = kind == "plural" ? ["\(key).one", "\(key).other"] : [key]
+                    for k in keys {
+                        XCTAssertNotNil(en[k], "\(target)/\(url.lastPathComponent): unknown key \(k)")
+                    }
                 }
+            }
+        }
+    }
+
+    /// Count-dependent text comes as a `.one` / `.other` pair, and English tells them apart.
+    func testPluralKeysComeInPairs() throws {
+        for target in Self.targets {
+            for language in Self.languages {
+                let t = try table(target, language)
+                for key in t.keys where key.hasSuffix(".one") {
+                    let base = String(key.dropLast(4))
+                    XCTAssertNotNil(t["\(base).other"], "\(target) \(language): \(base).other missing")
+                }
+                for key in t.keys where key.hasSuffix(".other") {
+                    let base = String(key.dropLast(6))
+                    XCTAssertNotNil(t["\(base).one"], "\(target) \(language): \(base).one missing")
+                }
+            }
+            let en = try table(target, "en")
+            for key in en.keys where key.hasSuffix(".one") {
+                let base = String(key.dropLast(4))
+                XCTAssertNotEqual(en[key], en["\(base).other"], "\(target) en \(base): singular equals plural")
             }
         }
     }

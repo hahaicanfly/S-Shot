@@ -1,1 +1,42 @@
 /* SShotCore UI text (en). Keys must match the other language file; see LocalizationTests. */
+
+/* Card stack batch bar and save summary */
+"cards.batch.saveAll" = "Save All (%ld)";
+"cards.batch.discardAll" = "Discard All";
+"cards.batch.confirmDiscard.one" = "Discard %ld card?";
+"cards.batch.confirmDiscard.other" = "Discard %ld cards?";
+"cards.batchSaved.one" = "Saved %ld screenshot";
+"cards.batchSaved.other" = "Saved %ld screenshots";
+"cards.batchSaveFailed" = "Save failed, %ld not saved";
+"cards.batchPartial" = "Saved %ld, %ld not saved";
+
+/* Quit with pending captures */
+"quit.message.one" = "%ld screenshot has not been handled yet";
+"quit.message.other" = "%ld screenshots have not been handled yet";
+"quit.informative.screenshots" = "If you quit now, unsaved screenshots (including annotations being edited) will be lost.";
+"quit.button.saveAllAndQuit" = "Save All and Quit";
+"quit.button.quit" = "Quit";
+"quit.button.cancel" = "Cancel";
+
+/* Annotator status bar */
+"annotator.title" = "S-Shot Annotation — %ld × %ld";
+"clipboard.copied" = "Copied to clipboard";
+"clipboard.updated" = "Updated (with annotations)";
+"clipboard.replaced" = "Clipboard was replaced by something else";
+"clipboard.failed" = "Could not copy to clipboard";
+
+/* Menu */
+"menu.capture.region" = "Capture Region";
+"menu.capture.fullScreen" = "Capture Full Screen";
+"menu.capture.window" = "Capture Window";
+"menu.delay.seconds" = "%ld sec";
+
+/* Selection overlay hints */
+"overlay.hint.window" = "Click a window to capture · Esc to cancel";
+"overlay.hint.adjust" = "Drag handles to adjust · Enter to capture · Esc to cancel";
+"overlay.hint.select" = "Drag to select an area · Esc to cancel";
+
+/* Output confirmation */
+"output.copiedAndSaved" = "Copied and saved";
+"output.saved" = "Saved";
+"output.copied" = "Copied to clipboard";
