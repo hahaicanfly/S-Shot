@@ -68,9 +68,9 @@ Scope Baseline v1: target user=S-Shot 使用者(含不使用中文的使用者)/
 
 ## 4. Step-by-step Plan
 1. [x] 使用者核准本 ExecPlan(含線框與 §7 提議項)→ baseline 250 + 68 + 14;feature-list 新增 F-014
-2. [ ] 基礎建設:`Package.swift` 設 `defaultLocalization: "en"`,四個 target 加 `Resources/{en,zh-Hant}.lproj/Localizable.strings`;`build-app.sh` 複製資源包、Info.plist 加 `CFBundleDevelopmentRegion` / `CFBundleLocalizations`;語系檔一致性測試(key 與格式參數)→ build/test 綠 → commit
-3. [ ] TDD SShotCore:`AppLanguage`(跟隨系統/繁中/English ↔ `AppleLanguages` 值)、`AppAppearance`(跟隨系統/淺色/深色)、`Settings` 新增 `appearance` 與 `showsSystemShortcutWarnings`(舊資料缺欄位時取預設值)、`HotkeyConflicts` 依開關決定是否回傳系統衝突提示;`RecordingHotkeyConflicts` 同步 → commit
-4. [ ] 設定視窗:固定大小(取所有分頁最大尺寸)、標題「設定」、不再依分頁改變大小;「一般」加外觀與語言;「快捷鍵」加提示開關;外觀於啟動與變更時套用到 `NSApp.appearance`;「立即重新啟動」→ commit
+2. [x] 基礎建設:`Package.swift` 設 `defaultLocalization: "en"`,四個 target 加 `Resources/{en,zh-Hant}.lproj/Localizable.strings`;`build-app.sh` 複製資源包、Info.plist 加 `CFBundleDevelopmentRegion` / `CFBundleLocalizations`;語系檔一致性測試(key 與格式參數)→ build/test 綠 → commit
+3. [x] TDD SShotCore:`AppLanguage`(跟隨系統/繁中/English ↔ `AppleLanguages` 值)、`AppAppearance`(跟隨系統/淺色/深色)、`Settings` 新增 `appearance` 與 `showsSystemShortcutWarnings`(舊資料缺欄位時取預設值)、`HotkeyConflicts` 依開關決定是否回傳系統衝突提示;`RecordingHotkeyConflicts` 同步 → commit
+4. [x] 設定視窗:固定大小(取所有分頁最大尺寸)、標題「設定」、不再依分頁改變大小;「一般」加外觀與語言;「快捷鍵」加提示開關;外觀於啟動與變更時套用到 `NSApp.appearance`;「立即重新啟動」→ commit
 5. [ ] 字串搬移(分批,每批 build/test 綠後 commit):SShotCore → SShotRecordCore → SShotRecord → SShotApp;補齊英文翻譯;標註工具列保留既有 zh/en 成對文字與測試,只把 `ToolbarLanguage.current` 改成跟其他介面同一個語言判斷(DEC-7)
 6. [ ] build/test/打包;§5 機械檢查(無中文字串常值);MANUAL-CHECKLIST 新增項目;fresh-context code-reviewer 審查(含英文介面的截斷與格式參數)
 7. [ ] 使用者實機確認(中文、英文、深淺色、提示開關)
@@ -82,8 +82,9 @@ build: swift build
 test: swift test
 lint: python3 scripts/execplan-lint.py docs/plans/active/F-014-settings-i18n-appearance.md
 isolation: sh -c 'test -d Sources/SShotRecordCore && ! grep -rlE "import (SShotRecord|SShotRecordCore)" Sources/SShotCore && ! grep -rlE "import (AppKit|AVFoundation|ScreenCaptureKit)" Sources/SShotRecordCore'
-no-cjk-literals: sh -c '! grep -rn --include="*.swift" "\"[^\"]*[一-龥]" Sources | grep -v "^[^:]*:[0-9]*:[[:space:]]*//" | grep .'
+no-cjk-literals: sh -c '! grep -rn --include="*.swift" "\"[^\"]*[一-龥]" Sources | grep -v "^[^:]*:[0-9]*:[[:space:]]*//" | grep -v "^Sources/SShotCore/ToolbarItems.swift:" | grep .'
 ```
+- `no-cjk-literals` 不檢查 `ToolbarItems.swift`:標註工具列保留既有 zh/en 成對文字(DEC-7)。
 - 語系檔一致性由單元測試檢查(每個 target 的 en / zh-Hant key 集合相同、格式參數相同)。
 - Manual:設定視窗切換四個分頁大小不變、標題正確;外觀三種選項即時套用到設定、小卡、標註編輯器、錄影編輯視窗;語言切成 English 並重新啟動後抽查選單、小卡、標註工具列、錄影控制列、錯誤 HUD、設定四個分頁文字不被截斷;切回跟隨系統恢復中文;有未存小卡時按「立即重新啟動」會先詢問;取消提示開關後兩種系統衝突提示都消失、重複提示仍在。
 - 回歸抽測:截圖三種模式、標註存檔、錄影與轉 GIF 各一次。
@@ -91,6 +92,9 @@ no-cjk-literals: sh -c '! grep -rn --include="*.swift" "\"[^\"]*[一-龥]" Sourc
 ## 6. Progress Log
 - 2026-10-29: 建立計畫;分支從 master 430c9b3 切出,verify-branch-base PASS;完成 SwiftPM 語系探測(結果見 §2)。
 - 2026-10-29: 使用者回覆「核准」(含 DEC-3~7 提議);baseline 250 + 68 + 14 全綠。實測:App 內 `Bundle.module.preferredLocalizations` 與實際取字語言一致(en / zh-Hant;zh-Hans、ja → en),DEC-7 以它判斷工具列語言。
+- 2026-10-29: 步驟 2 完成(318eb96):四個 target 的語系檔、`L10n.tr`、打包複製資源包與 Info.plist 語系宣告;LocalizationTests 以突變檢查確認會失敗(多一個 key、格式參數不同)。
+- 2026-10-29: 步驟 3 完成(de95b39):`AppLanguage`、`AppAppearance`、`showsSystemShortcutWarnings`、`HotkeyConflicts.warning`;突變檢查(拿掉開關判斷)兩個測試會失敗。測試 259 + 69 + 14。
+- 2026-10-29: 步驟 4 完成(7c57297):scratch 探測確認「先以預設 sizingOptions 量 fittingSize、再設 `sizingOptions = []` 與相同 preferredContentSize」可讓分頁切換不改變視窗大小,`canPropagateSelectedChildViewControllerTitle = false` 後標題維持。快捷鍵分頁以「每列都有提示」的版本量高度,避免提示出現時被裁切。設定視窗字串已移到語系檔。視覺檢查留給實機測試(使用者的 S-Shot 正在執行,不以 UI 腳本操作)。
 
 ## 7. Decision Log
 - DEC-1 (2026-10-29): 語系套用到整個 App,重新啟動後生效;做法為在 App 的 defaults 寫入 `AppleLanguages`,選「跟隨系統」時刪除該 key(使用者決定範圍與時機;做法依 §2 探測)。
