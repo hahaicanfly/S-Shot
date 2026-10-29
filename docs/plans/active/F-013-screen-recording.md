@@ -13,7 +13,7 @@
 新增螢幕錄影:錄完的影片和截圖一樣變成側邊預覽小卡,從小卡進入編輯模式後可以轉成 GIF 存檔(fps 可選 10 / 20 / 50)。錄影與 GIF 是獨立模組,既有截圖功能的行為不變。
 
 可量測成果:
-- ⌥⇧5 開始錄影:先選區域(即時畫面、不凍結),選定後開始;再按 ⌥⇧5 或選單「停止錄影」結束。選單另有「錄製全螢幕」。
+- ⌥⇧5 開始錄影:先選區域(即時畫面、不凍結),選定後開始(選取中按 Esc 取消,DEC-14);再按 ⌥⇧5 或選單「停止錄影」結束。選單另有「錄製全螢幕」。
 - 錄影中有可見指示(區域紅框、選單列圖示變成停止狀態),且 S-Shot 自己的視窗(紅框、卡片、HUD)不會被錄進去。
 - 停止後產生 MP4(H.264),以小卡加到側邊堆疊,小卡顯示第一格縮圖與「▶ 00:12」時長;Save 存成 MP4、✕ 捨棄、Edit 進入錄影編輯視窗。
 - 錄影編輯視窗:可播放預覽;fps 分段按鈕 10 / 20 / 50(預設 10,選 50 不顯示提示);「存成 GIF」在背景轉檔、顯示進度、可取消;另有「存成 MP4」;存檔後小卡保留,直到按 Save 或 ✕(DEC-9)。
@@ -83,11 +83,11 @@ Tests/
 ## 4. Step-by-step Plan
 1. [x] 使用者核准本 ExecPlan(含線框與 §8)→ baseline 250/250;feature-list 新增 F-013
 2. [x] 結構:`Package.swift` 改 `.macOS(.v15)`、新增 `SShotRecordCore` / `SShotRecord` / `SShotRecordCoreTests`;`build-app.sh` 最低版本 15.0;build/test 綠、截圖行為不變 → commit
-3. [x] TDD SShotRecordCore:錄影狀態機(閒置 → 選區 → 錄影中 → 停止中 → 完成/失敗;選區中按 ⌥⇧5 = 取消);選區夾到中心點所在螢幕、像素尺寸取偶數;GIF fps(10/20/50)→ 延遲與抽格時間點;MP4/GIF 檔名;小卡時長文字
+3. [x] TDD SShotRecordCore:錄影狀態機(閒置 → 選區 → 錄影中 → 停止中 → 完成/失敗;選區中按 ⌥⇧5 無作用,DEC-14);選區夾到中心點所在螢幕、像素尺寸取偶數;GIF fps(10/20/50)→ 延遲與抽格時間點;MP4/GIF 檔名;小卡時長文字
 4. [ ] SShotRecord:`SCKRecorder`(MP4/H.264,排除 S-Shot 自身 App,顯示游標)、`RecordingIndicator`、`GIFExporter`(背景、進度、取消、LoopCount 0)
-5. [ ] 卡片:`CardStack` 支援影片小卡(縮圖、▶ 時長、id 命名空間區分截圖/錄影);Save 存 MP4、✕ 捨棄並刪暫存檔、Edit 開錄影編輯視窗
-6. [ ] `RecordingEditorWindow`:播放預覽、fps 分段按鈕、存成 GIF / 存成 MP4、進度與取消、完成後 HUD 與 Finder 顯示
-7. [ ] App 接線:⌥⇧5 切換開始/停止、選單項目、設定頁 ⌥⇧5 提示文字、結束確認納入錄影、暫存清理
+5. [x] 卡片:`CardStack` 支援影片小卡(縮圖、▶ 時長、id 命名空間區分截圖/錄影);Save 存 MP4、✕ 捨棄並刪暫存檔、Edit 開錄影編輯視窗
+6. [x] `RecordingEditorWindow`:播放預覽、fps 分段按鈕、存成 GIF / 存成 MP4、進度與取消、完成後 HUD 與 Finder 顯示
+7. [x] App 接線:⌥⇧5 切換開始/停止、選單項目、設定頁 ⌥⇧5 提示文字、結束確認納入錄影、暫存清理
 8. [ ] build/test/打包;MANUAL-CHECKLIST 新增錄影項目 + 截圖核心回歸抽測 → 使用者實機確認 → commit
 9. [ ] fresh-context code-reviewer 審查,處理 Blocker/Warning
 10. [ ] SPEC v1.5(新增錄影 FR、最低版本改 15)、TECHNICAL-REFERENCE、README 同步;合併方式由使用者決定
@@ -99,7 +99,7 @@ test: swift test
 lint: python3 scripts/execplan-lint.py docs/plans/active/F-013-screen-recording.md
 isolation: sh -c 'test -d Sources/SShotRecordCore && ! grep -rlE "import (SShotRecord|SShotRecordCore)" Sources/SShotCore && ! grep -rlE "import (AppKit|AVFoundation|ScreenCaptureKit)" Sources/SShotRecordCore'
 ```
-- Manual:區域錄影與全螢幕錄影、⌥⇧5 開始/停止/選區中取消、紅框與卡片沒被錄進去、跨螢幕選區被夾到單一螢幕、影片小卡 Save/✕/Edit、GIF 10/20/50 fps 各轉一次(播放速度正確、可循環)、轉檔中取消、結束 App 時有未存錄影的確認、淺色/深色模式。
+- Manual(MANUAL-CHECKLIST #103–116):區域錄影與全螢幕錄影、⌥⇧5 開始/停止、選區中 Esc 取消、紅框與卡片沒被錄進去、跨螢幕選區被夾到單一螢幕、影片小卡 Save/✕/Edit、GIF 10/20/50 fps 各轉一次(播放速度正確、可循環)、轉檔中取消、結束 App 時有未存錄影的確認、淺色/深色模式。
 - 截圖回歸抽測:全螢幕/區域/視窗截圖、標註編輯存檔、批次儲存/捨棄。
 
 ## 6. Progress Log
@@ -108,6 +108,9 @@ isolation: sh -c 'test -d Sources/SShotRecordCore && ! grep -rlE "import (SShotR
 - [2026-10-29] 使用者回答 §8 Q1~Q3(「1. 可以 2. 保留小卡 3. 不用提示」),視為核准 → in_progress;baseline 250/250、build 無警告;feature-list 新增 F-013
 - [2026-10-29] 步驟 2+3:Package 改 macOS 15、新增 SShotRecordCore;TDD 33 項(先確認編譯失敗再實作)→ 250 + 33 全綠,build 0 warning,隔離檢查 PASS;commit 9637018
 - [2026-10-29] 步驟 4(程式完成,ScreenRecorder 待實機):SShotRecord 新增 ScreenRecorder / ClipMedia / GIFExporter / RecordingIndicator / RecordingEditorWindow;新增 SShotRecordTests 5 項整合測試(合成 MP4 → GIF:10/20/50 fps 影格數、延遲、循環、1x 尺寸、變動影格率、取消不留檔);GIF 取格改法見 DEC-11;連跑 3 次穩定;250 + 33 + 5 全綠;commit 20cc0a1
+- [2026-10-29] 使用者回答 2 題(批次/結束確認包含錄影、錄影不自動複製)→ DEC-12、13;接線時發現 Overlay 無法從外部關閉 → DEC-14
+- [2026-10-29] 步驟 5~7:SShotRecordCore 新增 RecordingQueue / MixedCards(TDD 11 項,先紅後綠);CardStack 改用 CardID 並加時長標記;HotkeyManager 註冊 ⌥⇧5;新增 SShotApp/RecordingFlow.swift(RecordingController);AppDelegate 接線(選單、快捷鍵、混合排序、批次、結束確認、暫存清理);250 + 44 + 5 全綠,build 0 warning,隔離 PASS;commit dfd7739;build-app.sh 打包完成
+- [2026-10-29] 步驟 8:MANUAL-CHECKLIST 新增 #103–116(含截圖回歸抽測 #116),待使用者實機確認;步驟 9 fresh-context code-reviewer 已派出
 
 ## 7. Decision Log
 - DEC-1 (2026-10-29): 最低版本提高到 macOS 15(使用者決定),改用 `SCRecordingOutput` 由系統寫檔,不自己接 `AVAssetWriter`。
@@ -121,6 +124,9 @@ isolation: sh -c 'test -d Sources/SShotRecordCore && ! grep -rlE "import (SShotR
 - DEC-9 (2026-10-29): 在錄影編輯視窗存成 GIF 或 MP4 後,小卡保留、可再存另一種格式,直到按 Save 或 ✕(使用者 Q2「保留小卡」)。
 - DEC-10 (2026-10-29): 選 50 fps 不顯示檔案大小或播放相容性提示(使用者 Q3「不用提示」)。
 - DEC-11 (2026-10-29): GIF 取格改用 `AVAssetReader` 依序解碼一次,每個 GIF 時間點取「該時間或之前最後一格」。原因:`AVAssetImageGenerator` 逐時間點抽格在 50 fps 時出現 -11821 解碼失敗(整合測試重現);且螢幕錄影是變動影格率,「之前最後一格」才等於當下畫面。
+- DEC-12 (2026-10-29): 「全部儲存 / 全部捨棄」與結束確認都包含錄影小卡;全部儲存時錄影存成 MP4;沒有錄影時文字與 F-012 完全相同,有錄影時改為「2 張截圖、1 段錄影」(使用者選「包含錄影」)。
+- DEC-13 (2026-10-29): 錄影產生小卡時不自動複製到剪貼簿(使用者選「不自動複製」)。
+- DEC-14 (2026-10-29): 選區畫面出現時按 ⌥⇧5 無作用,以 Esc 取消。原因:`OverlayController` 沒有從外部關閉的介面,為了讓 ⌥⇧5 取消而修改 Overlay 會動到截圖流程(違反 DEC-4)。⌥⇧5 用同一個 Carbon 後端以 id 100 註冊,不進入截圖快捷鍵設定。
 
 ## 8. Open Questions
 - 無(Q1~Q3 已於 2026-10-29 由使用者回答,見 DEC-8~10)。
@@ -128,4 +134,4 @@ isolation: sh -c 'test -d Sources/SShotRecordCore && ! grep -rlE "import (SShotR
 ## 9. Handoff Manifest
 - Next agent: tech-lead
 - Required reading before resuming: `CLAUDE.md`、本檔、`docs/plans/active/F-012-card-batch-actions.md`、`agent_docs/TECHNICAL-REFERENCE.md`、`.claude/uiux/WORKFLOW.md`
-- Current state marker: [HANDOFF: step-2-package-structure](計畫已核准,下一步為 §4 步驟 2)
+- Current state marker: [HUMAN_ATTENTION_REQUIRED: manual-test](MANUAL-CHECKLIST #103–116 待使用者實機確認;code review 進行中)
