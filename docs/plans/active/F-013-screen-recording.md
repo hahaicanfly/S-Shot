@@ -111,6 +111,8 @@ isolation: sh -c 'test -d Sources/SShotRecordCore && ! grep -rlE "import (SShotR
 - [2026-10-29] 使用者回答 2 題(批次/結束確認包含錄影、錄影不自動複製)→ DEC-12、13;接線時發現 Overlay 無法從外部關閉 → DEC-14
 - [2026-10-29] 步驟 5~7:SShotRecordCore 新增 RecordingQueue / MixedCards(TDD 11 項,先紅後綠);CardStack 改用 CardID 並加時長標記;HotkeyManager 註冊 ⌥⇧5;新增 SShotApp/RecordingFlow.swift(RecordingController);AppDelegate 接線(選單、快捷鍵、混合排序、批次、結束確認、暫存清理);250 + 44 + 5 全綠,build 0 warning,隔離 PASS;commit dfd7739;build-app.sh 打包完成
 - [2026-10-29] 步驟 8:MANUAL-CHECKLIST 新增 #103–116(含截圖回歸抽測 #116),待使用者實機確認;步驟 9 fresh-context code-reviewer 已派出
+- [2026-10-29] fresh-context code-reviewer(sonnet):PASS,Blocker 0 / Warning 7 / Suggestion 6。W1 錄影確認無回應時會卡在 starting/stopping → 5 秒逾時;W2 設定頁錄快捷鍵時 ⌥⇧5 仍被攔截 → suspend/resume 一併處理;W3 延時截圖倒數結束蓋掉錄影圖示;W4 舊的 GIF 轉檔結束時清掉新轉檔 → token;W5 同秒兩個 GIF 撞名 → 完成時才決定檔名;W6 全螢幕找不到螢幕時沒有提示;W7 取消與完成競態留下檔案 → 取消一律刪除。全部修正並採納「拆開 guard」建議;250 + 44 + 5 全綠、0 warning;commit 61caec0;已請同一審查者複核修正
+- [2026-10-29] 複核:PASS,W1~W7 全部 FIXED;新發現 1 Warning(W1 的 5 秒上限也套用在正常停止,MP4 收尾較久時會刪掉好的錄影)與 2 Suggestion。修正:收尾上限改 30 秒,且停止回報失敗時只要檔案可讀就保留;設定頁歸還快捷鍵時 ⌥⇧5 註冊失敗也提示。未處理:GIF 完成後在主執行緒搬檔(跨磁碟時可能短暫卡頓,列為已知限制)。250 + 44 + 5 全綠、0 warning
 
 ## 7. Decision Log
 - DEC-1 (2026-10-29): 最低版本提高到 macOS 15(使用者決定),改用 `SCRecordingOutput` 由系統寫檔,不自己接 `AVAssetWriter`。
