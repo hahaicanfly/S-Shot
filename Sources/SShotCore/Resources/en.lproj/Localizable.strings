@@ -3,8 +3,8 @@
 /* Card stack batch bar and save summary */
 "cards.batch.saveAll" = "Save All (%ld)";
 "cards.batch.discardAll" = "Discard All";
-"cards.batch.confirmDiscard.one" = "Discard %ld card?";
-"cards.batch.confirmDiscard.other" = "Discard %ld cards?";
+/* Short enough for the half-width batch button (F-014 review W3). */
+"cards.batch.confirmDiscard" = "Discard %ld?";
 "cards.batchSaved.one" = "Saved %ld screenshot";
 "cards.batchSaved.other" = "Saved %ld screenshots";
 "cards.batchSaveFailed" = "Save failed, %ld not saved";

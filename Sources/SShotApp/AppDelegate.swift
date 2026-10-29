@@ -631,16 +631,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     /// Starts a fresh copy after this one quits, so the new instance can claim the global hotkeys.
+    /// The helper waits for this process to exit, however long the quit prompt stays open (F-014
+    /// review W4); path and pid are passed as $0 / $1, not interpolated.
     private func relaunch() {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/bin/sh")
-        p.arguments = ["-c", "sleep 1; /usr/bin/open \"$0\"", Bundle.main.bundlePath] // path passed as $0, not interpolated
+        p.arguments = ["-c", "while kill -0 \"$1\" 2>/dev/null; do sleep 0.2; done; /usr/bin/open \"$0\"",
+                       Bundle.main.bundlePath, String(ProcessInfo.processInfo.processIdentifier)]
         do {
             try p.run()
-            NSApp.terminate(nil)
         } catch {
             showError(L10n.tr("error.restartFailed", error.localizedDescription))
+            return
         }
+        NSApp.terminate(nil)
+        p.terminate() // still running: quitting was cancelled, so no restart later
     }
 
     private func showError(_ message: String) {

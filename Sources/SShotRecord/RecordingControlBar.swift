@@ -1,4 +1,5 @@
 import AppKit
+import SShotRecordCore
 
 /// Floating "● 00:12 | 暫停 | 結束" bar shown while recording (F-013 v3). Never recorded: it is one
 /// of S-Shot's own windows. It can be dragged anywhere.
@@ -7,7 +8,20 @@ public final class RecordingControlBar {
     public var onPauseResume: (() -> Void)?
     public var onStop: (() -> Void)?
 
-    public static let size = CGSize(width: 236, height: 38)
+    /// Wide enough for the longest state in the current language: paused, past an hour, with the
+    /// longer of the pause / resume titles (F-014 review W1: English needs more room than Chinese).
+    public static let size: CGSize = {
+        let bar = RecordingControlBar()
+        bar.label.stringValue = RecordingText.controlLabel(elapsed: 10 * 3600, paused: true)
+        let pauseWidth = [L10n.tr("controls.pause"), L10n.tr("controls.resume")].map { title in
+            bar.pauseButton.title = title
+            return bar.pauseButton.fittingSize.width
+        }.max() ?? 0
+        let content = bar.label.fittingSize.width + pauseWidth + bar.stopButton.fittingSize.width
+        return CGSize(width: max(236, ceil(content + 2 * spacing + insets.left + insets.right)), height: 38)
+    }()
+    private static let spacing: CGFloat = 8
+    private static let insets = NSEdgeInsets(top: 0, left: 14, bottom: 0, right: 8)
 
     private var panel: NSPanel?
     private let label = NSTextField(labelWithString: "● 00:00")
@@ -53,8 +67,8 @@ public final class RecordingControlBar {
         background.layer?.masksToBounds = true
         let row = NSStackView(views: [label, pauseButton, stopButton])
         row.orientation = .horizontal
-        row.spacing = 8
-        row.edgeInsets = NSEdgeInsets(top: 0, left: 14, bottom: 0, right: 8)
+        row.spacing = Self.spacing
+        row.edgeInsets = Self.insets
         row.frame = background.bounds
         row.autoresizingMask = [.width, .height]
         background.addSubview(row)

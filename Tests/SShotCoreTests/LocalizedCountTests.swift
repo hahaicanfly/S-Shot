@@ -27,9 +27,9 @@ final class LocalizedCountTests: XCTestCase {
         XCTAssertEqual(QuitPrompt.make(pending: 4, in: en)?.message, "4 screenshots have not been handled yet")
     }
 
-    func testDiscardConfirmationSingularAndPlural() {
-        XCTAssertEqual(L10n.plural("cards.batch.confirmDiscard", 1, in: en), "Discard 1 card?")
-        XCTAssertEqual(L10n.plural("cards.batch.confirmDiscard", 3, in: en), "Discard 3 cards?")
+    /// Number only, so "Discard 12?" fits the half-width batch button (review W3).
+    func testDiscardConfirmationIsShortInEnglish() {
+        XCTAssertEqual(L10n.text("cards.batch.confirmDiscard", in: en, [12]), "Discard 12?")
     }
 
     func testChineseHasNoNumberAgreement() {

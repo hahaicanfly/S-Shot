@@ -14,7 +14,7 @@ struct HotkeyRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
-                Text(title).frame(width: 110, alignment: .leading)
+                Text(title).frame(width: 130, alignment: .leading)
                 Button(recording ? L10n.tr("hotkey.pressNew") : hotkey.map(\.displayString) ?? L10n.tr("hotkey.none")) { toggle() }
                     .frame(minWidth: 140)
                 if hotkey != nil, !recording {
@@ -25,7 +25,7 @@ struct HotkeyRow: View {
             if let warning {
                 Label(warning, systemImage: "exclamationmark.triangle.fill")
                     .foregroundStyle(.orange).font(.caption)
-                    .padding(.leading, 118)
+                    .padding(.leading, 138)
             }
         }
         .onDisappear { if recording { stop() } } // never leave hotkeys suspended
@@ -195,6 +195,8 @@ final class RecordingSettingsModel {
 /// Tab "一般": what Done does, skipping the annotator, launch at login, appearance, language.
 struct GeneralSettingsView: View {
     let model: SettingsModel
+    /// Sizing only: the login and language notes all shown, so the fixed window has room (F-014).
+    var showsEveryNote = false
 
     var body: some View {
         Form {
@@ -207,13 +209,15 @@ struct GeneralSettingsView: View {
             Toggle(L10n.tr("settings.launchAtLogin"),
                    isOn: Binding(get: { model.loginStatus == .enabled || model.loginStatus == .requiresApproval },
                                  set: { model.setLaunchAtLogin($0) }))
-            if model.loginStatus == .requiresApproval {
+            if showsEveryNote || model.loginStatus == .requiresApproval {
                 HStack {
                     Text(L10n.tr("settings.login.approval")).font(.caption).foregroundStyle(.orange)
                     Button(L10n.tr("settings.login.open")) { SMAppService.openSystemSettingsLoginItems() }
                 }
             }
-            if let error = model.loginError { Text(error).font(.caption).foregroundStyle(.red) }
+            if let error = showsEveryNote ? L10n.tr("settings.login.error", "—") : model.loginError {
+                Text(error).font(.caption).foregroundStyle(.red)
+            }
             Picker(L10n.tr("settings.appearance"), selection: model.binding(\.appearance)) {
                 Text(L10n.tr("settings.appearance.system")).tag(AppAppearance.system)
                 Text(L10n.tr("settings.appearance.light")).tag(AppAppearance.light)
@@ -224,7 +228,7 @@ struct GeneralSettingsView: View {
                 Text(L10n.tr("settings.language.zhHant")).tag(AppLanguage.traditionalChinese)
                 Text(L10n.tr("settings.language.en")).tag(AppLanguage.english)
             }.fixedSize()
-            if model.language != model.launchLanguage {
+            if showsEveryNote || model.language != model.launchLanguage {
                 HStack {
                     Text(L10n.tr("settings.language.restartNote")).font(.caption).foregroundStyle(.secondary)
                     Button(L10n.tr("settings.language.restart")) { model.relaunch() }
@@ -383,7 +387,8 @@ final class SettingsWindowController {
             window = w
             let worstCase = NSHostingView(rootView: HotkeySettingsView(model: model, recording: recording,
                                                                        showsEveryWarning: true))
-            tabs.fixSize(extraPages: [worstCase])
+            let fullGeneral = NSHostingView(rootView: GeneralSettingsView(model: model, showsEveryNote: true))
+            tabs.fixSize(extraPages: [worstCase, fullGeneral])
         }
         NSApp.activate(ignoringOtherApps: true)
         window?.center()

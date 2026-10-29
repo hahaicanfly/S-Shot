@@ -3,8 +3,7 @@
 /* Card stack batch bar and save summary */
 "cards.batch.saveAll" = "全部儲存 (%ld)";
 "cards.batch.discardAll" = "全部捨棄";
-"cards.batch.confirmDiscard.one" = "確定捨棄 %ld 張?";
-"cards.batch.confirmDiscard.other" = "確定捨棄 %ld 張?";
+"cards.batch.confirmDiscard" = "確定捨棄 %ld 張?";
 "cards.batchSaved.one" = "已儲存 %ld 張截圖";
 "cards.batchSaved.other" = "已儲存 %ld 張截圖";
 "cards.batchSaveFailed" = "儲存失敗,%ld 張未儲存";

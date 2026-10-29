@@ -87,7 +87,7 @@ public enum BatchBar {
     public static func state(count: Int, confirmingDiscard: Bool) -> BatchBarState {
         let confirming = confirmingDiscard && count > 0
         return BatchBarState(saveTitle: L10n.tr("cards.batch.saveAll", count),
-                             discardTitle: confirming ? L10n.plural("cards.batch.confirmDiscard", count)
+                             discardTitle: confirming ? L10n.tr("cards.batch.confirmDiscard", count)
                                                       : L10n.tr("cards.batch.discardAll"),
                              isEnabled: count > 0, isConfirming: confirming)
     }
