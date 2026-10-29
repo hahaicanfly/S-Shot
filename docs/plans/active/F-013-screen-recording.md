@@ -1,0 +1,128 @@
+# ExecPlan: F-013 — 螢幕錄影與轉 GIF(獨立模組)
+
+| Field | Value |
+|------|-----|
+| Status | in_progress |
+| Owner Agent | tech-lead |
+| Branch | feat/screen-recording(從 master 3c98143 切出) |
+| Created | 2026-10-29 |
+| Last Updated | 2026-10-29 |
+| Linked PR | 待定 |
+
+## 1. Goal
+新增螢幕錄影:錄完的影片和截圖一樣變成側邊預覽小卡,從小卡進入編輯模式後可以轉成 GIF 存檔(fps 可選 10 / 20 / 50)。錄影與 GIF 是獨立模組,既有截圖功能的行為不變。
+
+可量測成果:
+- ⌥⇧5 開始錄影:先選區域(即時畫面、不凍結),選定後開始;再按 ⌥⇧5 或選單「停止錄影」結束。選單另有「錄製全螢幕」。
+- 錄影中有可見指示(區域紅框、選單列圖示變成停止狀態),且 S-Shot 自己的視窗(紅框、卡片、HUD)不會被錄進去。
+- 停止後產生 MP4(H.264),以小卡加到側邊堆疊,小卡顯示第一格縮圖與「▶ 00:12」時長;Save 存成 MP4、✕ 捨棄、Edit 進入錄影編輯視窗。
+- 錄影編輯視窗:可播放預覽;fps 分段按鈕 10 / 20 / 50(預設 10,選 50 不顯示提示);「存成 GIF」在背景轉檔、顯示進度、可取消;另有「存成 MP4」;存檔後小卡保留,直到按 Save 或 ✕(DEC-9)。
+- 模組隔離:錄影邏輯在新 target,`SShotCore` 不 import 任何錄影模組;既有 250 項測試不改期望值且全綠。
+- §5 acceptance 全 PASS;新增純邏輯有單元測試;MANUAL-CHECKLIST 新增項目與截圖回歸抽測經使用者實機確認;fresh-context code-reviewer 無 Blocker。
+
+Non-Goals / Out of Scope:
+- 錄音(系統聲音、麥克風)——MVP 不錄聲音(DEC-8)
+- 視窗錄影、跨螢幕區域錄影(區域限制在單一螢幕,DEC-6)
+- 影片剪輯/裁切時間軸、在影片上標註、暫停/繼續
+- 錄影快捷鍵可自訂(MVP 固定 ⌥⇧5,DEC-6)
+- 回溯錄製(`SCClipBufferingOutput`,macOS 27)、點擊標示、GIF 進階色彩量化(gifski 等第三方)
+- 修改截圖流程(凍結選取、標註視窗、OCR)
+
+Clarify-first: 使用者 2026-10-29 已回答最低版本、結果呈現方式、GIF fps 選項、模組化要求,以及 §8 Q1~Q3(聲音、存檔後小卡去留、50 fps 提示)。
+Scope Baseline: target user=S-Shot 使用者(需要錄操作畫面、分享 GIF)/ success metric=見 §1 可量測成果 / trigger condition=⌥⇧5 或選單「錄製區域」「錄製全螢幕」/ confirmation source=使用者 2026-10-29 原話「提升到 MacOS 15;螢幕錄影後一樣變成預覽小卡到側邊, 編輯模式再加入轉GIF存檔功能;GIF fps 做成可選按鈕, 有10,20,50 三種選擇;錄影以及GIF的功能應該和單純截圖是不同功能模組, 程式碼需考慮模組化避免影響既有截圖功能內容」。
+
+## 2. Context
+- 研究結論(2026-10-29,本機 MacOSX 27.0 SDK 標頭確認):`SCRecordingOutput`(`outputURL` / `outputFileType` / `videoCodecType`,`SCStream.addRecordingOutput(_:)`)需 macOS 15;`sourceRect` 12.3;`SCContentFilter(display:excludingApplications:exceptingWindows:)` 12.3;GIF 用 ImageIO `CGImageDestination` + `kCGImagePropertyGIFLoopCount` / `kCGImagePropertyGIFUnclampedDelayTime`,無第三方相依。
+- 既有可重用:`OverlayController.run(mode: .region, displays:, frozen: [:])` 在 `frozen` 為空時顯示即時畫面(`Overlay.swift:23`),錄影選區直接呼叫、不改 Overlay。
+- 既有耦合點:`CaptureQueue` / `PendingCapture` 以 `CGImage` 為內容(`CaptureCards.swift:7`);`CardStackController` 以 `Int` id 呼叫 Edit/Save/✕(`CardStack.swift`);⌥⇧5 目前在 `HotkeyConflicts.isReserved`(`Settings.swift:117`)標為保留。
+- GIF 延遲單位 1/100 秒:10 / 20 / 50 fps 分別為 10 / 5 / 2 cs,都能整除,不需分攤誤差。
+
+### 模組結構
+```
+Sources/
+  SShotCore/        既有截圖邏輯(不 import 錄影模組)
+  SShotRecordCore/  新:純邏輯,不 import AppKit/AVFoundation
+                    錄影狀態機、選區夾到單一螢幕與偶數像素、GIF 影格時間、檔名、小卡資訊文字
+  SShotRecord/      新:系統轉接(依賴 SShotRecordCore)
+                    SCKRecorder(SCStream + SCRecordingOutput)、GIFExporter(AVAssetImageGenerator + ImageIO)、
+                    RecordingIndicator(紅框視窗)、RecordingEditorWindow
+  SShotApp/         只做接線:快捷鍵、選單、選區、把錄影小卡併入卡片堆疊
+Tests/
+  SShotRecordCoreTests/  新
+```
+既有檔案的改動限於:`Package.swift`、`scripts/build-app.sh`(LSMinimumSystemVersion 15.0)、`CardStack.swift`(小卡種類與 id 命名空間)、`AppDelegate.swift`(接線、結束確認納入錄影)、`Settings.swift` / `SettingsWindow.swift`(⌥⇧5 由「保留」改為「已用於螢幕錄影」)。
+
+### Phase 1 線框(核准本計畫即視為線框 OK)
+```
+錄影中                             側邊小卡(影片)
++ - - - - - - - - - - - +          +------------------+
+|  紅框 = 錄影範圍       |          | [第一格縮圖]     |
+|  (不會被錄進去)        |          |         ▶ 00:12  |
++ - - - - - - - - - - - +          | Edit  Save   ✕   |
+選單列:● 停止錄影 (⌥⇧5)            +------------------+
+
+錄影編輯視窗
++------------------------------------------------+
+|                                                |
+|              [ 影片播放預覽 ]                  |
+|                                                |
++------------------------------------------------+
+| GIF fps: [ 10 | 20 | 50 ]   [存成 GIF] [存成 MP4] |
+| (轉檔中:進度條 ............ 42%   [取消])      |
++------------------------------------------------+
+```
+
+## 3. Constraints
+- INV-GIT-001/002:commit 前 `git branch --show-current`,不得在 master 上 commit;INV-GIT-005:分支已用 verify-branch-base.py 確認 PASS。
+- 模組隔離:`SShotCore` 不得 import `SShotRecordCore` / `SShotRecord`;`SShotRecordCore` 不得 import AppKit / AVFoundation / ScreenCaptureKit(§5 機械檢查)。
+- TDD:SShotRecordCore 的純邏輯先寫失敗測試。
+- 不改變截圖既有行為:既有測試不改期望值,`swift build` 無警告、`swift test` 全綠(基準 250)。
+- GIF 轉檔與 MP4 寫檔不在主執行緒;轉檔可取消,取消後不留半成品檔案。
+- 錄影暫存檔放在 App 暫存目錄,捨棄或存檔後清除;結束 App 時未存的錄影納入既有的結束確認。
+
+## 4. Step-by-step Plan
+1. [x] 使用者核准本 ExecPlan(含線框與 §8)→ baseline 250/250;feature-list 新增 F-013
+2. [ ] 結構:`Package.swift` 改 `.macOS(.v15)`、新增 `SShotRecordCore` / `SShotRecord` / `SShotRecordCoreTests`;`build-app.sh` 最低版本 15.0;build/test 綠、截圖行為不變 → commit
+3. [ ] TDD SShotRecordCore:錄影狀態機(閒置 → 選區 → 錄影中 → 停止中 → 完成/失敗;選區中按 ⌥⇧5 = 取消);選區夾到中心點所在螢幕、像素尺寸取偶數;GIF fps(10/20/50)→ 延遲與抽格時間點;MP4/GIF 檔名;小卡時長文字
+4. [ ] SShotRecord:`SCKRecorder`(MP4/H.264,排除 S-Shot 自身 App,顯示游標)、`RecordingIndicator`、`GIFExporter`(背景、進度、取消、LoopCount 0)
+5. [ ] 卡片:`CardStack` 支援影片小卡(縮圖、▶ 時長、id 命名空間區分截圖/錄影);Save 存 MP4、✕ 捨棄並刪暫存檔、Edit 開錄影編輯視窗
+6. [ ] `RecordingEditorWindow`:播放預覽、fps 分段按鈕、存成 GIF / 存成 MP4、進度與取消、完成後 HUD 與 Finder 顯示
+7. [ ] App 接線:⌥⇧5 切換開始/停止、選單項目、設定頁 ⌥⇧5 提示文字、結束確認納入錄影、暫存清理
+8. [ ] build/test/打包;MANUAL-CHECKLIST 新增錄影項目 + 截圖核心回歸抽測 → 使用者實機確認 → commit
+9. [ ] fresh-context code-reviewer 審查,處理 Blocker/Warning
+10. [ ] SPEC v1.5(新增錄影 FR、最低版本改 15)、TECHNICAL-REFERENCE、README 同步;合併方式由使用者決定
+
+## 5. Verification Strategy
+```acceptance
+build: swift build
+test: swift test
+lint: python3 scripts/execplan-lint.py docs/plans/active/F-013-screen-recording.md
+isolation: sh -c 'test -d Sources/SShotRecordCore && ! grep -rlE "import (SShotRecord|SShotRecordCore)" Sources/SShotCore && ! grep -rlE "import (AppKit|AVFoundation|ScreenCaptureKit)" Sources/SShotRecordCore'
+```
+- Manual:區域錄影與全螢幕錄影、⌥⇧5 開始/停止/選區中取消、紅框與卡片沒被錄進去、跨螢幕選區被夾到單一螢幕、影片小卡 Save/✕/Edit、GIF 10/20/50 fps 各轉一次(播放速度正確、可循環)、轉檔中取消、結束 App 時有未存錄影的確認、淺色/深色模式。
+- 截圖回歸抽測:全螢幕/區域/視窗截圖、標註編輯存檔、批次儲存/捨棄。
+
+## 6. Progress Log
+- [2026-10-29] 可行性研究(本機 SDK 標頭確認 API 與最低版本);使用者決定最低 macOS 15、錄影結果進側邊小卡、編輯模式轉 GIF、fps 10/20/50、獨立模組
+- [2026-10-29] tech-lead 起草(draft,待核准);從 master 3c98143 切出 feat/screen-recording,verify-branch-base PASS
+- [2026-10-29] 使用者回答 §8 Q1~Q3(「1. 可以 2. 保留小卡 3. 不用提示」),視為核准 → in_progress;baseline 250/250、build 無警告;feature-list 新增 F-013
+
+## 7. Decision Log
+- DEC-1 (2026-10-29): 最低版本提高到 macOS 15(使用者決定),改用 `SCRecordingOutput` 由系統寫檔,不自己接 `AVAssetWriter`。
+- DEC-2 (2026-10-29): 錄影結果與截圖共用側邊小卡堆疊;轉 GIF 放在小卡的編輯模式(使用者決定)。
+- DEC-3 (2026-10-29): GIF fps 為分段按鈕 10 / 20 / 50,預設 10(使用者決定選項;預設值為提議)。
+- DEC-4 (2026-10-29): 錄影與 GIF 是獨立模組(使用者決定),結構見 §2;截圖程式只在 §2 列出的接線點改動。
+- DEC-5 (提議): 一律先錄成 MP4(H.264),GIF 從 MP4 轉出;GIF 以 1x(點)尺寸輸出以控制檔案大小。
+- DEC-6 (提議): ⌥⇧5 固定為錄影開始/停止;錄影選區沿用 Overlay 的即時模式;跨螢幕選區夾到選區中心點所在的螢幕。
+- DEC-7 (提議): 錄影時排除 S-Shot 自身 App 的所有視窗(紅框、卡片、HUD)。
+- DEC-8 (2026-10-29): MVP 不錄聲音(使用者確認 Q1「可以」)。
+- DEC-9 (2026-10-29): 在錄影編輯視窗存成 GIF 或 MP4 後,小卡保留、可再存另一種格式,直到按 Save 或 ✕(使用者 Q2「保留小卡」)。
+- DEC-10 (2026-10-29): 選 50 fps 不顯示檔案大小或播放相容性提示(使用者 Q3「不用提示」)。
+
+## 8. Open Questions
+- 無(Q1~Q3 已於 2026-10-29 由使用者回答,見 DEC-8~10)。
+
+## 9. Handoff Manifest
+- Next agent: tech-lead
+- Required reading before resuming: `CLAUDE.md`、本檔、`docs/plans/active/F-012-card-batch-actions.md`、`agent_docs/TECHNICAL-REFERENCE.md`、`.claude/uiux/WORKFLOW.md`
+- Current state marker: [HANDOFF: step-2-package-structure](計畫已核准,下一步為 §4 步驟 2)
