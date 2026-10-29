@@ -1,7 +1,7 @@
 public enum RecordingPhase: Equatable, Sendable { case idle, selecting, starting, recording, stopping }
 
 /// What the app must do after a toggle.
-public enum RecordingCommand: Equatable, Sendable { case none, beginSelection, cancelSelection, stop }
+public enum RecordingCommand: Equatable, Sendable { case none, beginSelection, stop }
 
 /// ⌥⇧5 / menu state for one recording at a time (F-013).
 public struct RecordingSession: Sendable {
@@ -15,11 +15,12 @@ public struct RecordingSession: Sendable {
     /// Something is (about to be) recorded: show the stop state in the menu bar.
     public var isActive: Bool { [.starting, .recording, .stopping].contains(phase) }
 
-    /// ⌥⇧5: start a region recording, cancel the selection, or stop.
+    /// ⌥⇧5: start a region recording or stop. While selecting the overlay owns the keyboard and Esc
+    /// cancels; the hotkey does nothing then (DEC-14).
     public mutating func toggle() -> RecordingCommand {
         switch phase {
         case .idle: phase = .selecting; return .beginSelection
-        case .selecting: phase = .idle; return .cancelSelection
+        case .selecting: return .none
         case .starting: stopRequested = true; return .none
         case .recording: phase = .stopping; return .stop
         case .stopping: return .none
@@ -33,7 +34,7 @@ public struct RecordingSession: Sendable {
         return true
     }
 
-    /// The overlay closed. True when the recording should start; a late result after a cancel is ignored.
+    /// The overlay closed. True when the recording should start.
     public mutating func selectionEnded(selected: Bool) -> Bool {
         guard phase == .selecting else { return false }
         phase = selected ? .starting : .idle

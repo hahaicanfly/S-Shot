@@ -52,8 +52,20 @@ final class CarbonHotkeyBackend: HotkeyBackend {
 @MainActor
 final class HotkeyManager {
     static let shared = HotkeyManager()
-    private let registry = HotkeyRegistry(backend: CarbonHotkeyBackend())
+    private let backend = CarbonHotkeyBackend()
+    private lazy var registry = HotkeyRegistry(backend: backend)
     var handler: ((CaptureMode) -> Void)?
+    /// ⌥⇧5 starts/stops screen recording (F-013 DEC-6); fixed, outside the capture hotkey settings.
+    var recordingHandler: (() -> Void)?
+    private static let recordingID: UInt32 = 100 // capture modes use 1…3 (HotkeyRegistry.id(for:))
+    static let recordingHotkey = Hotkey(keyCode: 23, modifiers: [.option, .shift])
+
+    /// False when ⌥⇧5 is taken (by another app, or by a capture mode set to it in Settings).
+    @discardableResult
+    func registerRecording() -> Bool {
+        backend.unregister(id: Self.recordingID)
+        return backend.register(Self.recordingHotkey, id: Self.recordingID)
+    }
     /// Called with the modes that failed to register, both on `apply` and when recording ends (`resume`).
     var onFailure: (([CaptureMode]) -> Void)?
 
@@ -66,6 +78,7 @@ final class HotkeyManager {
     }
 
     fileprivate func fire(_ id: UInt32) {
+        if id == Self.recordingID { recordingHandler?(); return }
         guard let mode = registry.mode(forID: id) else { return }
         handler?(mode)
     }

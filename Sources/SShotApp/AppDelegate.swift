@@ -1,5 +1,6 @@
 import AppKit
 import SShotCore
+import SShotRecordCore
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
@@ -17,6 +18,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let delayedItem = NSMenuItem(title: "延時截圖", action: nil, keyEquivalent: "")
     /// Seconds for "delayed capture"; not persisted, so every launch starts at the default.
     private var delay = CaptureMenu.defaultDelay
+    /// Screen recording lives in its own flow (F-013 DEC-4); its cards join this stack.
+    private lazy var recording = RecordingController(settings: { [store] in store.load() })
+    private let recordRegionItem = NSMenuItem(title: "錄製區域", action: nil, keyEquivalent: "")
+    private let recordFullScreenItem = NSMenuItem(title: "錄製全螢幕", action: nil, keyEquivalent: "")
     private lazy var coordinator = CaptureCoordinator(
         engine: SCKEngine(includeWindowShadow: { SettingsStore().load().includeWindowShadow }), clipboard: SystemClipboard(), saver: ScreenshotSaver(), settings: { [store] in store.load() })
 
@@ -36,6 +41,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         cards.onDiscard = { [weak self] id in self?.discardCard(id) }
         cards.onSaveAll = { [weak self] in self?.saveAllCards() }
         cards.onDiscardAll = { [weak self] in self?.discardAllCards() }
+        setUpRecording()
     }
 
     private func buildMenu() -> NSMenu {
@@ -51,6 +57,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         delayedItem.submenu = buildDelayMenu()
         menu.addItem(delayedItem)
         updateDelayTitle()
+        menu.addItem(.separator())
+        recordRegionItem.action = #selector(recordRegionFromMenu)
+        recordRegionItem.image = Self.menuImage("record.circle")
+        recordRegionItem.keyEquivalent = HotkeyManager.recordingHotkey.menuKeyEquivalent ?? ""
+        recordRegionItem.keyEquivalentModifierMask = Self.modifierFlags(HotkeyManager.recordingHotkey.modifiers)
+        menu.addItem(recordRegionItem)
+        recordFullScreenItem.action = #selector(recordFullScreenFromMenu)
+        recordFullScreenItem.image = Self.menuImage("menubar.dock.rectangle")
+        menu.addItem(recordFullScreenItem)
         menu.addItem(.separator())
         let recents = NSMenuItem(title: "最近截圖", action: nil, keyEquivalent: "")
         recents.image = Self.menuImage("clock.arrow.circlepath")
@@ -183,7 +198,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     /// Only one selection overlay at a time; open annotation windows no longer block capturing (F-011).
     private func startCapture(_ mode: CaptureMode, delay: Int = 0) {
-        guard !capturing else { return }
+        guard !capturing, !recording.isSelecting else { return }
         capturing = true
         Task { @MainActor in
             defer {
@@ -230,10 +245,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func refreshCards(on screen: NSScreen? = nil) {
-        cards.update(queue.items.map { item in
-            CardModel(id: item.id, imageSize: CGSize(width: item.image.width, height: item.image.height),
-                      thumbnail: thumbnails[item.id], isEditing: item.isEditing, info: item.infoText())
-        }, on: screen)
+        let shots = queue.items.map { item in
+            (date: item.capturedAt,
+             model: CardModel(id: .capture(item.id), imageSize: CGSize(width: item.image.width, height: item.image.height),
+                              thumbnail: thumbnails[item.id], isEditing: item.isEditing, info: item.infoText()))
+        }
+        // Stable sort: screenshots and recordings interleave by time, newest first (F-013).
+        let all = (shots + recording.cardModels()).enumerated()
+            .sorted { $0.element.date != $1.element.date ? $0.element.date > $1.element.date : $0.offset < $1.offset }
+        cards.update(all.map(\.element.model), on: screen)
         thumbnails = thumbnails.filter { id, _ in queue.item(id) != nil }
         for item in queue.items where thumbnails[item.id] == nil { makeThumbnail(item) }
     }
@@ -253,7 +273,39 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
-    private func editCard(_ id: Int) {
+    private func editCard(_ card: CardID) {
+        switch card {
+        case .capture(let id): editCapture(id)
+        case .recording(let id): recording.edit(id)
+        }
+    }
+
+    private func saveCard(_ card: CardID) {
+        switch card {
+        case .capture(let id): saveCapture(id)
+        case .recording(let id):
+            guard recording.canSaveOrDiscard(id) else { return }
+            do {
+                let url = try recording.save(id)
+                refreshCards()
+                recordingSaved(url)
+            } catch {
+                HUD.shared.show("儲存失敗:\(error.localizedDescription)", kind: .failure)
+            }
+        }
+    }
+
+    private func discardCard(_ card: CardID) {
+        switch card {
+        case .capture(let id): discardCapture(id)
+        case .recording(let id):
+            guard recording.canSaveOrDiscard(id) else { return }
+            recording.discard(id)
+            refreshCards()
+        }
+    }
+
+    private func editCapture(_ id: Int) {
         if let editor = editors[id] { return editor.focus() }
         guard let item = queue.item(id), queue.beginEditing(id) else { return }
         showAnnotator(for: item)
@@ -261,7 +313,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     /// DEC-5: always saves, then the card goes away; on failure the card stays for another try.
-    private func saveCard(_ id: Int) {
+    private func saveCapture(_ id: Int) {
         guard queue.canSaveOrDiscard(id), let item = queue.item(id) else { return }
         do {
             let url = try coordinator.save(item.captured)
@@ -273,31 +325,48 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
-    private func discardCard(_ id: Int) {
+    private func discardCapture(_ id: Int) {
         guard queue.canSaveOrDiscard(id) else { return }
         queue.remove(id)
         refreshCards()
     }
 
     /// F-012: saves every card not being edited, newest first; stops at the first failure and keeps the rest.
+    /// F-013 DEC-12: recording cards are included and saved as MP4.
     private func saveAllCards() {
-        let ids = queue.batchIDs
-        var saved: [URL] = []
+        let shotIDs = Set(queue.batchIDs), clipIDs = Set(recording.queue.batchIDs)
+        let batch = cards.order.filter {
+            switch $0 {
+            case .capture(let id): shotIDs.contains(id)
+            case .recording(let id): clipIDs.contains(id)
+            }
+        }
+        var savedShots: [URL] = [], savedClips: [URL] = []
         var failure: String?
-        for id in ids {
-            guard let item = queue.item(id) else { continue }
+        for card in batch {
             do {
-                let url = try coordinator.save(item.captured)
-                addRecent(url)
-                queue.remove(id)
-                saved.append(url)
+                switch card {
+                case .capture(let id):
+                    guard let item = queue.item(id) else { continue }
+                    let url = try coordinator.save(item.captured)
+                    queue.remove(id)
+                    savedShots.append(url)
+                    addRecent(url)
+                case .recording(let id):
+                    let url = try recording.save(id)
+                    savedClips.append(url)
+                    addRecent(url)
+                }
             } catch {
                 failure = error.localizedDescription
                 break
             }
         }
         refreshCards()
-        let content = BatchSaveSummary.content(saved: saved, unsaved: ids.count - saved.count, error: failure)
+        let saved = savedShots + savedClips
+        let content = MixedCards.batchSummary(savedShots: savedShots, savedClips: savedClips,
+                                              unsaved: batch.count - saved.count, hasRecordings: !clipIDs.isEmpty,
+                                              error: failure)
         guard !saved.isEmpty else { return HUD.shared.show(content) }
         HUD.shared.show(content, actionTitle: "在 Finder 中顯示", duration: .seconds(5)) {
             NSWorkspace.shared.activateFileViewerSelecting(saved)
@@ -307,6 +376,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// F-012 DEC-1/2: reached only after the in-place confirmation; editing cards stay.
     private func discardAllCards() {
         for id in queue.batchIDs { queue.remove(id) }
+        for id in recording.queue.batchIDs { recording.discard(id) }
         refreshCards()
     }
 
@@ -357,7 +427,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     // MARK: Quit (F-011 DEC-4)
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        guard let prompt = QuitPrompt.make(pending: queue.count) else { return .terminateNow }
+        if recording.isActive {
+            showError("正在錄影,請先停止錄影(⌥⇧5)再結束 S-Shot。")
+            return .terminateCancel
+        }
+        guard let prompt = MixedCards.quitPrompt(shots: queue.count, clips: recording.queue.count) else { return .terminateNow }
         NSApp.activate(ignoringOtherApps: true)
         let alert = NSAlert()
         alert.messageText = prompt.message
@@ -386,7 +460,70 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 return false
             }
         }
+        // Recordings being edited are saved too; their editors close (F-013 DEC-12).
+        for item in recording.queue.items {
+            do {
+                addRecent(try recording.save(item.id))
+            } catch {
+                refreshCards()
+                showError("儲存失敗,已取消結束:\(error.localizedDescription)")
+                return false
+            }
+        }
         return true
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        recording.removeTemporaryFiles()
+    }
+
+    // MARK: Screen recording (F-013)
+
+    private func setUpRecording() {
+        recording.onCardsChange = { [weak self] screen in self?.refreshCards(on: screen) }
+        recording.onActiveChange = { [weak self] active in self?.showRecording(active) }
+        recording.onSaved = { [weak self] url in self?.recordingSaved(url) }
+        recording.onError = { HUD.shared.show($0, kind: .failure) }
+        recording.onPermissionDenied = { [weak self] in
+            _ = CGRequestScreenCaptureAccess()
+            self?.showPermissionAlert()
+        }
+        HotkeyManager.shared.recordingHandler = { [weak self] in self?.toggleRecording() }
+        if !HotkeyManager.shared.registerRecording() {
+            HUD.shared.show("⌥⇧5 已被其他 App 或截圖快捷鍵佔用,請從選單開始錄影", kind: .failure, duration: .seconds(6))
+        }
+    }
+
+    private func toggleRecording() {
+        // Starting waits for a screenshot overlay to finish; stopping never waits.
+        guard recording.isActive || !capturing else { return }
+        recording.toggle()
+    }
+
+    @objc private func recordRegionFromMenu() { toggleRecording() }
+
+    @objc private func recordFullScreenFromMenu() {
+        guard !capturing else { return }
+        if recording.isActive { return recording.toggle() }
+        recording.recordFullScreen()
+    }
+
+    /// While recording the menu-bar icon turns into a red stop sign and the first item stops it.
+    private func showRecording(_ active: Bool) {
+        statusItem.button?.image = NSImage(systemSymbolName: active ? "stop.circle.fill" : "camera.viewfinder",
+                                           accessibilityDescription: active ? "S-Shot 錄影中" : "S-Shot")
+        statusItem.button?.contentTintColor = active ? .systemRed : nil
+        recordRegionItem.title = active ? "停止錄影" : "錄製區域"
+        recordRegionItem.image = Self.menuImage(active ? "stop.circle" : "record.circle")
+        recordFullScreenItem.isHidden = active
+    }
+
+    private func recordingSaved(_ url: URL) {
+        addRecent(url)
+        HUD.shared.show(HUDContent(kind: .success, message: "已儲存", detail: url.lastPathComponent),
+                        actionTitle: "在 Finder 中顯示", duration: .seconds(5)) {
+            NSWorkspace.shared.activateFileViewerSelecting([url])
+        }
     }
 
     private func syncPreview(_ preview: PreviewClipboard, _ annotations: [Annotation]) {

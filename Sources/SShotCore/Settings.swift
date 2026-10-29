@@ -67,7 +67,7 @@ public struct Settings: Equatable, Codable, Sendable {
             hotkeys: [
                 .fullScreen: Hotkey(keyCode: 20, modifiers: os), // ⌥⇧3
                 .region: Hotkey(keyCode: 21, modifiers: os),     // ⌥⇧4
-                // .window: unassigned by default; ⌥⇧5 is reserved for screen recording.
+                // .window: unassigned by default; ⌥⇧5 is taken by screen recording (F-013).
             ])
     }
 }
@@ -114,7 +114,7 @@ public enum HotkeyConflicts {
         h.modifiers == [.command, .shift] && systemKeyCodes.contains(h.keyCode)
     }
 
-    /// ⌥⇧5 is reserved for future screen recording (FR-5).
+    /// ⌥⇧5 is taken by screen recording (FR-5, F-013).
     public static func isReserved(_ h: Hotkey) -> Bool {
         h.modifiers == [.option, .shift] && h.keyCode == 23
     }

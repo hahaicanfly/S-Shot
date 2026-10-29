@@ -7,23 +7,31 @@ enum CaptureExclusions {
     static var windowIDs: Set<CGWindowID> = []
 }
 
-/// What a card shows; the controller rebuilds these from `CaptureQueue` (F-011).
+/// Screenshots and recordings keep separate id counters; a card is one of either (F-013).
+enum CardID: Hashable {
+    case capture(Int)
+    case recording(Int)
+}
+
+/// What a card shows; the controller rebuilds these from `CaptureQueue` and `RecordingQueue` (F-011, F-013).
 struct CardModel {
-    let id: Int
+    let id: CardID
     let imageSize: CGSize
     let thumbnail: CGImage?
     let isEditing: Bool
     /// "time · size", shown while the list is expanded (F-012 DEC-3).
     let info: String
+    /// Recording cards show "▶ 00:12" on the thumbnail; nil for screenshots.
+    var duration: String? = nil
 }
 
 /// Preview cards in the bottom-right corner of the capture's screen: a collapsed stack that
 /// expands into a column on hover (F-011 DEC-7/8). Layout comes from `CardStackLayout` (SShotCore).
 @MainActor
 final class CardStackController {
-    var onEdit: ((Int) -> Void)?
-    var onSave: ((Int) -> Void)?
-    var onDiscard: ((Int) -> Void)?
+    var onEdit: ((CardID) -> Void)?
+    var onSave: ((CardID) -> Void)?
+    var onDiscard: ((CardID) -> Void)?
     var onSaveAll: (() -> Void)?
     var onDiscardAll: (() -> Void)?
 
@@ -34,7 +42,9 @@ final class CardStackController {
     private let countBadge = NSTextField(labelWithString: "")
     private let header = BatchHeaderView()
     private var cards: [CardModel] = []
-    private var views: [Int: CardView] = [:]
+    /// Card ids top to bottom (newest first), for batch actions across screenshots and recordings.
+    var order: [CardID] { cards.map(\.id) }
+    private var views: [CardID: CardView] = [:]
     private var expanded = false
     private var hoverTask: Task<Void, Never>?
     private var confirmation = DiscardConfirmation()
@@ -108,7 +118,7 @@ final class CardStackController {
         }
     }
 
-    private func makeView(_ id: Int) -> CardView {
+    private func makeView(_ id: CardID) -> CardView {
         let view = CardView()
         view.onEdit = { [weak self] in self?.onEdit?(id) }
         view.onSave = { [weak self] in self?.onSave?(id) }
@@ -260,6 +270,7 @@ final class CardView: NSView {
     private let saveButton = FirstMouseButton(title: "Save", target: nil, action: nil)
     private let closeButton = FirstMouseButton(title: "", target: nil, action: nil)
     private let editingBadge = NSTextField(labelWithString: "✎ 編輯中")
+    private let durationBadge = NSTextField(labelWithString: "")
     private let infoLabel = NSTextField(labelWithString: "")
     private var hovering = false
 
@@ -310,6 +321,14 @@ final class CardView: NSView {
         editingBadge.layer?.backgroundColor = NSColor.black.withAlphaComponent(0.6).cgColor
         editingBadge.layer?.cornerRadius = 4
 
+        durationBadge.font = .monospacedDigitSystemFont(ofSize: 10, weight: .semibold)
+        durationBadge.textColor = .white
+        durationBadge.alignment = .center
+        durationBadge.wantsLayer = true
+        durationBadge.layer?.backgroundColor = NSColor.black.withAlphaComponent(0.6).cgColor
+        durationBadge.layer?.cornerRadius = 4
+        durationBadge.isHidden = true
+
         infoLabel.font = .monospacedDigitSystemFont(ofSize: 10, weight: .regular)
         infoLabel.textColor = .secondaryLabelColor
         infoLabel.alignment = .center
@@ -317,7 +336,7 @@ final class CardView: NSView {
         infoLabel.isHidden = true
 
         addSubview(clip)
-        for v in [backdrop, imageView, infoLabel, dim, editingBadge] as [NSView] { clip.addSubview(v) }
+        for v in [backdrop, imageView, durationBadge, infoLabel, dim, editingBadge] as [NSView] { clip.addSubview(v) }
         dim.addSubview(editButton)
         dim.addSubview(saveButton)
         addSubview(closeButton)
@@ -345,6 +364,9 @@ final class CardView: NSView {
         closeButton.frame = CGRect(x: Theme.Spacing.xs, y: bounds.height - 22 - Theme.Spacing.xs, width: 22, height: 22)
         let b = editingBadge.fittingSize
         editingBadge.frame = CGRect(x: (bounds.width - b.width - 12) / 2, y: info + Theme.Spacing.s, width: b.width + 12, height: b.height + 2)
+        let d = durationBadge.fittingSize
+        durationBadge.frame = CGRect(x: bounds.width - d.width - 10 - Theme.Spacing.xs, y: info + Theme.Spacing.xs,
+                                     width: d.width + 10, height: d.height + 2)
     }
 
     private func refresh() {
@@ -352,11 +374,16 @@ final class CardView: NSView {
         if let thumb = model.thumbnail { imageView.image = NSImage(cgImage: thumb, size: .zero) }
         editingBadge.isHidden = !model.isEditing
         infoLabel.stringValue = model.info
+        durationBadge.stringValue = model.duration.map { "▶ \($0)" } ?? ""
+        durationBadge.isHidden = model.duration == nil
+        let kind = model.duration == nil ? "截圖" : "錄影"
         editButton.title = model.isEditing ? "前往視窗" : "Edit"
-        editButton.setAccessibilityLabel(model.isEditing ? "前往標註視窗" : "編輯")
+        editButton.setAccessibilityLabel(model.isEditing ? (model.duration == nil ? "前往標註視窗" : "前往錄影編輯視窗") : "編輯")
+        editButton.toolTip = "編輯這\(model.duration == nil ? "張" : "段")\(kind)"
+        closeButton.toolTip = "捨棄這\(model.duration == nil ? "張" : "段")\(kind)"
         saveButton.isEnabled = !model.isEditing
         closeButton.isEnabled = !model.isEditing
-        setAccessibilityLabel(model.isEditing ? "截圖預覽(編輯中)" : "截圖預覽")
+        setAccessibilityLabel(model.isEditing ? "\(kind)預覽(編輯中)" : "\(kind)預覽")
         needsLayout = true
     }
 

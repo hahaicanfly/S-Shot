@@ -83,7 +83,7 @@ final class SettingsModel {
     func warning(_ mode: CaptureMode) -> String? {
         if HotkeyConflicts.duplicates(in: settings).contains(mode) { return "與其他截圖快捷鍵重複" }
         if let h = settings.hotkeys[mode], HotkeyConflicts.isSystemShortcut(h) { return "可能與 macOS 系統截圖快捷鍵衝突" }
-        if let h = settings.hotkeys[mode], HotkeyConflicts.isReserved(h) { return "⌥⇧5 保留給未來的螢幕錄影" }
+        if let h = settings.hotkeys[mode], HotkeyConflicts.isReserved(h) { return "⌥⇧5 已用於螢幕錄影" }
         return nil
     }
 

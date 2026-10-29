@@ -15,7 +15,7 @@ let package = Package(
         .target(name: "SShotRecordCore", dependencies: ["SShotCore"]),
         .target(name: "SShotRecord", dependencies: ["SShotRecordCore"],
                 swiftSettings: [.swiftLanguageMode(.v6)]),
-        .executableTarget(name: "SShotApp", dependencies: ["SShotCore"],
+        .executableTarget(name: "SShotApp", dependencies: ["SShotCore", "SShotRecordCore", "SShotRecord"],
                           swiftSettings: [.swiftLanguageMode(.v6)]),
         .testTarget(name: "SShotCoreTests", dependencies: ["SShotCore"]),
         .testTarget(name: "SShotRecordCoreTests", dependencies: ["SShotRecordCore"]),

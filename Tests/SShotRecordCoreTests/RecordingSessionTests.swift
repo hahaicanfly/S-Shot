@@ -9,11 +9,12 @@ final class RecordingSessionTests: XCTestCase {
         XCTAssertEqual(s.phase, .selecting)
     }
 
-    func testToggleWhileSelectingCancels() {
+    /// The overlay owns the keyboard while selecting: Esc cancels, ⌥⇧5 does nothing (DEC-14).
+    func testToggleWhileSelectingDoesNothing() {
         var s = RecordingSession()
         _ = s.toggle()
-        XCTAssertEqual(s.toggle(), .cancelSelection)
-        XCTAssertEqual(s.phase, .idle)
+        XCTAssertEqual(s.toggle(), .none)
+        XCTAssertEqual(s.phase, .selecting)
     }
 
     func testSelectionMadeStartsRecording() {
@@ -32,10 +33,8 @@ final class RecordingSessionTests: XCTestCase {
         XCTAssertEqual(s.phase, .idle)
     }
 
-    func testLateSelectionResultAfterCancelIsIgnored() {
+    func testSelectionResultWhenNotSelectingIsIgnored() {
         var s = RecordingSession()
-        _ = s.toggle()
-        _ = s.toggle()  // cancelled with ⌥⇧5 while the overlay was up
         XCTAssertFalse(s.selectionEnded(selected: true))
         XCTAssertEqual(s.phase, .idle)
     }
