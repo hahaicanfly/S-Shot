@@ -19,7 +19,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// Seconds for "delayed capture"; not persisted, so every launch starts at the default.
     private var delay = CaptureMenu.defaultDelay
     /// Screen recording lives in its own flow (F-013 DEC-4); its cards join this stack.
-    private lazy var recording = RecordingController(settings: { [store] in store.load() })
+    private let recordingStore = RecordingSettingsStore()
+    private lazy var recording = RecordingController(settings: { [store] in store.load() },
+                                                     recordingSettings: { [recordingStore] in recordingStore.load() })
     private let recordRegionItem = NSMenuItem(title: "錄製區域", action: nil, keyEquivalent: "")
     private let recordFullScreenItem = NSMenuItem(title: "錄製全螢幕", action: nil, keyEquivalent: "")
     private lazy var coordinator = CaptureCoordinator(
@@ -60,8 +62,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(.separator())
         recordRegionItem.action = #selector(recordRegionFromMenu)
         recordRegionItem.image = Self.menuImage("record.circle")
-        recordRegionItem.keyEquivalent = HotkeyManager.recordingHotkey.menuKeyEquivalent ?? ""
-        recordRegionItem.keyEquivalentModifierMask = Self.modifierFlags(HotkeyManager.recordingHotkey.modifiers)
         menu.addItem(recordRegionItem)
         recordFullScreenItem.action = #selector(recordFullScreenFromMenu)
         recordFullScreenItem.image = Self.menuImage("menubar.dock.rectangle")
@@ -198,10 +198,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc private func openSettings() {
-        settingsWindow.show(store: store) { [weak self] s in
+        settingsWindow.show(store: store, recordingStore: recordingStore, onChange: { [weak self] s in
             HotkeyManager.shared.apply(s.hotkeys)
             self?.refreshShortcuts(s.hotkeys)
-        }
+            // A capture hotkey may have freed (or taken) the recording one.
+            self?.applyRecordingHotkey(notify: false)
+        }, onRecordingChange: { [weak self] _ in
+            self?.applyRecordingHotkey(notify: true)
+        })
     }
 
     /// Only one selection overlay at a time; open annotation windows no longer block capturing (F-011).
@@ -436,7 +440,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         if recording.isActive {
-            showError("正在錄影,請先停止錄影(⌥⇧5)再結束 S-Shot。")
+            showError("正在錄影,請先停止錄影再結束 S-Shot。")
             return .terminateCancel
         }
         guard let prompt = MixedCards.quitPrompt(shots: queue.count, clips: recording.queue.count) else { return .terminateNow }
@@ -497,10 +501,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self?.showPermissionAlert()
         }
         HotkeyManager.shared.recordingHandler = { [weak self] in self?.toggleRecording() }
-        HotkeyManager.shared.onRecordingUnavailable = {
-            HUD.shared.show("⌥⇧5 已被其他 App 或截圖快捷鍵佔用,請從選單開始錄影", kind: .failure, duration: .seconds(6))
-        }
-        if !HotkeyManager.shared.registerRecording() { HotkeyManager.shared.onRecordingUnavailable?() }
+        HotkeyManager.shared.onRecordingUnavailable = { [weak self] in self?.recordingHotkeyUnavailable() }
+        applyRecordingHotkey(notify: true)
+    }
+
+    /// Registers the recording hotkey from Settings and shows it on the menu item (v2).
+    private func applyRecordingHotkey(notify: Bool) {
+        let hotkey = recordingStore.load().hotkey
+        recordRegionItem.keyEquivalent = hotkey?.menuKeyEquivalent ?? ""
+        recordRegionItem.keyEquivalentModifierMask = hotkey.map { Self.modifierFlags($0.modifiers) } ?? []
+        if !HotkeyManager.shared.applyRecording(hotkey), notify { recordingHotkeyUnavailable() }
+    }
+
+    private func recordingHotkeyUnavailable() {
+        let keys = recordingStore.load().hotkey?.displayString ?? ""
+        HUD.shared.show("錄影快捷鍵 \(keys) 已被其他 App 或截圖快捷鍵佔用,請到「設定」更換,或從選單開始錄影",
+                        kind: .failure, duration: .seconds(6))
     }
 
     private func toggleRecording() {

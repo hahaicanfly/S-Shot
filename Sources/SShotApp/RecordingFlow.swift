@@ -28,9 +28,12 @@ final class RecordingController {
     /// Running GIF exports; the token tells a finished export from a newer one for the same card (review W4).
     private var exports: [Int: (token: UUID, task: Task<Void, Never>)] = [:]
     private let settings: () -> Settings
+    /// Read at each use, so changes in Settings apply to the next recording or export (v2).
+    private let recordingSettings: () -> RecordingSettings
 
-    init(settings: @escaping () -> Settings) {
+    init(settings: @escaping () -> Settings, recordingSettings: @escaping () -> RecordingSettings) {
         self.settings = settings
+        self.recordingSettings = recordingSettings
         recorder.onUnexpectedStop = { [weak self] _ in
             guard let self, self.session.phase == .recording else { return }
             _ = self.session.toggle()
@@ -94,9 +97,10 @@ final class RecordingController {
     private func begin(_ target: RecordingTarget, frame: CGRect?) {
         let file = FileManager.default.temporaryDirectory.appendingPathComponent("S-Shot-\(UUID().uuidString).mp4")
         let screen = NSScreen.screens.first { SCKEngine.displayID(of: $0) == target.displayID }
+        let options = recordingSettings()
         Task { @MainActor in
             do {
-                try await recorder.start(target, to: file)
+                try await recorder.start(target, to: file, settings: options)
             } catch {
                 session.didEnd()
                 try? FileManager.default.removeItem(at: file)
@@ -104,7 +108,7 @@ final class RecordingController {
                 return
             }
             current = (file, target, screen)
-            if let frame { indicator.show(around: frame) }
+            if let frame, options.showsFrame { indicator.show(around: frame) }
             onActiveChange?(true)
             if session.didStart() == .stop { finish() } // stop was pressed while starting
         }
@@ -199,7 +203,8 @@ final class RecordingController {
         guard let item = queue.item(id), queue.beginEditing(id) else { return }
         let editor = RecordingEditorWindow(clip: item.fileURL, title: "錄影 \(item.infoText())",
                                            aspect: CGSize(width: CGFloat(item.pixelWidth) / item.scale,
-                                                          height: CGFloat(item.pixelHeight) / item.scale))
+                                                          height: CGFloat(item.pixelHeight) / item.scale),
+                                           initialRate: recordingSettings().gifRate)
         editor.onSaveGIF = { [weak self] rate in self?.exportGIF(id, rate: rate) }
         editor.onSaveMP4 = { [weak self] in self?.saveMP4Copy(id) }
         editor.onCancelExport = { [weak self] in self?.exports[id]?.task.cancel() }
@@ -227,13 +232,14 @@ final class RecordingController {
     private func exportGIF(_ id: Int, rate: GIFFrameRate) {
         guard exports[id] == nil, let item = queue.item(id), let editor = editors[id] else { return }
         editor.setExportProgress(0)
-        let (source, scale) = (item.fileURL, item.scale)
+        let options = recordingSettings()
+        let (source, scale, loops) = (item.fileURL, options.gifScale.divisor(forRecordingScale: item.scale), options.gifLoops)
         let temp = FileManager.default.temporaryDirectory.appendingPathComponent("S-Shot-\(UUID().uuidString).gif")
         let token = UUID()
         let task = Task.detached(priority: .userInitiated) { [weak self] in
             var failure: (any Error)?
             do {
-                try await GIFExporter.export(source, to: temp, rate: rate, scale: scale) { p in
+                try await GIFExporter.export(source, to: temp, rate: rate, scale: scale, loops: loops) { p in
                     Task { @MainActor in self?.exportProgressed(id, token: token, p) }
                 }
             } catch {

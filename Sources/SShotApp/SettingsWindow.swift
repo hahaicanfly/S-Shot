@@ -2,6 +2,7 @@ import AppKit
 import SwiftUI
 import ServiceManagement
 import SShotCore
+import SShotRecordCore
 
 struct HotkeyRow: View {
     let title: String
@@ -56,7 +57,7 @@ struct HotkeyRow: View {
     }
 }
 
-/// State shared by the three settings tabs, so a tab never saves another tab's stale copy.
+/// State shared by the screenshot settings tabs, so a tab never saves another tab's stale copy.
 @MainActor @Observable
 final class SettingsModel {
     var settings: SShotCore.Settings
@@ -83,7 +84,6 @@ final class SettingsModel {
     func warning(_ mode: CaptureMode) -> String? {
         if HotkeyConflicts.duplicates(in: settings).contains(mode) { return "與其他截圖快捷鍵重複" }
         if let h = settings.hotkeys[mode], HotkeyConflicts.isSystemShortcut(h) { return "可能與 macOS 系統截圖快捷鍵衝突" }
-        if let h = settings.hotkeys[mode], HotkeyConflicts.isReserved(h) { return "⌥⇧5 已用於螢幕錄影" }
         return nil
     }
 
@@ -119,6 +119,30 @@ final class SettingsModel {
         p.canChooseFiles = false
         p.canCreateDirectories = true
         if p.runModal() == .OK, let url = p.url { settings.saveDirectory = url; commit() }
+    }
+}
+
+/// Recording and GIF settings (F-013 v2), stored apart from the screenshot settings (DEC-15).
+@MainActor @Observable
+final class RecordingSettingsModel {
+    var settings: RecordingSettings
+    private let store: RecordingSettingsStore
+    private let onChange: (RecordingSettings) -> Void
+
+    init(store: RecordingSettingsStore, onChange: @escaping (RecordingSettings) -> Void) {
+        self.store = store
+        self.onChange = onChange
+        settings = store.load()
+    }
+
+    /// A binding that saves on every change; only this tab writes these settings.
+    func binding<T>(_ keyPath: WritableKeyPath<RecordingSettings, T>) -> Binding<T> {
+        Binding(get: { self.settings[keyPath: keyPath] }, set: { self.settings[keyPath: keyPath] = $0; self.commit() })
+    }
+
+    func commit() {
+        store.save(settings)
+        onChange(settings)
     }
 }
 
@@ -169,21 +193,60 @@ struct CaptureSettingsView: View {
     }
 }
 
-/// Tab "快捷鍵": the three capture hotkeys with conflict warnings.
+/// Tab "快捷鍵": the three capture hotkeys and the recording one (F-013 v2), with conflict warnings.
 struct HotkeySettingsView: View {
     let model: SettingsModel
+    let recording: RecordingSettingsModel
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.m) {
-            HotkeyRow(title: "區域截圖", hotkey: model.hotkey(.region), warning: model.warning(.region))
-            HotkeyRow(title: "全螢幕截圖", hotkey: model.hotkey(.fullScreen), warning: model.warning(.fullScreen))
-            HotkeyRow(title: "視窗截圖", hotkey: model.hotkey(.window), warning: model.warning(.window))
+            HotkeyRow(title: "區域截圖", hotkey: model.hotkey(.region), warning: warning(.region))
+            HotkeyRow(title: "全螢幕截圖", hotkey: model.hotkey(.fullScreen), warning: warning(.fullScreen))
+            HotkeyRow(title: "視窗截圖", hotkey: model.hotkey(.window), warning: warning(.window))
+            HotkeyRow(title: "螢幕錄影", hotkey: recording.binding(\.hotkey),
+                      warning: RecordingHotkeyConflicts.warning(recording: recording.settings.hotkey,
+                                                                captures: model.settings.hotkeys))
             HStack {
                 Spacer()
                 Button("恢復預設快捷鍵") {
                     model.settings.hotkeys = SShotCore.Settings.defaults().hotkeys
                     model.commit()
+                    recording.settings.hotkey = RecordingSettings.defaultHotkey
+                    recording.commit()
                 }
+            }
+        }
+        .settingsPage()
+    }
+
+    private func warning(_ mode: CaptureMode) -> String? {
+        model.warning(mode)
+            ?? RecordingHotkeyConflicts.captureWarning(model.settings.hotkeys[mode], recording: recording.settings.hotkey)
+    }
+}
+
+/// Tab "錄影": how recordings are made and how GIFs are written (F-013 v2).
+struct RecordingSettingsView: View {
+    let model: RecordingSettingsModel
+
+    var body: some View {
+        Form {
+            Section("錄影") {
+                Toggle("顯示滑鼠游標", isOn: model.binding(\.showsCursor))
+                Toggle("點擊時標示", isOn: model.binding(\.showsClicks))
+                Picker("影格率", selection: model.binding(\.frameRate)) {
+                    ForEach(RecordingFrameRate.allCases, id: \.self) { Text("\($0.title) fps").tag($0) }
+                }.pickerStyle(.segmented)
+                Toggle("錄影時顯示紅框", isOn: model.binding(\.showsFrame))
+            }
+            Section("GIF") {
+                Picker("預設 fps", selection: model.binding(\.gifRate)) {
+                    ForEach(GIFFrameRate.allCases, id: \.self) { Text($0.title).tag($0) }
+                }.pickerStyle(.segmented)
+                Picker("輸出尺寸", selection: model.binding(\.gifScale)) {
+                    ForEach(GIFScale.allCases, id: \.self) { Text($0.title).tag($0) }
+                }.pickerStyle(.segmented)
+                Toggle("循環播放", isOn: model.binding(\.gifLoops))
             }
         }
         .settingsPage()
@@ -217,14 +280,18 @@ final class SettingsTabsController: NSTabViewController {
 final class SettingsWindowController {
     private var window: NSWindow?
 
-    func show(store: SettingsStore, onChange: @escaping (SShotCore.Settings) -> Void) {
+    func show(store: SettingsStore, recordingStore: RecordingSettingsStore,
+              onChange: @escaping (SShotCore.Settings) -> Void,
+              onRecordingChange: @escaping (RecordingSettings) -> Void) {
         if window == nil {
             let model = SettingsModel(store: store, onChange: onChange)
+            let recording = RecordingSettingsModel(store: recordingStore, onChange: onRecordingChange)
             let tabs = SettingsTabsController()
             tabs.tabStyle = .toolbar
             for (title, symbol, page) in [("一般", "gearshape", AnyView(GeneralSettingsView(model: model))),
                                           ("截圖", "camera", AnyView(CaptureSettingsView(model: model))),
-                                          ("快捷鍵", "keyboard", AnyView(HotkeySettingsView(model: model)))] {
+                                          ("錄影", "record.circle", AnyView(RecordingSettingsView(model: recording))),
+                                          ("快捷鍵", "keyboard", AnyView(HotkeySettingsView(model: model, recording: recording)))] {
                 let item = NSTabViewItem(viewController: NSHostingController(rootView: page))
                 item.label = title
                 item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: title)

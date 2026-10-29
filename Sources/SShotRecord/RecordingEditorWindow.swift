@@ -21,7 +21,10 @@ public final class RecordingEditorWindow: NSObject, NSWindowDelegate {
 
     public var selectedRate: GIFFrameRate { GIFFrameRate.allCases[max(0, rates.selectedSegment)] }
 
-    public init(clip url: URL, title: String, aspect: CGSize) {
+    private let initialRate: GIFFrameRate
+
+    public init(clip url: URL, title: String, aspect: CGSize, initialRate: GIFFrameRate = .default) {
+        self.initialRate = initialRate
         player = AVPlayerView()
         player.player = AVPlayer(url: url)
         player.controlsStyle = .inline
@@ -65,7 +68,7 @@ public final class RecordingEditorWindow: NSObject, NSWindowDelegate {
             rates.setLabel(rate.title, forSegment: i)
             rates.setWidth(44, forSegment: i)
         }
-        rates.selectedSegment = GIFFrameRate.allCases.firstIndex(of: .default) ?? 0
+        rates.selectedSegment = GIFFrameRate.allCases.firstIndex(of: initialRate) ?? 0
 
         saveGIF.target = self
         saveGIF.action = #selector(gifPressed)

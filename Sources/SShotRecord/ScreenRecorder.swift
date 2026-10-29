@@ -30,7 +30,7 @@ public final class ScreenRecorder {
 
     public init() {}
 
-    public func start(_ target: RecordingTarget, to url: URL) async throws {
+    public func start(_ target: RecordingTarget, to url: URL, settings: RecordingSettings) async throws {
         let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
         guard let display = content.displays.first(where: { $0.displayID == target.displayID }) else {
             throw Failure.displayNotFound
@@ -43,8 +43,11 @@ public final class ScreenRecorder {
         config.sourceRect = target.sourceRect
         config.width = target.pixelWidth
         config.height = target.pixelHeight
-        config.showsCursor = true
-        config.minimumFrameInterval = CMTime(value: 1, timescale: 60)
+        config.showsCursor = settings.showsCursor
+        // Click circles are drawn only for BGRA output (SCStreamConfiguration.showMouseClicks).
+        config.pixelFormat = kCVPixelFormatType_32BGRA
+        config.showMouseClicks = settings.showsClicks
+        config.minimumFrameInterval = CMTime(value: 1, timescale: CMTimeScale(settings.frameRate.rawValue))
 
         let file = SCRecordingOutputConfiguration()
         file.outputURL = url

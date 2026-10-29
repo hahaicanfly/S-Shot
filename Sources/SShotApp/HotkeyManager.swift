@@ -55,18 +55,26 @@ final class HotkeyManager {
     private let backend = CarbonHotkeyBackend()
     private lazy var registry = HotkeyRegistry(backend: backend)
     var handler: ((CaptureMode) -> Void)?
-    /// ⌥⇧5 starts/stops screen recording (F-013 DEC-6); fixed, outside the capture hotkey settings.
+    /// The recording hotkey (default ⌥⇧5) starts/stops screen recording (F-013); kept outside HotkeyRegistry.
     var recordingHandler: (() -> Void)?
-    /// ⌥⇧5 could not be registered (at launch, or when Settings hands the hotkeys back).
+    /// The recording hotkey could not be registered (when applied, or when Settings hands the hotkeys back).
     var onRecordingUnavailable: (() -> Void)?
     private static let recordingID: UInt32 = 100 // capture modes use 1…3 (HotkeyRegistry.id(for:))
-    static let recordingHotkey = Hotkey(keyCode: 23, modifiers: [.option, .shift])
+    /// Set in Settings (v2); nil = none.
+    private var recordingHotkey: Hotkey?
 
-    /// False when ⌥⇧5 is taken (by another app, or by a capture mode set to it in Settings).
+    /// Registers `hotkey` for recording, replacing the previous one. False when it is taken (by another
+    /// app, or by a capture mode set to the same keys); nil just clears it.
     @discardableResult
-    func registerRecording() -> Bool {
+    func applyRecording(_ hotkey: Hotkey?) -> Bool {
+        recordingHotkey = hotkey
+        return registerRecording()
+    }
+
+    private func registerRecording() -> Bool {
         backend.unregister(id: Self.recordingID)
-        return backend.register(Self.recordingHotkey, id: Self.recordingID)
+        guard let recordingHotkey else { return true }
+        return backend.register(recordingHotkey, id: Self.recordingID)
     }
     /// Called with the modes that failed to register, both on `apply` and when recording ends (`resume`).
     var onFailure: (([CaptureMode]) -> Void)?
