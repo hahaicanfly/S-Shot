@@ -94,10 +94,11 @@ public struct RecordingSettingsStore {
 
 /// Warnings for the recording hotkey row, and the extra one for a capture row that takes it.
 public enum RecordingHotkeyConflicts {
-    public static func warning(recording: Hotkey?, captures: [CaptureMode: Hotkey]) -> String? {
+    public static func warning(recording: Hotkey?, captures: [CaptureMode: Hotkey],
+                               showsSystemWarnings: Bool = true) -> String? {
         guard let h = recording else { return nil }
         if captures.values.contains(h) { return "與截圖快捷鍵重複" }
-        if HotkeyConflicts.isSystemShortcut(h) { return "可能與 macOS 系統截圖快捷鍵衝突" }
+        if showsSystemWarnings, HotkeyConflicts.isSystemShortcut(h) { return "可能與 macOS 系統截圖快捷鍵衝突" }
         return nil
     }
 

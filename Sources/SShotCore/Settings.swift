@@ -56,6 +56,10 @@ public struct Settings: Equatable, Codable, Sendable {
     public var skipAnnotation = false
     /// Include the window's drop shadow in window captures (FR-24).
     public var includeWindowShadow = false
+    /// Light / dark for the whole app (F-014).
+    public var appearance = AppAppearance.system
+    /// Off hides "may conflict with the macOS screenshot shortcut"; duplicates still warn (F-014).
+    public var showsSystemShortcutWarnings = true
 
     public static func defaults() -> Settings {
         let pictures = FileManager.default.urls(for: .picturesDirectory, in: .userDomainMask).first
@@ -73,7 +77,8 @@ public struct Settings: Equatable, Codable, Sendable {
 }
 
 extension Settings {
-    private enum CodingKeys: String, CodingKey { case format, saveDirectory, hotkeys, annotation, outputAction, skipAnnotation, includeWindowShadow }
+    private enum CodingKeys: String, CodingKey { case format, saveDirectory, hotkeys, annotation, outputAction, skipAnnotation, includeWindowShadow,
+                                           appearance, showsSystemShortcutWarnings }
 
     /// Fields added after v1 are optional on decode so older saved settings keep the user's choices.
     public init(from decoder: Decoder) throws {
@@ -86,6 +91,30 @@ extension Settings {
         outputAction = (try? c.decodeIfPresent(OutputAction.self, forKey: .outputAction)) ?? .copyAndSave
         skipAnnotation = (try? c.decodeIfPresent(Bool.self, forKey: .skipAnnotation)) ?? false
         includeWindowShadow = (try? c.decodeIfPresent(Bool.self, forKey: .includeWindowShadow)) ?? false
+        appearance = (try? c.decodeIfPresent(AppAppearance.self, forKey: .appearance)) ?? .system
+        showsSystemShortcutWarnings = (try? c.decodeIfPresent(Bool.self, forKey: .showsSystemShortcutWarnings)) ?? true
+    }
+}
+
+/// F-014. `system` follows the macOS setting.
+public enum AppAppearance: String, CaseIterable, Codable, Sendable {
+    case system, light, dark
+}
+
+/// UI language (F-014). Kept as the app's own `AppleLanguages` default, which macOS reads at launch,
+/// so a change shows after a restart; `system` removes it and the system language applies.
+public enum AppLanguage: String, CaseIterable, Sendable {
+    case system
+    case traditionalChinese = "zh-Hant"
+    case english = "en"
+
+    public var appleLanguages: [String]? { self == .system ? nil : [rawValue] }
+
+    /// The choice an app-level `AppleLanguages` value stands for. One set elsewhere (System Settings
+    /// can set it per app) to a language S-Shot does not have reads as `system`.
+    public init(appleLanguages: [String]?) {
+        let first = appleLanguages?.first ?? ""
+        self = first.hasPrefix("zh-Hant") ? .traditionalChinese : first.hasPrefix("en") ? .english : .system
     }
 }
 
@@ -117,6 +146,16 @@ public enum HotkeyConflicts {
     /// ⌥⇧5 is taken by screen recording (FR-5, F-013).
     public static func isReserved(_ h: Hotkey) -> Bool {
         h.modifiers == [.option, .shift] && h.keyCode == 23
+    }
+
+    public enum Warning: Equatable, Sendable { case duplicate, systemShortcut }
+
+    /// What to show under a capture hotkey row; a duplicate is reported even with system warnings off.
+    public static func warning(for mode: CaptureMode, in settings: Settings) -> Warning? {
+        guard let h = settings.hotkeys[mode] else { return nil }
+        if duplicates(in: settings).contains(mode) { return .duplicate }
+        if settings.showsSystemShortcutWarnings, isSystemShortcut(h) { return .systemShortcut }
+        return nil
     }
 
     /// Modes whose hotkey is shared with another mode.

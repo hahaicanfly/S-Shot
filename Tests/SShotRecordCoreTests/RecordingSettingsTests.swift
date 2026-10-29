@@ -108,6 +108,15 @@ final class RecordingSettingsTests: XCTestCase {
                        "可能與 macOS 系統截圖快捷鍵衝突")
     }
 
+    func testSystemShortcutWarningCanBeTurnedOff() {
+        let cmdShift5 = Hotkey(keyCode: 23, modifiers: [.command, .shift])
+        XCTAssertNil(RecordingHotkeyConflicts.warning(recording: cmdShift5, captures: [:], showsSystemWarnings: false))
+        let optionShift4 = Hotkey(keyCode: 21, modifiers: [.option, .shift])
+        XCTAssertEqual(RecordingHotkeyConflicts.warning(recording: optionShift4, captures: [.region: optionShift4],
+                                                        showsSystemWarnings: false),
+                       "與截圖快捷鍵重複", "duplicates still warn")
+    }
+
     func testCaptureRowWarnsWhenItTakesTheRecordingHotkey() {
         XCTAssertEqual(RecordingHotkeyConflicts.captureWarning(optionShift5, recording: optionShift5), "與螢幕錄影快捷鍵重複")
         XCTAssertNil(RecordingHotkeyConflicts.captureWarning(optionShift5, recording: nil))

@@ -3,12 +3,14 @@ import CoreGraphics
 
 // MARK: - Icon toolbar (FR-31)
 
-/// Language of toolbar tooltips: Chinese when the user's first preferred language is Chinese,
-/// English otherwise. Only the annotation toolbar is localised this way.
+/// Language of the annotation toolbar, which keeps its own zh/en pairs. By default it is the
+/// language the rest of the app's text was looked up in (F-014 DEC-7), so the two never differ.
 public enum ToolbarLanguage: Equatable, Sendable {
     case chinese, english
 
-    public static func current(preferred: [String] = Locale.preferredLanguages) -> ToolbarLanguage {
+    public static func current() -> ToolbarLanguage { current(preferred: Bundle.module.preferredLocalizations) }
+
+    public static func current(preferred: [String]) -> ToolbarLanguage {
         preferred.first?.lowercased().hasPrefix("zh") == true ? .chinese : .english
     }
 }
