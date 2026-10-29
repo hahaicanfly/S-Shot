@@ -40,9 +40,10 @@ public enum GIFExporter {
     }
 
     /// Writes to a temporary file and moves it to `destination` only when complete, so a cancel or
-    /// failure leaves nothing behind. `progress` gets 0…1 from the exporting task.
+    /// failure leaves nothing behind. `scale` divides the recorded pixels (`GIFScale.divisor`);
+    /// `loops` false writes no loop count, so it plays once. `progress` gets 0…1 from the exporting task.
     public static func export(_ source: URL, to destination: URL, rate: GIFFrameRate, scale: CGFloat,
-                              progress: @escaping @Sendable (Double) -> Void) async throws {
+                              loops: Bool = true, progress: @escaping @Sendable (Double) -> Void) async throws {
         let asset = AVURLAsset(url: source)
         let duration = try await asset.load(.duration).seconds
         guard let track = try await asset.loadTracks(withMediaType: .video).first else { throw Failure.noVideo }
@@ -55,9 +56,11 @@ public enum GIFExporter {
         defer { try? FileManager.default.removeItem(at: temp) }
         guard let file = CGImageDestinationCreateWithURL(temp as CFURL, UTType.gif.identifier as CFString, times.count, nil)
         else { throw Failure.cannotCreateFile }
-        CGImageDestinationSetProperties(file, [
-            kCGImagePropertyGIFDictionary as String: [kCGImagePropertyGIFLoopCount as String: 0],
-        ] as CFDictionary)
+        if loops {
+            CGImageDestinationSetProperties(file, [
+                kCGImagePropertyGIFDictionary as String: [kCGImagePropertyGIFLoopCount as String: 0],
+            ] as CFDictionary)
+        }
         let frame = [
             kCGImagePropertyGIFDictionary as String: [
                 kCGImagePropertyGIFDelayTime as String: rate.delay,

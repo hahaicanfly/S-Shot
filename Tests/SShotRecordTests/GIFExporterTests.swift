@@ -50,6 +50,25 @@ final class GIFExporterTests: XCTestCase {
         XCTAssertTrue(levels[5..<10].allSatisfy { $0 > 0x80 }, "\(levels)")
     }
 
+    /// v2 "循環播放" off: no loop count is written, so viewers play it once.
+    func testPlayOnceWritesNoLoopCount() async throws {
+        let clip = try await makeClip(seconds: 1, width: 160, height: 100)
+        let out = dir.appendingPathComponent("once.gif")
+        try await GIFExporter.export(clip, to: out, rate: .fps10, scale: 1, loops: false) { _ in }
+        let source = try XCTUnwrap(CGImageSourceCreateWithURL(out as CFURL, nil))
+        let file = CGImageSourceCopyProperties(source, nil) as? [String: Any]
+        let gif = file?[kCGImagePropertyGIFDictionary as String] as? [String: Any]
+        // Looping lives in the NETSCAPE2.0 application extension; without it a GIF plays once,
+        // which ImageIO reports back as a loop count of 1.
+        let netscape = Data("NETSCAPE2.0".utf8)
+        XCTAssertNil(try Data(contentsOf: out).range(of: netscape))
+        XCTAssertEqual(gif?[kCGImagePropertyGIFLoopCount as String] as? Int, 1)
+        let looping = dir.appendingPathComponent("loop.gif")
+        try await GIFExporter.export(clip, to: looping, rate: .fps10, scale: 1) { _ in }
+        XCTAssertNotNil(try Data(contentsOf: looping).range(of: netscape))
+        XCTAssertEqual(CGImageSourceGetCount(source), 10)
+    }
+
     func testProgressReachesOne() async throws {
         let clip = try await makeClip(seconds: 1, width: 160, height: 100)
         let last = LastValue()
