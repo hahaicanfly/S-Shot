@@ -6,6 +6,8 @@ import SShotRecordCore
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var statusItem: NSStatusItem!
     private let store = SettingsStore()
+    /// F-014: macOS applies the language choice at launch, so this is the language in use.
+    private let launchLanguage = LanguagePreference.current
     private let recentsStore = RecentCapturesStore()
     private let recentsMenu = NSMenu()
     private let settingsWindow = SettingsWindowController()
@@ -29,6 +31,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         engine: SCKEngine(includeWindowShadow: { SettingsStore().load().includeWindowShadow }), clipboard: SystemClipboard(), saver: ScreenshotSaver(), settings: { [store] in store.load() })
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        NSApp.appearance = store.load().appearance.nsAppearance
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         statusItem.button?.image = NSImage(systemSymbolName: "camera.viewfinder", accessibilityDescription: "S-Shot")
         statusItem.menu = buildMenu()
@@ -202,14 +205,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc private func openSettings() {
-        settingsWindow.show(store: store, recordingStore: recordingStore, onChange: { [weak self] s in
+        settingsWindow.show(store: store, recordingStore: recordingStore, launchLanguage: launchLanguage,
+                            onChange: { [weak self] s in
+            NSApp.appearance = s.appearance.nsAppearance
             HotkeyManager.shared.apply(s.hotkeys)
             self?.refreshShortcuts(s.hotkeys)
             // A capture hotkey may have freed (or taken) the recording one.
             self?.applyRecordingHotkey(notify: false)
         }, onRecordingChange: { [weak self] _ in
             self?.applyRecordingHotkey(notify: true)
-        })
+        }, relaunch: { [weak self] in self?.relaunch() })
     }
 
     /// Only one selection overlay at a time; open annotation windows no longer block capturing (F-011).

@@ -14,18 +14,18 @@ struct HotkeyRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
-                Text(title).frame(width: 90, alignment: .leading)
-                Button(recording ? "請按下新快捷鍵…" : hotkey.map(\.displayString) ?? "未設定") { toggle() }
+                Text(title).frame(width: 110, alignment: .leading)
+                Button(recording ? L10n.tr("hotkey.pressNew") : hotkey.map(\.displayString) ?? L10n.tr("hotkey.none")) { toggle() }
                     .frame(minWidth: 140)
                 if hotkey != nil, !recording {
-                    Button("清除") { hotkey = nil }
+                    Button(L10n.tr("hotkey.clear")) { hotkey = nil }
                 }
             }
             // F-010 E: on its own line so it is never truncated.
             if let warning {
                 Label(warning, systemImage: "exclamationmark.triangle.fill")
                     .foregroundStyle(.orange).font(.caption)
-                    .padding(.leading, 98)
+                    .padding(.leading, 118)
             }
         }
         .onDisappear { if recording { stop() } } // never leave hotkeys suspended
@@ -63,12 +63,19 @@ final class SettingsModel {
     var settings: SShotCore.Settings
     var loginStatus = SMAppService.mainApp.status
     var loginError: String?
+    /// F-014 DEC-1: the language chosen now, and the one this process started with.
+    var language = LanguagePreference.current
+    let launchLanguage: AppLanguage
     private let store: SettingsStore
     private let onChange: (SShotCore.Settings) -> Void
+    let relaunch: () -> Void
 
-    init(store: SettingsStore, onChange: @escaping (SShotCore.Settings) -> Void) {
+    init(store: SettingsStore, launchLanguage: AppLanguage, onChange: @escaping (SShotCore.Settings) -> Void,
+         relaunch: @escaping () -> Void) {
         self.store = store
+        self.launchLanguage = launchLanguage
         self.onChange = onChange
+        self.relaunch = relaunch
         settings = store.load()
     }
 
@@ -81,10 +88,16 @@ final class SettingsModel {
         Binding(get: { self.settings.hotkeys[mode] }, set: { self.settings.hotkeys[mode] = $0; self.commit() })
     }
 
+    var languageBinding: Binding<AppLanguage> {
+        Binding(get: { self.language }, set: { self.language = $0; LanguagePreference.set($0) })
+    }
+
     func warning(_ mode: CaptureMode) -> String? {
-        if HotkeyConflicts.duplicates(in: settings).contains(mode) { return "與其他截圖快捷鍵重複" }
-        if let h = settings.hotkeys[mode], HotkeyConflicts.isSystemShortcut(h) { return "可能與 macOS 系統截圖快捷鍵衝突" }
-        return nil
+        switch HotkeyConflicts.warning(for: mode, in: settings) {
+        case .duplicate: L10n.tr("hotkey.warning.duplicate")
+        case .systemShortcut: L10n.tr("hotkey.warning.system")
+        case nil: nil
+        }
     }
 
     /// Saves only the fields these pages edit, so values written elsewhere (e.g. the annotator's
@@ -97,6 +110,8 @@ final class SettingsModel {
         latest.outputAction = settings.outputAction
         latest.skipAnnotation = settings.skipAnnotation
         latest.includeWindowShadow = settings.includeWindowShadow
+        latest.appearance = settings.appearance
+        latest.showsSystemShortcutWarnings = settings.showsSystemShortcutWarnings
         store.save(latest)
         onChange(latest)
     }
@@ -108,7 +123,7 @@ final class SettingsModel {
             if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
             loginError = nil
         } catch {
-            loginError = "無法變更開機啟動:\(error.localizedDescription)"
+            loginError = L10n.tr("settings.login.error", error.localizedDescription)
         }
         loginStatus = SMAppService.mainApp.status
     }
@@ -119,6 +134,37 @@ final class SettingsModel {
         p.canChooseFiles = false
         p.canCreateDirectories = true
         if p.runModal() == .OK, let url = p.url { settings.saveDirectory = url; commit() }
+    }
+}
+
+/// The app's own `AppleLanguages` (F-014 DEC-1). macOS reads it at launch, so a change shows after
+/// a restart. Only this app's domain is read and written, never the global setting.
+@MainActor
+enum LanguagePreference {
+    private static let key = "AppleLanguages"
+
+    static var current: AppLanguage {
+        let domain = Bundle.main.bundleIdentifier.flatMap { UserDefaults.standard.persistentDomain(forName: $0) }
+        return AppLanguage(appleLanguages: domain?[key] as? [String])
+    }
+
+    static func set(_ language: AppLanguage) {
+        if let value = language.appleLanguages {
+            UserDefaults.standard.set(value, forKey: key)
+        } else {
+            UserDefaults.standard.removeObject(forKey: key)
+        }
+    }
+}
+
+extension AppAppearance {
+    /// nil follows the system.
+    var nsAppearance: NSAppearance? {
+        switch self {
+        case .system: nil
+        case .light: NSAppearance(named: .aqua)
+        case .dark: NSAppearance(named: .darkAqua)
+        }
     }
 }
 
@@ -146,27 +192,44 @@ final class RecordingSettingsModel {
     }
 }
 
-/// Tab "一般": what Done does, skipping the annotator, launch at login.
+/// Tab "一般": what Done does, skipping the annotator, launch at login, appearance, language.
 struct GeneralSettingsView: View {
     let model: SettingsModel
 
     var body: some View {
         Form {
-            Picker("完成後", selection: model.binding(\.outputAction)) {
-                Text("複製並儲存").tag(OutputAction.copyAndSave)
-                Text("只複製").tag(OutputAction.copyOnly)
-                Text("只儲存").tag(OutputAction.saveOnly)
+            Picker(L10n.tr("settings.output"), selection: model.binding(\.outputAction)) {
+                Text(L10n.tr("settings.output.copyAndSave")).tag(OutputAction.copyAndSave)
+                Text(L10n.tr("settings.output.copyOnly")).tag(OutputAction.copyOnly)
+                Text(L10n.tr("settings.output.saveOnly")).tag(OutputAction.saveOnly)
             }.pickerStyle(.segmented)
-            Toggle("截圖後跳過標註,直接輸出", isOn: model.binding(\.skipAnnotation))
-            Toggle("開機時自動啟動", isOn: Binding(get: { model.loginStatus == .enabled || model.loginStatus == .requiresApproval },
-                                             set: { model.setLaunchAtLogin($0) }))
+            Toggle(L10n.tr("settings.skipAnnotation"), isOn: model.binding(\.skipAnnotation))
+            Toggle(L10n.tr("settings.launchAtLogin"),
+                   isOn: Binding(get: { model.loginStatus == .enabled || model.loginStatus == .requiresApproval },
+                                 set: { model.setLaunchAtLogin($0) }))
             if model.loginStatus == .requiresApproval {
                 HStack {
-                    Text("需在「系統設定 > 一般 > 登入項目」中允許").font(.caption).foregroundStyle(.orange)
-                    Button("開啟") { SMAppService.openSystemSettingsLoginItems() }
+                    Text(L10n.tr("settings.login.approval")).font(.caption).foregroundStyle(.orange)
+                    Button(L10n.tr("settings.login.open")) { SMAppService.openSystemSettingsLoginItems() }
                 }
             }
             if let error = model.loginError { Text(error).font(.caption).foregroundStyle(.red) }
+            Picker(L10n.tr("settings.appearance"), selection: model.binding(\.appearance)) {
+                Text(L10n.tr("settings.appearance.system")).tag(AppAppearance.system)
+                Text(L10n.tr("settings.appearance.light")).tag(AppAppearance.light)
+                Text(L10n.tr("settings.appearance.dark")).tag(AppAppearance.dark)
+            }.pickerStyle(.segmented)
+            Picker(L10n.tr("settings.language"), selection: model.languageBinding) {
+                Text(L10n.tr("settings.language.system")).tag(AppLanguage.system)
+                Text(L10n.tr("settings.language.zhHant")).tag(AppLanguage.traditionalChinese)
+                Text(L10n.tr("settings.language.en")).tag(AppLanguage.english)
+            }.fixedSize()
+            if model.language != model.launchLanguage {
+                HStack {
+                    Text(L10n.tr("settings.language.restartNote")).font(.caption).foregroundStyle(.secondary)
+                    Button(L10n.tr("settings.language.restart")) { model.relaunch() }
+                }
+            }
         }
         .settingsPage()
     }
@@ -178,16 +241,16 @@ struct CaptureSettingsView: View {
 
     var body: some View {
         Form {
-            Picker("圖片格式", selection: model.binding(\.format)) {
+            Picker(L10n.tr("settings.format"), selection: model.binding(\.format)) {
                 Text("PNG").tag(ImageFormat.png)
                 Text("JPG").tag(ImageFormat.jpg)
             }.pickerStyle(.segmented)
             HStack {
-                Text("存檔資料夾")
+                Text(L10n.tr("settings.saveFolder"))
                 Text(model.settings.saveDirectory.path).lineLimit(1).truncationMode(.middle).foregroundStyle(.secondary)
-                Button("選擇…") { model.chooseFolder() }
+                Button(L10n.tr("settings.saveFolder.choose")) { model.chooseFolder() }
             }
-            Toggle("視窗截圖包含陰影", isOn: model.binding(\.includeWindowShadow))
+            Toggle(L10n.tr("settings.windowShadow"), isOn: model.binding(\.includeWindowShadow))
         }
         .settingsPage()
     }
@@ -197,18 +260,23 @@ struct CaptureSettingsView: View {
 struct HotkeySettingsView: View {
     let model: SettingsModel
     let recording: RecordingSettingsModel
+    /// Sizing only: every row shows a warning, so the fixed window has room for them (F-014).
+    var showsEveryWarning = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.m) {
-            HotkeyRow(title: "區域截圖", hotkey: model.hotkey(.region), warning: warning(.region))
-            HotkeyRow(title: "全螢幕截圖", hotkey: model.hotkey(.fullScreen), warning: warning(.fullScreen))
-            HotkeyRow(title: "視窗截圖", hotkey: model.hotkey(.window), warning: warning(.window))
-            HotkeyRow(title: "螢幕錄影", hotkey: recording.binding(\.hotkey),
-                      warning: RecordingHotkeyConflicts.warning(recording: recording.settings.hotkey,
-                                                                captures: model.settings.hotkeys))
+            HotkeyRow(title: L10n.tr("hotkey.region"), hotkey: model.hotkey(.region), warning: warning(.region))
+            HotkeyRow(title: L10n.tr("hotkey.fullScreen"), hotkey: model.hotkey(.fullScreen), warning: warning(.fullScreen))
+            HotkeyRow(title: L10n.tr("hotkey.window"), hotkey: model.hotkey(.window), warning: warning(.window))
+            HotkeyRow(title: L10n.tr("hotkey.recording"), hotkey: recording.binding(\.hotkey),
+                      warning: showsEveryWarning ? L10n.tr("hotkey.warning.system")
+                          : RecordingHotkeyConflicts.warning(recording: recording.settings.hotkey,
+                                                             captures: model.settings.hotkeys,
+                                                             showsSystemWarnings: model.settings.showsSystemShortcutWarnings))
             HStack {
+                Toggle(L10n.tr("hotkey.showSystemWarnings"), isOn: model.binding(\.showsSystemShortcutWarnings))
                 Spacer()
-                Button("恢復預設快捷鍵") {
+                Button(L10n.tr("hotkey.restoreDefaults")) {
                     model.settings.hotkeys = SShotCore.Settings.defaults().hotkeys
                     model.commit()
                     recording.settings.hotkey = RecordingSettings.defaultHotkey
@@ -220,7 +288,8 @@ struct HotkeySettingsView: View {
     }
 
     private func warning(_ mode: CaptureMode) -> String? {
-        model.warning(mode)
+        if showsEveryWarning { return L10n.tr("hotkey.warning.system") }
+        return model.warning(mode)
             ?? RecordingHotkeyConflicts.captureWarning(model.settings.hotkeys[mode], recording: recording.settings.hotkey)
     }
 }
@@ -231,22 +300,22 @@ struct RecordingSettingsView: View {
 
     var body: some View {
         Form {
-            Section("錄影") {
-                Toggle("顯示滑鼠游標", isOn: model.binding(\.showsCursor))
-                Toggle("點擊時標示", isOn: model.binding(\.showsClicks))
-                Picker("影格率", selection: model.binding(\.frameRate)) {
+            Section(L10n.tr("settings.recording")) {
+                Toggle(L10n.tr("settings.recording.cursor"), isOn: model.binding(\.showsCursor))
+                Toggle(L10n.tr("settings.recording.clicks"), isOn: model.binding(\.showsClicks))
+                Picker(L10n.tr("settings.recording.frameRate"), selection: model.binding(\.frameRate)) {
                     ForEach(RecordingFrameRate.allCases, id: \.self) { Text("\($0.title) fps").tag($0) }
                 }.pickerStyle(.segmented)
-                Toggle("錄影時顯示紅框", isOn: model.binding(\.showsFrame))
+                Toggle(L10n.tr("settings.recording.frame"), isOn: model.binding(\.showsFrame))
             }
             Section("GIF") {
-                Picker("預設 fps", selection: model.binding(\.gifRate)) {
+                Picker(L10n.tr("settings.gif.rate"), selection: model.binding(\.gifRate)) {
                     ForEach(GIFFrameRate.allCases, id: \.self) { Text($0.title).tag($0) }
                 }.pickerStyle(.segmented)
-                Picker("輸出尺寸", selection: model.binding(\.gifScale)) {
+                Picker(L10n.tr("settings.gif.size"), selection: model.binding(\.gifScale)) {
                     ForEach(GIFScale.allCases, id: \.self) { Text($0.title).tag($0) }
                 }.pickerStyle(.segmented)
-                Toggle("循環播放", isOn: model.binding(\.gifLoops))
+                Toggle(L10n.tr("settings.gif.loop"), isOn: model.binding(\.gifLoops))
             }
         }
         .settingsPage()
@@ -254,25 +323,26 @@ struct RecordingSettingsView: View {
 }
 
 private extension View {
-    /// Same width on every tab; height follows the content.
+    /// Same width on every tab, content at the top of the fixed-size window (F-014).
     func settingsPage() -> some View {
-        padding(Theme.Spacing.l * 1.25).frame(width: 520).fixedSize(horizontal: false, vertical: true)
+        padding(Theme.Spacing.l * 1.25).frame(width: 560).fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 }
 
-/// Toolbar-style tabs (F-010 E); the window resizes to each tab's content.
+/// Toolbar-style tabs (F-010 E). F-014: one fixed size for every tab and a fixed window title.
 final class SettingsTabsController: NSTabViewController {
-    override func tabView(_ tabView: NSTabView, didSelect tabViewItem: NSTabViewItem?) {
-        super.tabView(tabView, didSelect: tabViewItem)
-        fitWindow()
-    }
-
-    func fitWindow() {
-        guard let window = view.window, let content = tabView.selectedTabViewItem?.viewController?.view else { return }
-        let size = content.fittingSize
-        var frame = window.frameRect(forContentRect: CGRect(origin: .zero, size: size))
-        frame.origin = CGPoint(x: window.frame.minX, y: window.frame.maxY - frame.height) // keep the top edge
-        window.setFrame(frame, display: true, animate: window.isVisible)
+    /// Sizes every tab to the largest page. `extraPages` are measured but not shown (e.g. a page
+    /// with every warning visible). Measured once: the language cannot change while running.
+    func fixSize(extraPages: [NSView]) {
+        let hosts = tabViewItems.compactMap { $0.viewController as? NSHostingController<AnyView> }
+        let sizes = hosts.map(\.view.fittingSize) + extraPages.map(\.fittingSize)
+        let size = CGSize(width: sizes.map(\.width).max() ?? 0, height: sizes.map(\.height).max() ?? 0)
+        for host in hosts {
+            host.sizingOptions = [] // keep the tab view from resizing the window to each page
+            host.preferredContentSize = size
+        }
+        view.window?.setContentSize(size)
     }
 }
 
@@ -280,18 +350,22 @@ final class SettingsTabsController: NSTabViewController {
 final class SettingsWindowController {
     private var window: NSWindow?
 
-    func show(store: SettingsStore, recordingStore: RecordingSettingsStore,
+    func show(store: SettingsStore, recordingStore: RecordingSettingsStore, launchLanguage: AppLanguage,
               onChange: @escaping (SShotCore.Settings) -> Void,
-              onRecordingChange: @escaping (RecordingSettings) -> Void) {
+              onRecordingChange: @escaping (RecordingSettings) -> Void,
+              relaunch: @escaping () -> Void) {
         if window == nil {
-            let model = SettingsModel(store: store, onChange: onChange)
+            let model = SettingsModel(store: store, launchLanguage: launchLanguage, onChange: onChange, relaunch: relaunch)
             let recording = RecordingSettingsModel(store: recordingStore, onChange: onRecordingChange)
             let tabs = SettingsTabsController()
             tabs.tabStyle = .toolbar
-            for (title, symbol, page) in [("一般", "gearshape", AnyView(GeneralSettingsView(model: model))),
-                                          ("截圖", "camera", AnyView(CaptureSettingsView(model: model))),
-                                          ("錄影", "record.circle", AnyView(RecordingSettingsView(model: recording))),
-                                          ("快捷鍵", "keyboard", AnyView(HotkeySettingsView(model: model, recording: recording)))] {
+            tabs.canPropagateSelectedChildViewControllerTitle = false // otherwise the title is "Untitled"
+            for (title, symbol, page) in [
+                (L10n.tr("settings.tab.general"), "gearshape", AnyView(GeneralSettingsView(model: model))),
+                (L10n.tr("settings.tab.capture"), "camera", AnyView(CaptureSettingsView(model: model))),
+                (L10n.tr("settings.tab.recording"), "record.circle", AnyView(RecordingSettingsView(model: recording))),
+                (L10n.tr("settings.tab.hotkeys"), "keyboard", AnyView(HotkeySettingsView(model: model, recording: recording))),
+            ] {
                 let item = NSTabViewItem(viewController: NSHostingController(rootView: page))
                 item.label = title
                 item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: title)
@@ -300,13 +374,16 @@ final class SettingsWindowController {
             let w = NSWindow(contentViewController: tabs)
             w.styleMask = [.titled, .closable]
             w.toolbarStyle = .preference
+            w.title = L10n.tr("settings.window.title")
             w.isReleasedWhenClosed = false
             // Backstop for HotkeyRow.onDisappear: closing mid-recording must not leave hotkeys suspended.
             NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: w, queue: .main) { _ in
                 MainActor.assumeIsolated { HotkeyManager.shared.resume() }
             }
             window = w
-            tabs.fitWindow() // size to the first tab
+            let worstCase = NSHostingView(rootView: HotkeySettingsView(model: model, recording: recording,
+                                                                       showsEveryWarning: true))
+            tabs.fixSize(extraPages: [worstCase])
         }
         NSApp.activate(ignoringOtherApps: true)
         window?.center()
