@@ -3,15 +3,19 @@ import PackageDescription
 
 let package = Package(
     name: "S-Shot",
-    platforms: [.macOS(.v14)],
+    platforms: [.macOS(.v15)],
     products: [
         .executable(name: "SShotApp", targets: ["SShotApp"]),
         .library(name: "SShotCore", targets: ["SShotCore"]),
+        .library(name: "SShotRecordCore", targets: ["SShotRecordCore"]),
     ],
     targets: [
         .target(name: "SShotCore"),
+        // F-013: screen recording / GIF logic lives apart from screenshots; SShotCore never imports it.
+        .target(name: "SShotRecordCore", dependencies: ["SShotCore"]),
         .executableTarget(name: "SShotApp", dependencies: ["SShotCore"],
                           swiftSettings: [.swiftLanguageMode(.v6)]),
         .testTarget(name: "SShotCoreTests", dependencies: ["SShotCore"]),
+        .testTarget(name: "SShotRecordCoreTests", dependencies: ["SShotRecordCore"]),
     ]
 )
