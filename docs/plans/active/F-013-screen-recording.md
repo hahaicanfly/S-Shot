@@ -93,7 +93,7 @@ Tests/
 9. [ ] fresh-context code-reviewer 審查,處理 Blocker/Warning
 10. [x] (v2)TDD SShotRecordCore:`RecordingSettings`(預設值、缺欄位可解碼、獨立 UserDefaults key `sshot.recording.v1`)、影格率、GIF 尺寸換算、錄影/截圖快捷鍵互相衝突的提示文字;GIFExporter 支援只播放一次(整合測試讀回檔案確認)
 11. [x] (v2)接線:ScreenRecorder 套用游標/點擊/影格率;紅框開關;編輯視窗預設 fps 與 GIF 尺寸/循環;HotkeyManager 註冊可自訂(可清除)的錄影快捷鍵並更新選單顯示;設定視窗新增「錄影」分頁與「螢幕錄影」快捷鍵列,「恢復預設快捷鍵」一併還原
-12. [ ] (v2)build/test/打包;MANUAL-CHECKLIST 新增設定項目 → 使用者實機確認(含 #103–116);fresh-context 審查 v2 差異
+12. [ ] (v2)build/test/打包;MANUAL-CHECKLIST 新增設定項目 → 使用者實機確認(含 #103–116);fresh-context 審查 v2 差異(審查已 PASS,待實機)
 13. [ ] SPEC v1.5(新增錄影 FR、最低版本改 15)、TECHNICAL-REFERENCE、README 同步;合併方式由使用者決定
 
 ## 5. Verification Strategy
@@ -123,6 +123,7 @@ isolation: sh -c 'test -d Sources/SShotRecordCore && ! grep -rlE "import (SShotR
 - [2026-10-29] 步驟 10:RecordingSettingsTests 11 項 + GIFExporter「只播放一次」整合測試(先紅後綠)。發現 ImageIO 讀回無循環區塊的 GIF 時回報 LoopCount=1,改以檔案中有無 NETSCAPE2.0 區塊驗證;250 + 55 + 6 全綠;commit 54444df
 - [2026-10-29] 步驟 11:ScreenRecorder 套用游標/點擊(BGRA)/影格率;紅框開關;編輯視窗預設 fps;GIF 尺寸與循環;HotkeyManager.applyRecording(可清除);設定新增「錄影」分頁與「螢幕錄影」快捷鍵列(雙向重複提示、恢復預設一併還原);0 warning、隔離 PASS;commit c0d8e81;打包完成
 - [2026-10-29] 步驟 12:MANUAL-CHECKLIST 新增 #117–124;fresh-context 審查 v2 差異已派出
+- [2026-10-29] v2 審查(sonnet,fresh-context):PASS,Blocker 0 / Warning 2 / Suggestion 3。W1 錄影快捷鍵被佔用時,每次關閉設定都重複跳 HUD;W2 錄快捷鍵期間設定衝突時,勝出的一方與其他路徑不一致 → HotkeyManager 比照 HotkeyRegistry:暫停中只記住、resume 時排在截圖快捷鍵之後註冊,只有真的暫停過才 resume,失敗只在「原本可用或暫停中剛改過」時提示。未處理建議:`HotkeyConflicts.isReserved` 已無呼叫端(保留,避免改動 SShotCore 既有測試)。0 warning,250 + 55 + 6 全綠
 
 ## 7. Decision Log
 - DEC-1 (2026-10-29): 最低版本提高到 macOS 15(使用者決定),改用 `SCRecordingOutput` 由系統寫檔,不自己接 `AVAssetWriter`。
