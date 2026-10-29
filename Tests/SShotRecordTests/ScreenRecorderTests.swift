@@ -5,11 +5,13 @@ import CoreGraphics
 @testable import SShotRecord
 
 /// F-013 v3: a real ScreenCaptureKit recording with a pause. Needs the Screen Recording permission
-/// for the process running the tests; skipped without it.
+/// for the process running the tests and an awake, unlocked display; skipped otherwise.
 @MainActor
 final class ScreenRecorderTests: XCTestCase {
     func testPausedRecordingJoinsWithoutThePause() async throws {
         try XCTSkipUnless(CGPreflightScreenCaptureAccess(), "no Screen Recording permission")
+        // A locked screen / sleeping display lists no displays to ScreenCaptureKit at all.
+        try XCTSkipIf(CGDisplayIsAsleep(CGMainDisplayID()) != 0, "display asleep or screen locked")
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("recorder-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: dir) }

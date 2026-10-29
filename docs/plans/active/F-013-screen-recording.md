@@ -132,9 +132,10 @@ isolation: sh -c 'test -d Sources/SShotRecordCore && ! grep -rlE "import (SShotR
 - [2026-10-29] 使用者回報紅框被錄進去:實測 `SCShareableContent(onScreenWindowsOnly: true)` 在 S-Shot 只有選單列圖示時不列出 S-Shot(appListed=false),排除清單為空。修正:查全部視窗、找不到 App 時逐一排除 S-Shot 視窗、紅框改在串流開始前顯示;commit 見 git log(fix(record): keep S-Shot's own windows out of recordings)
 - [2026-10-29] [SCOPE-CHANGE: v2→v3] 暫停/繼續與不入鏡控制列;動到 Non-Goals → 使用者已核准(「核准，開始做」);新增步驟 13~15
 - [2026-10-29] 步驟 13:探測程式確認 `removeRecordingOutput` 會立即完成該段檔案、串流中可再 `addRecordingOutput`(兩段 1.46s / 1.53s)。TDD:暫停狀態、RecordingClock、控制列位置、控制列文字(68 項);ClipJoiner 以合成 MP4 驗證接合長度與前後順序;commit 4000a3b
-- [2026-10-29] 步驟 14:ScreenRecorder 改為一個串流多個片段(pause/resume),串流 delegate 與片段事件分開;RecordingControlBar(可拖曳、第一下就能按);RecordingController 以序列化佇列執行暫停/繼續/結束、結束時接合片段;選單「暫停錄影/繼續錄影」。新增真實錄影整合測試(錄 1s、暫停 1s、錄 1s → 接合後約 2s):首次執行時 ScreenRecorder 回報 displayNotFound,之後連續 6 次皆通過,未能重現,原因未確認(推測為新測試執行檔第一次查詢權限);329 項全綠、0 warning;commit 0064dd7;打包完成
+- [2026-10-29] 步驟 14:ScreenRecorder 改為一個串流多個片段(pause/resume),串流 delegate 與片段事件分開;RecordingControlBar(可拖曳、第一下就能按);RecordingController 以序列化佇列執行暫停/繼續/結束、結束時接合片段;選單「暫停錄影/繼續錄影」。新增真實錄影整合測試(錄 1s、暫停 1s、錄 1s → 接合後約 2s):首次執行時 ScreenRecorder 回報 displayNotFound,之後連續 6 次皆通過(原因後來確認,見下);329 項全綠、0 warning;commit 0064dd7;打包完成
 - [2026-10-29] 步驟 15:MANUAL-CHECKLIST 新增 #125–130;fresh-context 審查 v3 已派出
 - [2026-10-29] v3 審查(sonnet,fresh-context):FAIL,Blocker 1 / Warning 4。Blocker:繼續後的新片段若不完整(繼續逾時、立刻結束),接合拋錯後連已完成的片段一起刪除。修正:ClipJoiner 跳過讀不出的片段(並保留 asset 參照,否則匯出 -12780);接合仍失敗時每個可讀片段各自保留為小卡;繼續成功後才把片段加入清單,結束時在序列佇列內讀取;移除輸出成功後才清除片段記錄。W2 舊串流的停止通知以 token 過濾;W3 結束後不再啟用控制列;W4 轉換中忽略暫停/繼續。W1(找不到 App 時的備援過濾只排除開始時已存在的視窗)列為已知限制。新增 ClipJoiner 壞片段測試 3 項;250 + 68 + 14 全綠、0 warning;commit 2478fcb;已請同一審查者複核
+- [2026-10-29] 複核 2478fcb:PASS(Blocker 與 W2~W4 皆 FIXED);新 Warning:接合成功後先刪片段才讀回,讀回失敗會全失 → 改為小卡建立成功後才刪片段。錄影整合測試再次 displayNotFound:實測當下螢幕鎖定且顯示器休眠(locked=1 asleep=1),ScreenCaptureKit 回傳 0 個螢幕——即先前「原因未確認」的失敗原因;非程式錯誤,測試改為顯示器休眠時略過
 
 ## 7. Decision Log
 - DEC-1 (2026-10-29): 最低版本提高到 macOS 15(使用者決定),改用 `SCRecordingOutput` 由系統寫檔,不自己接 `AVAssetWriter`。

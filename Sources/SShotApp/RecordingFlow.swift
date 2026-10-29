@@ -248,8 +248,9 @@ final class RecordingController {
             let file = Self.temporaryFile()
             do {
                 try await ClipJoiner.join(parts, to: file)
-                for part in parts { try? FileManager.default.removeItem(at: part) } // a single part was moved
                 try await self.addCard(file, scale: target.scale, screen: screen)
+                // Only now: if the joined file did not read back, the parts are still there (review v3 recheck).
+                for part in parts { try? FileManager.default.removeItem(at: part) } // a single part was moved
             } catch {
                 try? FileManager.default.removeItem(at: file)
                 // Never lose recorded segments to a failed join (review v3 Blocker): keep each readable one.
