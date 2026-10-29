@@ -18,18 +18,19 @@
 - 停止後產生 MP4(H.264),以小卡加到側邊堆疊,小卡顯示第一格縮圖與「▶ 00:12」時長;Save 存成 MP4、✕ 捨棄、Edit 進入錄影編輯視窗。
 - 錄影編輯視窗:可播放預覽;fps 分段按鈕 10 / 20 / 50(預設 10,選 50 不顯示提示);「存成 GIF」在背景轉檔、顯示進度、可取消;另有「存成 MP4」;存檔後小卡保留,直到按 Save 或 ✕(DEC-9)。
 - 模組隔離:錄影邏輯在新 target,`SShotCore` 不 import 任何錄影模組;既有 250 項測試不改期望值且全綠。
+- (v2)設定視窗:「快捷鍵」分頁新增「螢幕錄影」列(預設 ⌥⇧5,可改、可清除,與截圖快捷鍵互相提示重複);新增「錄影」分頁——錄影:顯示滑鼠游標、點擊時標示、影格率 30/60、錄影時顯示紅框;GIF:預設 fps(10/20/50)、輸出尺寸 1x/2x、循環播放。變更立即生效並保存。
 - §5 acceptance 全 PASS;新增純邏輯有單元測試;MANUAL-CHECKLIST 新增項目與截圖回歸抽測經使用者實機確認;fresh-context code-reviewer 無 Blocker。
 
 Non-Goals / Out of Scope:
 - 錄音(系統聲音、麥克風)——MVP 不錄聲音(DEC-8)
 - 視窗錄影、跨螢幕區域錄影(區域限制在單一螢幕,DEC-6)
 - 影片剪輯/裁切時間軸、在影片上標註、暫停/繼續
-- 錄影快捷鍵可自訂(MVP 固定 ⌥⇧5,DEC-6)
 - 回溯錄製(`SCClipBufferingOutput`,macOS 27)、點擊標示、GIF 進階色彩量化(gifski 等第三方)
 - 修改截圖流程(凍結選取、標註視窗、OCR)
 
 Clarify-first: 使用者 2026-10-29 已回答最低版本、結果呈現方式、GIF fps 選項、模組化要求,以及 §8 Q1~Q3(聲音、存檔後小卡去留、50 fps 提示)。
-Scope Baseline: target user=S-Shot 使用者(需要錄操作畫面、分享 GIF)/ success metric=見 §1 可量測成果 / trigger condition=⌥⇧5 或選單「錄製區域」「錄製全螢幕」/ confirmation source=使用者 2026-10-29 原話「提升到 MacOS 15;螢幕錄影後一樣變成預覽小卡到側邊, 編輯模式再加入轉GIF存檔功能;GIF fps 做成可選按鈕, 有10,20,50 三種選擇;錄影以及GIF的功能應該和單純截圖是不同功能模組, 程式碼需考慮模組化避免影響既有截圖功能內容」。
+Scope Baseline v1: target user=S-Shot 使用者(需要錄操作畫面、分享 GIF)/ success metric=見 §1 可量測成果 / trigger condition=⌥⇧5 或選單「錄製區域」「錄製全螢幕」/ confirmation source=使用者 2026-10-29 原話「提升到 MacOS 15;螢幕錄影後一樣變成預覽小卡到側邊, 編輯模式再加入轉GIF存檔功能;GIF fps 做成可選按鈕, 有10,20,50 三種選擇;錄影以及GIF的功能應該和單純截圖是不同功能模組, 程式碼需考慮模組化避免影響既有截圖功能內容」。
+Scope Baseline v2 (2026-10-29): 錄影快捷鍵改為可在設定自訂(移出 Non-Goals),並新增「錄影」設定分頁(錄影 4 項 + GIF 3 項)/ delta 4-field:target user 不變 / success metric=§1 (v2) 條目 + MANUAL-CHECKLIST 新增項 / non-goals=錄音、影片剪輯等仍不做;錄影設定不併入截圖 `Settings` / trigger=設定視窗 / confirmation source=使用者原話「螢幕錄影沒有快捷鍵, 在設定功能中也要加入相關的功能設定入口(螢幕錄影設定、GIF 設定)」,並以 AskUserQuestion 勾選全部 7 項。
 
 ## 2. Context
 - 研究結論(2026-10-29,本機 MacOSX 27.0 SDK 標頭確認):`SCRecordingOutput`(`outputURL` / `outputFileType` / `videoCodecType`,`SCStream.addRecordingOutput(_:)`)需 macOS 15;`sourceRect` 12.3;`SCContentFilter(display:excludingApplications:exceptingWindows:)` 12.3;GIF 用 ImageIO `CGImageDestination` + `kCGImagePropertyGIFLoopCount` / `kCGImagePropertyGIFUnclampedDelayTime`,無第三方相依。
@@ -90,7 +91,10 @@ Tests/
 7. [x] App 接線:⌥⇧5 切換開始/停止、選單項目、設定頁 ⌥⇧5 提示文字、結束確認納入錄影、暫存清理
 8. [ ] build/test/打包;MANUAL-CHECKLIST 新增錄影項目 + 截圖核心回歸抽測 → 使用者實機確認 → commit
 9. [ ] fresh-context code-reviewer 審查,處理 Blocker/Warning
-10. [ ] SPEC v1.5(新增錄影 FR、最低版本改 15)、TECHNICAL-REFERENCE、README 同步;合併方式由使用者決定
+10. [ ] (v2)TDD SShotRecordCore:`RecordingSettings`(預設值、缺欄位可解碼、獨立 UserDefaults key `sshot.recording.v1`)、影格率、GIF 尺寸換算、錄影/截圖快捷鍵互相衝突的提示文字;GIFExporter 支援只播放一次(整合測試讀回檔案確認)
+11. [ ] (v2)接線:ScreenRecorder 套用游標/點擊/影格率;紅框開關;編輯視窗預設 fps 與 GIF 尺寸/循環;HotkeyManager 註冊可自訂(可清除)的錄影快捷鍵並更新選單顯示;設定視窗新增「錄影」分頁與「螢幕錄影」快捷鍵列,「恢復預設快捷鍵」一併還原
+12. [ ] (v2)build/test/打包;MANUAL-CHECKLIST 新增設定項目 → 使用者實機確認(含 #103–116);fresh-context 審查 v2 差異
+13. [ ] SPEC v1.5(新增錄影 FR、最低版本改 15)、TECHNICAL-REFERENCE、README 同步;合併方式由使用者決定
 
 ## 5. Verification Strategy
 ```acceptance
@@ -113,6 +117,8 @@ isolation: sh -c 'test -d Sources/SShotRecordCore && ! grep -rlE "import (SShotR
 - [2026-10-29] 步驟 8:MANUAL-CHECKLIST 新增 #103–116(含截圖回歸抽測 #116),待使用者實機確認;步驟 9 fresh-context code-reviewer 已派出
 - [2026-10-29] fresh-context code-reviewer(sonnet):PASS,Blocker 0 / Warning 7 / Suggestion 6。W1 錄影確認無回應時會卡在 starting/stopping → 5 秒逾時;W2 設定頁錄快捷鍵時 ⌥⇧5 仍被攔截 → suspend/resume 一併處理;W3 延時截圖倒數結束蓋掉錄影圖示;W4 舊的 GIF 轉檔結束時清掉新轉檔 → token;W5 同秒兩個 GIF 撞名 → 完成時才決定檔名;W6 全螢幕找不到螢幕時沒有提示;W7 取消與完成競態留下檔案 → 取消一律刪除。全部修正並採納「拆開 guard」建議;250 + 44 + 5 全綠、0 warning;commit 61caec0;已請同一審查者複核修正
 - [2026-10-29] 複核:PASS,W1~W7 全部 FIXED;新發現 1 Warning(W1 的 5 秒上限也套用在正常停止,MP4 收尾較久時會刪掉好的錄影)與 2 Suggestion。修正:收尾上限改 30 秒,且停止回報失敗時只要檔案可讀就保留;設定頁歸還快捷鍵時 ⌥⇧5 註冊失敗也提示。未處理:GIF 完成後在主執行緒搬檔(跨磁碟時可能短暫卡頓,列為已知限制)。250 + 44 + 5 全綠、0 warning
+- [2026-10-29] 使用者回報「螢幕錄影沒有快捷鍵」:實機正在跑的是 /Applications/S-Shot.app(10:08 建置、F-013 之前的版本),新版只在 build/S-Shot.app,非程式錯誤
+- [2026-10-29] [SCOPE-CHANGE: v1→v2] 新增可自訂錄影快捷鍵與「錄影」設定分頁(錄影 4 項 + GIF 3 項);動到 Non-Goals → 回到使用者核准關卡;新增步驟 10~12、DEC-15/16
 
 ## 7. Decision Log
 - DEC-1 (2026-10-29): 最低版本提高到 macOS 15(使用者決定),改用 `SCRecordingOutput` 由系統寫檔,不自己接 `AVAssetWriter`。
@@ -128,6 +134,8 @@ isolation: sh -c 'test -d Sources/SShotRecordCore && ! grep -rlE "import (SShotR
 - DEC-11 (2026-10-29): GIF 取格改用 `AVAssetReader` 依序解碼一次,每個 GIF 時間點取「該時間或之前最後一格」。原因:`AVAssetImageGenerator` 逐時間點抽格在 50 fps 時出現 -11821 解碼失敗(整合測試重現);且螢幕錄影是變動影格率,「之前最後一格」才等於當下畫面。
 - DEC-12 (2026-10-29): 「全部儲存 / 全部捨棄」與結束確認都包含錄影小卡;全部儲存時錄影存成 MP4;沒有錄影時文字與 F-012 完全相同,有錄影時改為「2 張截圖、1 段錄影」(使用者選「包含錄影」)。
 - DEC-13 (2026-10-29): 錄影產生小卡時不自動複製到剪貼簿(使用者選「不自動複製」)。
+- DEC-15 (2026-10-29,v2): 錄影設定存在 SShotRecordCore 的 `RecordingSettings`(UserDefaults key `sshot.recording.v1`),不加進截圖的 `SShotCore.Settings`,維持 DEC-4 的模組分離。錄影快捷鍵列放在「快捷鍵」分頁,與截圖快捷鍵並列以便看到重複提示;其餘放新的「錄影」分頁。
+- DEC-16 (2026-10-29,v2): 預設值沿用目前行為——游標顯示、點擊標示關、60 fps、紅框顯示、GIF 預設 10 fps、1x、無限循環。GIF「2x」= 錄影的原始像素(Retina 螢幕上為 1x 的兩倍;非 Retina 螢幕上與 1x 相同)。「只播放一次」= 不寫入循環次數。編輯視窗仍可逐次選 fps,不會改到設定的預設值。
 - DEC-14 (2026-10-29): 選區畫面出現時按 ⌥⇧5 無作用,以 Esc 取消。原因:`OverlayController` 沒有從外部關閉的介面,為了讓 ⌥⇧5 取消而修改 Overlay 會動到截圖流程(違反 DEC-4)。⌥⇧5 用同一個 Carbon 後端以 id 100 註冊,不進入截圖快捷鍵設定。
 
 ## 8. Open Questions
@@ -136,4 +144,4 @@ isolation: sh -c 'test -d Sources/SShotRecordCore && ! grep -rlE "import (SShotR
 ## 9. Handoff Manifest
 - Next agent: tech-lead
 - Required reading before resuming: `CLAUDE.md`、本檔、`docs/plans/active/F-012-card-batch-actions.md`、`agent_docs/TECHNICAL-REFERENCE.md`、`.claude/uiux/WORKFLOW.md`
-- Current state marker: [HUMAN_ATTENTION_REQUIRED: manual-test](MANUAL-CHECKLIST #103–116 待使用者實機確認;code review 進行中)
+- Current state marker: [HUMAN_ATTENTION_REQUIRED: scope-v2-approval](v2 設定頁變更待使用者核准;之後實作步驟 10~12,再實機測試 #103–116 與新項目)
