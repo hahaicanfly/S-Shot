@@ -123,8 +123,10 @@ final class RecordingController {
                 session.didEnd()
                 onActiveChange?(false)
             }
+            // A stop that reports an error may still have left a complete file: keep it if it reads back.
+            var stopError: (any Error)?
+            do { try await recorder.stop() } catch { stopError = error }
             do {
-                try await recorder.stop()
                 let info = try await ClipMedia.info(of: file)
                 let id = queue.add(file: file, recordedAt: Date(), duration: info.duration,
                                    pixelWidth: info.pixelWidth, pixelHeight: info.pixelHeight, scale: target.scale)
@@ -132,7 +134,7 @@ final class RecordingController {
                 onCardsChange?(screen)
             } catch {
                 try? FileManager.default.removeItem(at: file)
-                onError?("錄影失敗:\(error.localizedDescription)")
+                onError?("錄影失敗:\((stopError ?? error).localizedDescription)")
             }
         }
     }

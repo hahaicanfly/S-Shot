@@ -57,6 +57,8 @@ final class HotkeyManager {
     var handler: ((CaptureMode) -> Void)?
     /// ⌥⇧5 starts/stops screen recording (F-013 DEC-6); fixed, outside the capture hotkey settings.
     var recordingHandler: (() -> Void)?
+    /// ⌥⇧5 could not be registered (at launch, or when Settings hands the hotkeys back).
+    var onRecordingUnavailable: (() -> Void)?
     private static let recordingID: UInt32 = 100 // capture modes use 1…3 (HotkeyRegistry.id(for:))
     static let recordingHotkey = Hotkey(keyCode: 23, modifiers: [.option, .shift])
 
@@ -78,7 +80,7 @@ final class HotkeyManager {
 
     func resume() {
         report(registry.resume())
-        registerRecording()
+        if !registerRecording() { onRecordingUnavailable?() }
     }
 
     private func report(_ failed: [CaptureMode]) {

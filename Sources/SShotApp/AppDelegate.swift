@@ -497,9 +497,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self?.showPermissionAlert()
         }
         HotkeyManager.shared.recordingHandler = { [weak self] in self?.toggleRecording() }
-        if !HotkeyManager.shared.registerRecording() {
+        HotkeyManager.shared.onRecordingUnavailable = {
             HUD.shared.show("⌥⇧5 已被其他 App 或截圖快捷鍵佔用,請從選單開始錄影", kind: .failure, duration: .seconds(6))
         }
+        if !HotkeyManager.shared.registerRecording() { HotkeyManager.shared.onRecordingUnavailable?() }
     }
 
     private func toggleRecording() {

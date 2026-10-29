@@ -17,8 +17,10 @@ public final class ScreenRecorder {
         }
     }
 
-    /// How long to wait for the recording output to confirm a start or a finished file.
-    private static let confirmTimeout: Duration = .seconds(5)
+    /// How long to wait for the recording output to confirm a start, or a finished file (finalizing a
+    /// long recording can take a while).
+    private static let startTimeout: Duration = .seconds(5)
+    private static let finishTimeout: Duration = .seconds(30)
 
     /// The stream stopped on its own (e.g. the display went away); the file may still be usable.
     public var onUnexpectedStop: ((Error) -> Void)?
@@ -58,7 +60,7 @@ public final class ScreenRecorder {
         self.events = events
         do {
             try await stream.startCapture()
-            try await Self.confirm(events) { try await $0.started() }
+            try await Self.confirm(events, within: Self.startTimeout) { try await $0.started() }
         } catch {
             try? await stream.stopCapture()
             self.stream = nil
@@ -74,15 +76,15 @@ public final class ScreenRecorder {
         self.events = nil
         // Already stopped when the stream ended on its own; the file outcome below is what matters.
         try? await stream.stopCapture()
-        try await Self.confirm(events) { try await $0.finished() }
+        try await Self.confirm(events, within: Self.finishTimeout) { try await $0.finished() }
     }
 
     /// Review W1: if ScreenCaptureKit never calls back (e.g. the stream died first), fail instead of
     /// leaving the session stuck in starting/stopping.
-    private static func confirm(_ events: RecordingEvents,
+    private static func confirm(_ events: RecordingEvents, within limit: Duration,
                                 _ wait: (RecordingEvents) async throws -> Void) async throws {
         let timeout = Task {
-            try await Task.sleep(for: confirmTimeout)
+            try await Task.sleep(for: limit)
             events.fail(Failure.timedOut)
         }
         defer { timeout.cancel() }
