@@ -18,19 +18,21 @@
 - 停止後產生 MP4(H.264),以小卡加到側邊堆疊,小卡顯示第一格縮圖與「▶ 00:12」時長;Save 存成 MP4、✕ 捨棄、Edit 進入錄影編輯視窗。
 - 錄影編輯視窗:可播放預覽;fps 分段按鈕 10 / 20 / 50(預設 10,選 50 不顯示提示);「存成 GIF」在背景轉檔、顯示進度、可取消;另有「存成 MP4」;存檔後小卡保留,直到按 Save 或 ✕(DEC-9)。
 - 模組隔離:錄影邏輯在新 target,`SShotCore` 不 import 任何錄影模組;既有 250 項測試不改期望值且全綠。
+- (v3)錄影中在錄影區域下方(放不下改上方;全螢幕時在螢幕底部)顯示可拖曳的控制列「● 00:12 | 暫停 | 結束」;暫停後顯示「已暫停 00:12 | 繼續 | 結束」;暫停期間不入片,時長不計;控制列與紅框都不會被錄進去。
 - (v2)設定視窗:「快捷鍵」分頁新增「螢幕錄影」列(預設 ⌥⇧5,可改、可清除,與截圖快捷鍵互相提示重複);新增「錄影」分頁——錄影:顯示滑鼠游標、點擊時標示、影格率 30/60、錄影時顯示紅框;GIF:預設 fps(10/20/50)、輸出尺寸 1x/2x、循環播放。變更立即生效並保存。
 - §5 acceptance 全 PASS;新增純邏輯有單元測試;MANUAL-CHECKLIST 新增項目與截圖回歸抽測經使用者實機確認;fresh-context code-reviewer 無 Blocker。
 
 Non-Goals / Out of Scope:
 - 錄音(系統聲音、麥克風)——MVP 不錄聲音(DEC-8)
 - 視窗錄影、跨螢幕區域錄影(區域限制在單一螢幕,DEC-6)
-- 影片剪輯/裁切時間軸、在影片上標註、暫停/繼續
+- 影片剪輯/裁切時間軸、在影片上標註
 - 回溯錄製(`SCClipBufferingOutput`,macOS 27)、點擊標示、GIF 進階色彩量化(gifski 等第三方)
 - 修改截圖流程(凍結選取、標註視窗、OCR)
 
 Clarify-first: 使用者 2026-10-29 已回答最低版本、結果呈現方式、GIF fps 選項、模組化要求,以及 §8 Q1~Q3(聲音、存檔後小卡去留、50 fps 提示)。
 Scope Baseline v1: target user=S-Shot 使用者(需要錄操作畫面、分享 GIF)/ success metric=見 §1 可量測成果 / trigger condition=⌥⇧5 或選單「錄製區域」「錄製全螢幕」/ confirmation source=使用者 2026-10-29 原話「提升到 MacOS 15;螢幕錄影後一樣變成預覽小卡到側邊, 編輯模式再加入轉GIF存檔功能;GIF fps 做成可選按鈕, 有10,20,50 三種選擇;錄影以及GIF的功能應該和單純截圖是不同功能模組, 程式碼需考慮模組化避免影響既有截圖功能內容」。
 Scope Baseline v2 (2026-10-29): 錄影快捷鍵改為可在設定自訂(移出 Non-Goals),並新增「錄影」設定分頁(錄影 4 項 + GIF 3 項)/ delta 4-field:target user 不變 / success metric=§1 (v2) 條目 + MANUAL-CHECKLIST 新增項 / non-goals=錄音、影片剪輯等仍不做;錄影設定不併入截圖 `Settings` / trigger=設定視窗 / confirmation source=使用者原話「螢幕錄影沒有快捷鍵, 在設定功能中也要加入相關的功能設定入口(螢幕錄影設定、GIF 設定)」,並以 AskUserQuestion 勾選全部 7 項。
+Scope Baseline v3 (2026-10-29): 錄影中顯示不入鏡的控制列(時間、暫停/繼續、結束),支援暫停/繼續(移出 Non-Goals);選單加「暫停錄影/繼續錄影」/ delta 4-field:target user 不變 / success metric=§1 (v3) 條目 + MANUAL-CHECKLIST 新增項 / non-goals=取消按鈕、剪輯仍不做 / trigger=錄影開始時自動出現 / confirmation source=使用者原話「錄影進行的時候希望畫面有 暫停/結束 錄影的按鈕可以直接操做, 但按鈕不該被錄進去」,AskUserQuestion 選「錄影區域下方」「時間 + 暫停/繼續 + 結束」「核准，開始做」。
 
 ## 2. Context
 - 研究結論(2026-10-29,本機 MacOSX 27.0 SDK 標頭確認):`SCRecordingOutput`(`outputURL` / `outputFileType` / `videoCodecType`,`SCStream.addRecordingOutput(_:)`)需 macOS 15;`sourceRect` 12.3;`SCContentFilter(display:excludingApplications:exceptingWindows:)` 12.3;GIF 用 ImageIO `CGImageDestination` + `kCGImagePropertyGIFLoopCount` / `kCGImagePropertyGIFUnclampedDelayTime`,無第三方相依。
@@ -94,7 +96,10 @@ Tests/
 10. [x] (v2)TDD SShotRecordCore:`RecordingSettings`(預設值、缺欄位可解碼、獨立 UserDefaults key `sshot.recording.v1`)、影格率、GIF 尺寸換算、錄影/截圖快捷鍵互相衝突的提示文字;GIFExporter 支援只播放一次(整合測試讀回檔案確認)
 11. [x] (v2)接線:ScreenRecorder 套用游標/點擊/影格率;紅框開關;編輯視窗預設 fps 與 GIF 尺寸/循環;HotkeyManager 註冊可自訂(可清除)的錄影快捷鍵並更新選單顯示;設定視窗新增「錄影」分頁與「螢幕錄影」快捷鍵列,「恢復預設快捷鍵」一併還原
 12. [ ] (v2)build/test/打包;MANUAL-CHECKLIST 新增設定項目 → 使用者實機確認(含 #103–116);fresh-context 審查 v2 差異(審查已 PASS,待實機)
-13. [ ] SPEC v1.5(新增錄影 FR、最低版本改 15)、TECHNICAL-REFERENCE、README 同步;合併方式由使用者決定
+13. [ ] (v3)先以獨立探測程式驗證 SCRecordingOutput 在串流中移除/再加入的行為;TDD:暫停狀態、計時(扣除暫停)、控制列位置;片段接合(合成 MP4 整合測試)
+14. [ ] (v3)接線:ScreenRecorder 分段;控制列(SShotRecord);RecordingController 暫停/繼續/結束與片段接合;選單項目
+15. [ ] (v3)build/test/打包;MANUAL-CHECKLIST 新增項;fresh-context 審查;使用者實機確認 #103–124 與新項目
+16. [ ] SPEC v1.5(新增錄影 FR、最低版本改 15)、TECHNICAL-REFERENCE、README 同步;合併方式由使用者決定
 
 ## 5. Verification Strategy
 ```acceptance
@@ -124,6 +129,8 @@ isolation: sh -c 'test -d Sources/SShotRecordCore && ! grep -rlE "import (SShotR
 - [2026-10-29] 步驟 11:ScreenRecorder 套用游標/點擊(BGRA)/影格率;紅框開關;編輯視窗預設 fps;GIF 尺寸與循環;HotkeyManager.applyRecording(可清除);設定新增「錄影」分頁與「螢幕錄影」快捷鍵列(雙向重複提示、恢復預設一併還原);0 warning、隔離 PASS;commit c0d8e81;打包完成
 - [2026-10-29] 步驟 12:MANUAL-CHECKLIST 新增 #117–124;fresh-context 審查 v2 差異已派出
 - [2026-10-29] v2 審查(sonnet,fresh-context):PASS,Blocker 0 / Warning 2 / Suggestion 3。W1 錄影快捷鍵被佔用時,每次關閉設定都重複跳 HUD;W2 錄快捷鍵期間設定衝突時,勝出的一方與其他路徑不一致 → HotkeyManager 比照 HotkeyRegistry:暫停中只記住、resume 時排在截圖快捷鍵之後註冊,只有真的暫停過才 resume,失敗只在「原本可用或暫停中剛改過」時提示。未處理建議:`HotkeyConflicts.isReserved` 已無呼叫端(保留,避免改動 SShotCore 既有測試)。0 warning,250 + 55 + 6 全綠
+- [2026-10-29] 使用者回報紅框被錄進去:實測 `SCShareableContent(onScreenWindowsOnly: true)` 在 S-Shot 只有選單列圖示時不列出 S-Shot(appListed=false),排除清單為空。修正:查全部視窗、找不到 App 時逐一排除 S-Shot 視窗、紅框改在串流開始前顯示;commit 見 git log(fix(record): keep S-Shot's own windows out of recordings)
+- [2026-10-29] [SCOPE-CHANGE: v2→v3] 暫停/繼續與不入鏡控制列;動到 Non-Goals → 使用者已核准(「核准，開始做」);新增步驟 13~15
 
 ## 7. Decision Log
 - DEC-1 (2026-10-29): 最低版本提高到 macOS 15(使用者決定),改用 `SCRecordingOutput` 由系統寫檔,不自己接 `AVAssetWriter`。
@@ -149,4 +156,4 @@ isolation: sh -c 'test -d Sources/SShotRecordCore && ! grep -rlE "import (SShotR
 ## 9. Handoff Manifest
 - Next agent: tech-lead
 - Required reading before resuming: `CLAUDE.md`、本檔、`docs/plans/active/F-012-card-batch-actions.md`、`agent_docs/TECHNICAL-REFERENCE.md`、`.claude/uiux/WORKFLOW.md`
-- Current state marker: [HUMAN_ATTENTION_REQUIRED: manual-test](v2 已實作;待 v2 審查結果與使用者實機測試 #103–124)
+- Current state marker: [HANDOFF: v3-step-13](v3 已核准,實作暫停/控制列中)
