@@ -5,6 +5,27 @@ https://hahaicanfly.github.io/BaseAIProject/share/ai-journey-story/
 > English | [繁體中文](README_zh.md)
 > **Not a developer?** Start at [`docs/PLAIN/START-HERE.md`](docs/PLAIN/START-HERE.md) ([中文](docs/PLAIN/START-HERE_zh.md)) — same setup, no jargon, nothing to memorise.
 
+## The Product Built On This Template: S-Shot
+
+This repository applies the template to **S-Shot**, a macOS menu-bar screenshot and screen-recording app (spec: `docs/specs/SPEC-sshot.md` v1.5, technical notes: `agent_docs/TECHNICAL-REFERENCE.md`).
+
+- **Screenshots**: region (can span displays), full screen, window; delayed capture (3 / 5 / 10 s); every capture becomes a preview card in the bottom-right corner, with batch save / discard.
+- **Annotation**: pen, arrow, rectangle, ellipse, highlighter, numbered markers, text, mask (mosaic / blur), eraser, text recognition (OCR, on-device).
+- **Screen recording**: region or full screen to MP4 (no audio), pause / resume with an on-screen control bar that is not recorded, and convert to GIF (10 / 20 / 50 fps) from the recording editor.
+- **Settings**: a fixed-size window with General / Capture / Recording / Shortcuts tabs; appearance (System / Light / Dark, applied immediately); language (System / 繁體中文 / English, applied after a restart); a switch for macOS shortcut-conflict warnings.
+- **System requirements**: macOS 15 or later, Screen Recording permission on first use. Build with `swift build` / `scripts/build-app.sh` (Swift Package Manager; Command Line Tools are enough).
+
+| Default shortcut | Action |
+|---|---|
+| ⌥⇧3 | Full-screen screenshot |
+| ⌥⇧4 | Region screenshot |
+| ⌥⇧5 | Start / stop screen recording |
+| (none) | Window screenshot (assign one in Settings) |
+
+All shortcuts can be changed or cleared in Settings > Shortcuts.
+
+---
+
 ## What This Is (30-Second Version)
 
 A directly-forkable **Claude Code AI development governance template**. It turns "how to delegate, how to verify, how to guard against failure, how to accumulate lessons" into files the model actually reads and hooks that actually fire — so an AI assistant produces stable, verifiable, non-runaway output without a human watching every step.
