@@ -140,11 +140,19 @@ public struct CardStackFrames: Equatable, Sendable {
     /// Height of all cards; larger than `listHeight` when the expanded list scrolls.
     public let contentHeight: CGFloat
     /// The batch header above the list, in panel coordinates; expanded only (F-012).
-    public var header: CGRect? = nil
-
-    /// Visible height of the list below the header.
-    public var listHeight: CGFloat { panelSize.height - (header.map { $0.height + CardStackLayout.gap } ?? 0) }
+    public let header: CGRect?
+    /// Visible height of the list below the header. Stored, not derived from `panelSize`, so float
+    /// rounding cannot make a list that fits look like it scrolls (F-012 review S1).
+    public let listHeight: CGFloat
     public var scrolls: Bool { contentHeight > listHeight }
+
+    public init(panelSize: CGSize, frames: [CGRect], contentHeight: CGFloat, header: CGRect? = nil, listHeight: CGFloat? = nil) {
+        self.panelSize = panelSize
+        self.frames = frames
+        self.contentHeight = contentHeight
+        self.header = header
+        self.listHeight = listHeight ?? panelSize.height
+    }
 }
 
 public enum CardStackLayout {
@@ -208,7 +216,7 @@ public enum CardStackLayout {
         let list = min(content, maxHeight - headerHeight - gap)
         return CardStackFrames(panelSize: CGSize(width: width, height: list + gap + headerHeight), frames: frames,
                                contentHeight: content,
-                               header: CGRect(x: 0, y: list + gap, width: width, height: headerHeight))
+                               header: CGRect(x: 0, y: list + gap, width: width, height: headerHeight), listHeight: list)
     }
 
     /// Bottom-right of the visible frame (AppKit screen coordinates).

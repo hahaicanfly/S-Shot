@@ -144,6 +144,16 @@ final class CardBatchTests: XCTestCase {
         XCTAssertTrue(f.scrolls)
     }
 
+    func testFractionalCardsThatFitDoNotScroll() {
+        // Image-ratio heights are fractional; subtracting the header back out must not leave a 1-ULP overflow.
+        let heights: [CGFloat] = [160, 160, 110.8695652173913]
+        for n in 1...heights.count {
+            let f = CardStackLayout.expanded(sizes: heights.prefix(n).map { CGSize(width: 200, height: $0) }, maxHeight: 2000)
+            XCTAssertFalse(f.scrolls, "\(n) cards")
+            XCTAssertEqual(f.listHeight, f.contentHeight)
+        }
+    }
+
     func testCollapsedStackHasNoHeader() {
         let f = CardStackLayout.collapsed(sizes: [CGSize(width: 200, height: 120)])
         XCTAssertNil(f.header)

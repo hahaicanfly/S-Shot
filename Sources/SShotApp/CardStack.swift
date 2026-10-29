@@ -39,6 +39,8 @@ final class CardStackController {
     private var hoverTask: Task<Void, Never>?
     private var confirmation = DiscardConfirmation()
     private var confirmationTask: Task<Void, Never>?
+    /// Batch size when "discard all" was armed; any change disarms it (F-012 review S2).
+    private var armedCount = 0
     private var screen: NSScreen?
     /// Room around the cards for their shadows.
     private static let inset: CGFloat = 12
@@ -138,6 +140,7 @@ final class CardStackController {
             resetConfirmation()
             onDiscardAll?()
         case .armed:
+            armedCount = batchCount
             refreshHeader()
             confirmationTask?.cancel()
             confirmationTask = Task { [weak self] in
@@ -154,9 +157,16 @@ final class CardStackController {
         refreshHeader()
     }
 
+    private var batchCount: Int { cards.filter { !$0.isEditing }.count } // DEC-2: editing cards are skipped
+
     private func refreshHeader() {
-        let count = cards.filter { !$0.isEditing }.count // DEC-2: editing cards are skipped
-        header.state = BatchBar.state(count: count, confirmingDiscard: confirmation.isArmed(at: Date()))
+        var armed = confirmation.isArmed(at: Date())
+        if armed, batchCount != armedCount { // an editor closed or opened: confirm what is shown now
+            confirmationTask?.cancel()
+            confirmation.reset()
+            armed = false
+        }
+        header.state = BatchBar.state(count: batchCount, confirmingDiscard: armed)
     }
 
     /// `scrollToNewest` only when a card is added or the stack opens/closes, so a refresh (thumbnail
