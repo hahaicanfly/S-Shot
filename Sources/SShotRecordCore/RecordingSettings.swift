@@ -97,13 +97,13 @@ public enum RecordingHotkeyConflicts {
     public static func warning(recording: Hotkey?, captures: [CaptureMode: Hotkey],
                                showsSystemWarnings: Bool = true) -> String? {
         guard let h = recording else { return nil }
-        if captures.values.contains(h) { return "與截圖快捷鍵重複" }
-        if showsSystemWarnings, HotkeyConflicts.isSystemShortcut(h) { return "可能與 macOS 系統截圖快捷鍵衝突" }
+        if captures.values.contains(h) { return L10n.tr("hotkeys.duplicateCapture") }
+        if showsSystemWarnings, HotkeyConflicts.isSystemShortcut(h) { return L10n.tr("hotkeys.systemConflict") }
         return nil
     }
 
     public static func captureWarning(_ hotkey: Hotkey?, recording: Hotkey?) -> String? {
         guard let hotkey, hotkey == recording else { return nil }
-        return "與螢幕錄影快捷鍵重複"
+        return L10n.tr("hotkeys.duplicateRecording")
     }
 }

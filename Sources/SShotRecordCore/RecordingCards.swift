@@ -82,29 +82,45 @@ public enum MixedCards {
     }
 
     public static func quitPrompt(shots: Int, clips: Int) -> QuitTexts? {
+        quitPrompt(shots: shots, clips: clips, in: .module)
+    }
+
+    static func quitPrompt(shots: Int, clips: Int, in bundle: Bundle) -> QuitTexts? {
         let base = QuitPrompt.make(pending: max(shots, 1))!
         guard clips > 0 else {
             return shots > 0 ? QuitTexts(message: base.message, informative: base.informative, buttons: base.buttons) : nil
         }
-        let informative = shots > 0 ? "直接結束的話,未儲存的截圖(包括編輯中的標註)和錄影會遺失。" : "直接結束的話,未儲存的錄影會遺失。"
-        return QuitTexts(message: "還有 \(counted(shots: shots, clips: clips))尚未處理", informative: informative,
+        let informative = L10n.text(shots > 0 ? "recording.quit.informative.both" : "recording.quit.informative.clips", in: bundle)
+        return QuitTexts(message: L10n.text("recording.quit.message", in: bundle, [counted(shots: shots, clips: clips, in: bundle)]),
+                         informative: informative,
                          buttons: base.buttons)
     }
 
     /// `hasRecordings`: the batch included recording cards (saved or not).
     public static func batchSummary(savedShots: [URL], savedClips: [URL], unsaved: Int, hasRecordings: Bool,
                                     error: String?) -> HUDContent {
+        batchSummary(savedShots: savedShots, savedClips: savedClips, unsaved: unsaved, hasRecordings: hasRecordings,
+                     error: error, in: .module)
+    }
+
+    static func batchSummary(savedShots: [URL], savedClips: [URL], unsaved: Int, hasRecordings: Bool,
+                             error: String?, in bundle: Bundle) -> HUDContent {
         guard hasRecordings else { return BatchSaveSummary.content(saved: savedShots, unsaved: unsaved, error: error) }
-        let saved = counted(shots: savedShots.count, clips: savedClips.count)
+        let saved = counted(shots: savedShots.count, clips: savedClips.count, in: bundle)
         guard let error else {
-            return HUDContent(kind: .success, message: "已儲存 \(saved)", thumbnailURL: savedShots.first)
+            return HUDContent(kind: .success, message: L10n.text("recording.saved", in: bundle, [saved]),
+                              thumbnailURL: savedShots.first)
         }
-        let message = saved.isEmpty ? "儲存失敗,\(unsaved) 項未儲存" : "已儲存 \(saved),\(unsaved) 項未儲存"
+        let message = saved.isEmpty
+            ? L10n.text("recording.saveFailed", in: bundle, [unsaved])
+            : L10n.text("recording.partial", in: bundle, [saved, unsaved])
         return HUDContent(kind: .failure, message: message, detail: error)
     }
 
     /// "2 張截圖、1 段錄影", leaving out a kind with none.
-    private static func counted(shots: Int, clips: Int) -> String {
-        [shots > 0 ? "\(shots) 張截圖" : nil, clips > 0 ? "\(clips) 段錄影" : nil].compactMap { $0 }.joined(separator: "、")
+    private static func counted(shots: Int, clips: Int, in bundle: Bundle) -> String {
+        [shots > 0 ? L10n.plural("recording.count.screenshots", shots, in: bundle) : nil,
+         clips > 0 ? L10n.plural("recording.count.clips", clips, in: bundle) : nil]
+            .compactMap { $0 }.joined(separator: L10n.text("recording.count.joiner", in: bundle))
     }
 }

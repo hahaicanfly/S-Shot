@@ -35,7 +35,7 @@ public struct RecordingClock: Sendable {
 extension RecordingText {
     /// "● 00:12" while recording, "已暫停 00:12" while paused.
     public static func controlLabel(elapsed: TimeInterval, paused: Bool) -> String {
-        (paused ? "已暫停 " : "● ") + duration(elapsed)
+        L10n.tr(paused ? "controls.label.paused" : "controls.label.recording", duration(elapsed))
     }
 }
 

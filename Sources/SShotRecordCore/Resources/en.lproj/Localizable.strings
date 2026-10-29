@@ -1,1 +1,23 @@
 /* SShotRecordCore UI text (en). Keys must match the other language file; see LocalizationTests. */
+
+/* Quit and batch-save texts with recordings */
+"recording.count.screenshots.one" = "%ld screenshot";
+"recording.count.screenshots.other" = "%ld screenshots";
+"recording.count.clips.one" = "%ld recording";
+"recording.count.clips.other" = "%ld recordings";
+"recording.count.joiner" = " and ";
+"recording.quit.message" = "Still pending: %@";
+"recording.quit.informative.both" = "If you quit now, unsaved screenshots (including annotations being edited) and recordings will be lost.";
+"recording.quit.informative.clips" = "If you quit now, unsaved recordings will be lost.";
+"recording.saved" = "Saved %@";
+"recording.saveFailed" = "Save failed, %ld not saved";
+"recording.partial" = "Saved %@, %ld not saved";
+
+/* Recording control bar label */
+"controls.label.paused" = "Paused %@";
+"controls.label.recording" = "● %@";
+
+/* Hotkey row warnings */
+"hotkeys.duplicateCapture" = "Same as a screenshot shortcut";
+"hotkeys.systemConflict" = "May conflict with a macOS screenshot shortcut";
+"hotkeys.duplicateRecording" = "Same as the recording shortcut";
