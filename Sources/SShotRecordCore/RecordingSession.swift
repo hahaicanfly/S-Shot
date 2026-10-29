@@ -1,4 +1,4 @@
-public enum RecordingPhase: Equatable, Sendable { case idle, selecting, starting, recording, stopping }
+public enum RecordingPhase: Equatable, Sendable { case idle, selecting, starting, recording, paused, stopping }
 
 /// What the app must do after a toggle.
 public enum RecordingCommand: Equatable, Sendable { case none, beginSelection, stop }
@@ -13,18 +13,32 @@ public struct RecordingSession: Sendable {
 
     public var canStart: Bool { phase == .idle }
     /// Something is (about to be) recorded: show the stop state in the menu bar.
-    public var isActive: Bool { [.starting, .recording, .stopping].contains(phase) }
+    public var isActive: Bool { [.starting, .recording, .paused, .stopping].contains(phase) }
+    public var isPaused: Bool { phase == .paused }
 
-    /// ⌥⇧5: start a region recording or stop. While selecting the overlay owns the keyboard and Esc
+    /// The recording hotkey: start a region recording, or stop (also while paused). While selecting the overlay owns the keyboard and Esc
     /// cancels; the hotkey does nothing then (DEC-14).
     public mutating func toggle() -> RecordingCommand {
         switch phase {
         case .idle: phase = .selecting; return .beginSelection
         case .selecting: return .none
         case .starting: stopRequested = true; return .none
-        case .recording: phase = .stopping; return .stop
+        case .recording, .paused: phase = .stopping; return .stop
         case .stopping: return .none
         }
+    }
+
+    /// v3: the control bar's pause button. False unless recording.
+    public mutating func pause() -> Bool {
+        guard phase == .recording else { return false }
+        phase = .paused
+        return true
+    }
+
+    public mutating func resume() -> Bool {
+        guard phase == .paused else { return false }
+        phase = .recording
+        return true
     }
 
     /// Full-screen recording skips the selection. False if busy.

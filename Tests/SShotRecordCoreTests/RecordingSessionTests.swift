@@ -89,6 +89,36 @@ final class RecordingSessionTests: XCTestCase {
         XCTAssertTrue(s.isActive)
     }
 
+    // MARK: Pause (v3)
+
+    func testPauseAndResume() {
+        var s = recording()
+        XCTAssertTrue(s.pause())
+        XCTAssertEqual(s.phase, .paused)
+        XCTAssertTrue(s.isActive)
+        XCTAssertTrue(s.isPaused)
+        XCTAssertFalse(s.pause())
+        XCTAssertTrue(s.resume())
+        XCTAssertEqual(s.phase, .recording)
+        XCTAssertFalse(s.resume())
+    }
+
+    func testPauseOnlyWhileRecording() {
+        var s = RecordingSession()
+        XCTAssertFalse(s.pause())
+        _ = s.startWithoutSelection()
+        XCTAssertFalse(s.pause()) // still starting
+        XCTAssertEqual(s.phase, .starting)
+    }
+
+    func testToggleWhilePausedStops() {
+        var s = recording()
+        _ = s.pause()
+        XCTAssertEqual(s.toggle(), .stop)
+        XCTAssertEqual(s.phase, .stopping)
+        XCTAssertFalse(s.resume())
+    }
+
     private func recording() -> RecordingSession {
         var s = RecordingSession()
         _ = s.startWithoutSelection()
