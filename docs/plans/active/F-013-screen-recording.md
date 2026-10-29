@@ -91,8 +91,8 @@ Tests/
 7. [x] App 接線:⌥⇧5 切換開始/停止、選單項目、設定頁 ⌥⇧5 提示文字、結束確認納入錄影、暫存清理
 8. [ ] build/test/打包;MANUAL-CHECKLIST 新增錄影項目 + 截圖核心回歸抽測 → 使用者實機確認 → commit
 9. [ ] fresh-context code-reviewer 審查,處理 Blocker/Warning
-10. [ ] (v2)TDD SShotRecordCore:`RecordingSettings`(預設值、缺欄位可解碼、獨立 UserDefaults key `sshot.recording.v1`)、影格率、GIF 尺寸換算、錄影/截圖快捷鍵互相衝突的提示文字;GIFExporter 支援只播放一次(整合測試讀回檔案確認)
-11. [ ] (v2)接線:ScreenRecorder 套用游標/點擊/影格率;紅框開關;編輯視窗預設 fps 與 GIF 尺寸/循環;HotkeyManager 註冊可自訂(可清除)的錄影快捷鍵並更新選單顯示;設定視窗新增「錄影」分頁與「螢幕錄影」快捷鍵列,「恢復預設快捷鍵」一併還原
+10. [x] (v2)TDD SShotRecordCore:`RecordingSettings`(預設值、缺欄位可解碼、獨立 UserDefaults key `sshot.recording.v1`)、影格率、GIF 尺寸換算、錄影/截圖快捷鍵互相衝突的提示文字;GIFExporter 支援只播放一次(整合測試讀回檔案確認)
+11. [x] (v2)接線:ScreenRecorder 套用游標/點擊/影格率;紅框開關;編輯視窗預設 fps 與 GIF 尺寸/循環;HotkeyManager 註冊可自訂(可清除)的錄影快捷鍵並更新選單顯示;設定視窗新增「錄影」分頁與「螢幕錄影」快捷鍵列,「恢復預設快捷鍵」一併還原
 12. [ ] (v2)build/test/打包;MANUAL-CHECKLIST 新增設定項目 → 使用者實機確認(含 #103–116);fresh-context 審查 v2 差異
 13. [ ] SPEC v1.5(新增錄影 FR、最低版本改 15)、TECHNICAL-REFERENCE、README 同步;合併方式由使用者決定
 
@@ -119,6 +119,10 @@ isolation: sh -c 'test -d Sources/SShotRecordCore && ! grep -rlE "import (SShotR
 - [2026-10-29] 複核:PASS,W1~W7 全部 FIXED;新發現 1 Warning(W1 的 5 秒上限也套用在正常停止,MP4 收尾較久時會刪掉好的錄影)與 2 Suggestion。修正:收尾上限改 30 秒,且停止回報失敗時只要檔案可讀就保留;設定頁歸還快捷鍵時 ⌥⇧5 註冊失敗也提示。未處理:GIF 完成後在主執行緒搬檔(跨磁碟時可能短暫卡頓,列為已知限制)。250 + 44 + 5 全綠、0 warning
 - [2026-10-29] 使用者回報「螢幕錄影沒有快捷鍵」:實機正在跑的是 /Applications/S-Shot.app(10:08 建置、F-013 之前的版本),新版只在 build/S-Shot.app,非程式錯誤
 - [2026-10-29] [SCOPE-CHANGE: v1→v2] 新增可自訂錄影快捷鍵與「錄影」設定分頁(錄影 4 項 + GIF 3 項);動到 Non-Goals → 回到使用者核准關卡;新增步驟 10~12、DEC-15/16
+- [2026-10-29] 使用者在 build/S-Shot.app 確認 ⌥⇧5 正常(先前為舊版所致);核准 v2(「核准，開始做」)
+- [2026-10-29] 步驟 10:RecordingSettingsTests 11 項 + GIFExporter「只播放一次」整合測試(先紅後綠)。發現 ImageIO 讀回無循環區塊的 GIF 時回報 LoopCount=1,改以檔案中有無 NETSCAPE2.0 區塊驗證;250 + 55 + 6 全綠;commit 54444df
+- [2026-10-29] 步驟 11:ScreenRecorder 套用游標/點擊(BGRA)/影格率;紅框開關;編輯視窗預設 fps;GIF 尺寸與循環;HotkeyManager.applyRecording(可清除);設定新增「錄影」分頁與「螢幕錄影」快捷鍵列(雙向重複提示、恢復預設一併還原);0 warning、隔離 PASS;commit c0d8e81;打包完成
+- [2026-10-29] 步驟 12:MANUAL-CHECKLIST 新增 #117–124;fresh-context 審查 v2 差異已派出
 
 ## 7. Decision Log
 - DEC-1 (2026-10-29): 最低版本提高到 macOS 15(使用者決定),改用 `SCRecordingOutput` 由系統寫檔,不自己接 `AVAssetWriter`。
@@ -144,4 +148,4 @@ isolation: sh -c 'test -d Sources/SShotRecordCore && ! grep -rlE "import (SShotR
 ## 9. Handoff Manifest
 - Next agent: tech-lead
 - Required reading before resuming: `CLAUDE.md`、本檔、`docs/plans/active/F-012-card-batch-actions.md`、`agent_docs/TECHNICAL-REFERENCE.md`、`.claude/uiux/WORKFLOW.md`
-- Current state marker: [HUMAN_ATTENTION_REQUIRED: scope-v2-approval](v2 設定頁變更待使用者核准;之後實作步驟 10~12,再實機測試 #103–116 與新項目)
+- Current state marker: [HUMAN_ATTENTION_REQUIRED: manual-test](v2 已實作;待 v2 審查結果與使用者實機測試 #103–124)
