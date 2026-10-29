@@ -29,6 +29,7 @@ Non-Goals / Out of Scope:
 
 Clarify-first: 2026-10-29 使用者以截圖指出設定視窗大小不固定、標題為 Untitled,並要求三項功能;以 AskUserQuestion 回答:語系套用到「整個 App」、「重新啟動後生效」、衝突提示用「一個總開關」。
 Scope Baseline v1: target user=S-Shot 使用者(含不使用中文的使用者)/ success metric=見 §1 可量測成果 / trigger condition=設定視窗「一般」「快捷鍵」分頁 / confirmation source=使用者 2026-10-29 原話「目前的設定視窗大小不固定, 標題也寫 Untitled, 請調整固定大小, 並加入下列功能 - 語系切換(中/英文) - Dark/Light Mode 切換 - 讓用戶可以關閉"與MAC快捷鍵衝突"的提示」,以及上述三項 AskUserQuestion 選擇。
+Scope Baseline v2 (2026-10-29): F-013 未完成的文件步驟(SPEC v1.5、TECHNICAL-REFERENCE、README,F-013 計畫結案)併入本計畫步驟 8 / delta 4-field:target user 不變(另含閱讀文件的開發者)/ success metric=SPEC 含錄影 FR 與最低版本 macOS 15、技術文件含錄影模組與語系架構、README 與現況一致、F-013 計畫步驟 16 打勾 / non-goals=不改程式行為;`CLAUDE.md`(Red tier)只提出修改建議 / trigger=步驟 6 審查通過後 / confirmation source=使用者原話「錄影文件一起做」。
 
 ## 2. Context
 - 現況:`SettingsTabsController.fitWindow()`(`SettingsWindow.swift:270`)在每次切換分頁時依該分頁的 fittingSize 改變視窗大小;標題 Untitled 是 `NSTabViewController` 把子 view controller 的(空)標題傳給視窗(`canPropagateSelectedChildViewControllerTitle`,SDK `NSTabViewController.h:51` 已確認)。
@@ -71,10 +72,10 @@ Scope Baseline v1: target user=S-Shot 使用者(含不使用中文的使用者)/
 2. [x] 基礎建設:`Package.swift` 設 `defaultLocalization: "en"`,四個 target 加 `Resources/{en,zh-Hant}.lproj/Localizable.strings`;`build-app.sh` 複製資源包、Info.plist 加 `CFBundleDevelopmentRegion` / `CFBundleLocalizations`;語系檔一致性測試(key 與格式參數)→ build/test 綠 → commit
 3. [x] TDD SShotCore:`AppLanguage`(跟隨系統/繁中/English ↔ `AppleLanguages` 值)、`AppAppearance`(跟隨系統/淺色/深色)、`Settings` 新增 `appearance` 與 `showsSystemShortcutWarnings`(舊資料缺欄位時取預設值)、`HotkeyConflicts` 依開關決定是否回傳系統衝突提示;`RecordingHotkeyConflicts` 同步 → commit
 4. [x] 設定視窗:固定大小(取所有分頁最大尺寸)、標題「設定」、不再依分頁改變大小;「一般」加外觀與語言;「快捷鍵」加提示開關;外觀於啟動與變更時套用到 `NSApp.appearance`;「立即重新啟動」→ commit
-5. [ ] 字串搬移(分批,每批 build/test 綠後 commit):SShotCore → SShotRecordCore → SShotRecord → SShotApp;補齊英文翻譯;標註工具列保留既有 zh/en 成對文字與測試,只把 `ToolbarLanguage.current` 改成跟其他介面同一個語言判斷(DEC-7)
+5. [x] 字串搬移(分批,每批 build/test 綠後 commit):SShotCore → SShotRecordCore → SShotRecord → SShotApp;補齊英文翻譯;標註工具列保留既有 zh/en 成對文字與測試,只把 `ToolbarLanguage.current` 改成跟其他介面同一個語言判斷(DEC-7)
 6. [ ] build/test/打包;§5 機械檢查(無中文字串常值);MANUAL-CHECKLIST 新增項目;fresh-context code-reviewer 審查(含英文介面的截斷與格式參數)
 7. [ ] 使用者實機確認(中文、英文、深淺色、提示開關)
-8. [ ] SPEC、TECHNICAL-REFERENCE、README 同步;合併方式由使用者決定
+8. [ ] SPEC v1.5(含 F-013 錄影與本計畫)、TECHNICAL-REFERENCE、README 同步;F-013 計畫步驟 16 打勾並結案;合併方式由使用者決定
 
 ## 5. Verification Strategy
 ```acceptance
@@ -95,6 +96,8 @@ no-cjk-literals: sh -c '! grep -rn --include="*.swift" "\"[^\"]*[一-龥]" Sourc
 - 2026-10-29: 步驟 2 完成(318eb96):四個 target 的語系檔、`L10n.tr`、打包複製資源包與 Info.plist 語系宣告;LocalizationTests 以突變檢查確認會失敗(多一個 key、格式參數不同)。
 - 2026-10-29: 步驟 3 完成(de95b39):`AppLanguage`、`AppAppearance`、`showsSystemShortcutWarnings`、`HotkeyConflicts.warning`;突變檢查(拿掉開關判斷)兩個測試會失敗。測試 259 + 69 + 14。
 - 2026-10-29: 步驟 4 完成(7c57297):scratch 探測確認「先以預設 sizingOptions 量 fittingSize、再設 `sizingOptions = []` 與相同 preferredContentSize」可讓分頁切換不改變視窗大小,`canPropagateSelectedChildViewControllerTitle = false` 後標題維持。快捷鍵分頁以「每列都有提示」的版本量高度,避免提示出現時被裁切。設定視窗字串已移到語系檔。視覺檢查留給實機測試(使用者的 S-Shot 正在執行,不以 UI 腳本操作)。
+- 2026-10-29: 步驟 5 完成(a17b635、e64e7e0、aafb23f、b014244,委派 sonnet 子 agent):單複數用成對 `.one` / `.other` key 在程式中選擇,英文單複數由 LocalizedCountTests 明確查 en 表驗證;`L10n` 拿掉 `locale: .current`(否則 `%ld` 加千分位,破壞既有標題測試)。主對話複驗:acceptance 5/5 PASS,測試 265 + 72 + 14,Tests 只刪 LocalizationTests 內 3 行。待查:英文在錄影控制列(固定 236 pt)等處可能被截斷。
+- 2026-10-29 [SCOPE-CHANGE: v1→v2]: 使用者要求 F-013 文件一起做,併入步驟 8。
 
 ## 7. Decision Log
 - DEC-1 (2026-10-29): 語系套用到整個 App,重新啟動後生效;做法為在 App 的 defaults 寫入 `AppleLanguages`,選「跟隨系統」時刪除該 key(使用者決定範圍與時機;做法依 §2 探測)。
