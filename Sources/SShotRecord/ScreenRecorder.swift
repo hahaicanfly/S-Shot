@@ -8,9 +8,17 @@ import SShotRecordCore
 @MainActor
 public final class ScreenRecorder {
     public enum Failure: LocalizedError {
-        case displayNotFound
-        public var errorDescription: String? { "找不到要錄影的螢幕" }
+        case displayNotFound, timedOut
+        public var errorDescription: String? {
+            switch self {
+            case .displayNotFound: "找不到要錄影的螢幕"
+            case .timedOut: "錄影沒有回應"
+            }
+        }
     }
+
+    /// How long to wait for the recording output to confirm a start or a finished file.
+    private static let confirmTimeout: Duration = .seconds(5)
 
     /// The stream stopped on its own (e.g. the display went away); the file may still be usable.
     public var onUnexpectedStop: ((Error) -> Void)?
@@ -50,7 +58,7 @@ public final class ScreenRecorder {
         self.events = events
         do {
             try await stream.startCapture()
-            try await events.started()
+            try await Self.confirm(events) { try await $0.started() }
         } catch {
             try? await stream.stopCapture()
             self.stream = nil
@@ -66,7 +74,19 @@ public final class ScreenRecorder {
         self.events = nil
         // Already stopped when the stream ended on its own; the file outcome below is what matters.
         try? await stream.stopCapture()
-        try await events.finished()
+        try await Self.confirm(events) { try await $0.finished() }
+    }
+
+    /// Review W1: if ScreenCaptureKit never calls back (e.g. the stream died first), fail instead of
+    /// leaving the session stuck in starting/stopping.
+    private static func confirm(_ events: RecordingEvents,
+                                _ wait: (RecordingEvents) async throws -> Void) async throws {
+        let timeout = Task {
+            try await Task.sleep(for: confirmTimeout)
+            events.fail(Failure.timedOut)
+        }
+        defer { timeout.cancel() }
+        try await wait(events)
     }
 }
 
@@ -88,6 +108,7 @@ private final class RecordingEvents: NSObject, SCStreamDelegate, SCRecordingOutp
 
     func started() async throws { try await wait(for: .started) }
     func finished() async throws { try await wait(for: .finished) }
+    func fail(_ error: any Error) { settle(nil, error: error) }
 
     private func wait(for milestone: Milestone) async throws {
         try await withCheckedThrowingContinuation { (c: CheckedContinuation<Void, any Error>) in

@@ -70,8 +70,16 @@ final class HotkeyManager {
     var onFailure: (([CaptureMode]) -> Void)?
 
     func apply(_ hotkeys: [CaptureMode: Hotkey]) { report(registry.apply(hotkeys)) }
-    func suspend() { registry.suspend() }
-    func resume() { report(registry.resume()) }
+    /// The shortcut recorder in Settings must be able to receive ⌥⇧5 too (review W2).
+    func suspend() {
+        registry.suspend()
+        backend.unregister(id: Self.recordingID)
+    }
+
+    func resume() {
+        report(registry.resume())
+        registerRecording()
+    }
 
     private func report(_ failed: [CaptureMode]) {
         if !failed.isEmpty { onFailure?(failed) }

@@ -177,8 +177,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             button.title = "\(n)"
         } else {
             button.title = ""
-            button.image = NSImage(systemSymbolName: "camera.viewfinder", accessibilityDescription: "S-Shot")
+            restoreStatusIcon()
         }
+    }
+
+    /// Camera, or the red stop sign while recording (review W3: a delayed capture's countdown ends here too).
+    private func restoreStatusIcon() {
+        let active = recording.isActive
+        statusItem.button?.image = NSImage(systemSymbolName: active ? "stop.circle.fill" : "camera.viewfinder",
+                                           accessibilityDescription: active ? "S-Shot 錄影中" : "S-Shot")
+        statusItem.button?.contentTintColor = active ? .systemRed : nil
     }
 
     private static func modeName(_ mode: CaptureMode) -> String {
@@ -510,9 +518,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     /// While recording the menu-bar icon turns into a red stop sign and the first item stops it.
     private func showRecording(_ active: Bool) {
-        statusItem.button?.image = NSImage(systemSymbolName: active ? "stop.circle.fill" : "camera.viewfinder",
-                                           accessibilityDescription: active ? "S-Shot 錄影中" : "S-Shot")
-        statusItem.button?.contentTintColor = active ? .systemRed : nil
+        if statusItem.button?.title.isEmpty ?? true { restoreStatusIcon() } // a countdown keeps its number
         recordRegionItem.title = active ? "停止錄影" : "錄製區域"
         recordRegionItem.image = Self.menuImage(active ? "stop.circle" : "record.circle")
         recordFullScreenItem.isHidden = active

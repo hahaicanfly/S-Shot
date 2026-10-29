@@ -25,7 +25,8 @@ final class RecordingController {
     private var current: (file: URL, target: RecordingTarget, screen: NSScreen?)?
     private var thumbnails: [Int: CGImage] = [:]
     private var editors: [Int: RecordingEditorWindow] = [:]
-    private var exports: [Int: Task<Void, Never>] = [:]
+    /// Running GIF exports; the token tells a finished export from a newer one for the same card (review W4).
+    private var exports: [Int: (token: UUID, task: Task<Void, Never>)] = [:]
     private let settings: () -> Settings
 
     init(settings: @escaping () -> Settings) {
@@ -58,6 +59,7 @@ final class RecordingController {
         let id = SCKEngine.displayID(of: screen)
         guard let display = SCKEngine.displays().first(where: { $0.id == id }) else {
             session.didEnd()
+            onError?("錄影失敗:找不到要錄影的螢幕")
             return
         }
         begin(RecordingRegion.fullDisplay(display), frame: nil)
@@ -73,11 +75,12 @@ final class RecordingController {
             try? await Task.sleep(for: .milliseconds(200)) // menu dismissal, as for screenshots
             let displays = SCKEngine.displays()
             // An empty `frozen` map keeps the overlay on the live screen (DEC-6).
-            guard case .region(let rect) = await OverlayController.run(mode: .region, displays: displays),
-                  session.selectionEnded(selected: true) else {
+            let result = await OverlayController.run(mode: .region, displays: displays)
+            guard case .region(let rect) = result else {
                 _ = session.selectionEnded(selected: false)
                 return
             }
+            guard session.selectionEnded(selected: true) else { return }
             guard let target = RecordingRegion.target(for: rect, in: displays),
                   let display = displays.first(where: { $0.id == target.displayID }) else {
                 session.didEnd()
@@ -167,7 +170,7 @@ final class RecordingController {
 
     private func remove(_ id: Int) {
         guard let item = queue.remove(id) else { return }
-        exports.removeValue(forKey: id)?.cancel()
+        exports.removeValue(forKey: id)?.task.cancel()
         editors.removeValue(forKey: id)?.close()
         thumbnails[id] = nil
         try? FileManager.default.removeItem(at: item.fileURL)
@@ -197,7 +200,7 @@ final class RecordingController {
                                                           height: CGFloat(item.pixelHeight) / item.scale))
         editor.onSaveGIF = { [weak self] rate in self?.exportGIF(id, rate: rate) }
         editor.onSaveMP4 = { [weak self] in self?.saveMP4Copy(id) }
-        editor.onCancelExport = { [weak self] in self?.exports[id]?.cancel() }
+        editor.onCancelExport = { [weak self] in self?.exports[id]?.task.cancel() }
         editor.onClose = { [weak self] in self?.editorClosed(id) }
         editors[id] = editor
         editor.show()
@@ -206,7 +209,7 @@ final class RecordingController {
 
     private func editorClosed(_ id: Int) {
         editors[id] = nil
-        exports.removeValue(forKey: id)?.cancel()
+        exports.removeValue(forKey: id)?.task.cancel()
         queue.endEditing(id)
         onCardsChange?(nil)
     }
@@ -217,36 +220,52 @@ final class RecordingController {
         do { onSaved?(try copyToSaveFolder(item)) } catch { onError?("儲存失敗:\(error.localizedDescription)") }
     }
 
+    /// The GIF is written to a temporary file; its name in the save folder is picked only when it is
+    /// complete, so two exports finishing in the same second never collide (review W5).
     private func exportGIF(_ id: Int, rate: GIFFrameRate) {
         guard exports[id] == nil, let item = queue.item(id), let editor = editors[id] else { return }
-        let destination: URL
-        do { destination = try newFile(.gif) } catch { onError?("儲存失敗:\(error.localizedDescription)"); return }
         editor.setExportProgress(0)
         let (source, scale) = (item.fileURL, item.scale)
-        exports[id] = Task.detached(priority: .userInitiated) { [weak self] in
+        let temp = FileManager.default.temporaryDirectory.appendingPathComponent("S-Shot-\(UUID().uuidString).gif")
+        let token = UUID()
+        let task = Task.detached(priority: .userInitiated) { [weak self] in
             var failure: (any Error)?
             do {
-                try await GIFExporter.export(source, to: destination, rate: rate, scale: scale) { p in
-                    Task { @MainActor in self?.exportProgressed(id, p) }
+                try await GIFExporter.export(source, to: temp, rate: rate, scale: scale) { p in
+                    Task { @MainActor in self?.exportProgressed(id, token: token, p) }
                 }
             } catch {
                 failure = error
             }
             let cancelled = Task.isCancelled
-            await self?.exportEnded(id, destination: destination, failure: cancelled ? nil : failure, cancelled: cancelled)
+            await self?.exportEnded(id, token: token, file: temp, failure: failure, cancelled: cancelled)
         }
+        exports[id] = (token, task)
     }
 
-    private func exportProgressed(_ id: Int, _ value: Double) {
-        guard exports[id] != nil else { return } // late update after the export ended
+    private func exportProgressed(_ id: Int, token: UUID, _ value: Double) {
+        guard exports[id]?.token == token else { return } // late update after the export ended
         editors[id]?.setExportProgress(value)
     }
 
-    private func exportEnded(_ id: Int, destination: URL, failure: (any Error)?, cancelled: Bool) {
-        exports[id] = nil
-        editors[id]?.setExportProgress(nil)
-        if cancelled { return }
-        if let failure { onError?("GIF 轉檔失敗:\(failure.localizedDescription)"); return }
-        onSaved?(destination)
+    private func exportEnded(_ id: Int, token: UUID, file: URL, failure: (any Error)?, cancelled: Bool) {
+        if exports[id]?.token == token {
+            exports[id] = nil
+            editors[id]?.setExportProgress(nil)
+        }
+        // A cancel that raced a finished export leaves nothing behind either (review W7).
+        guard !cancelled, failure == nil else {
+            try? FileManager.default.removeItem(at: file)
+            if !cancelled, let failure { onError?("GIF 轉檔失敗:\(failure.localizedDescription)") }
+            return
+        }
+        do {
+            let destination = try newFile(.gif)
+            try FileManager.default.moveItem(at: file, to: destination)
+            onSaved?(destination)
+        } catch {
+            try? FileManager.default.removeItem(at: file)
+            onError?("儲存失敗:\(error.localizedDescription)")
+        }
     }
 }
