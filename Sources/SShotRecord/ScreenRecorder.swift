@@ -30,6 +30,8 @@ public final class ScreenRecorder {
 
     private var stream: SCStream?
     private var streamEvents: StreamEvents?
+    /// Which stream a stop callback belongs to, so a late one cannot end the next recording (review v3 W2).
+    private var streamToken: UUID?
     /// The segment being written; nil while paused.
     private var segment: (output: SCRecordingOutput, events: RecordingEvents)?
 
@@ -61,12 +63,17 @@ public final class ScreenRecorder {
         config.showMouseClicks = settings.showsClicks
         config.minimumFrameInterval = CMTime(value: 1, timescale: CMTimeScale(settings.frameRate.rawValue))
 
+        let token = UUID()
         let streamEvents = StreamEvents { [weak self] error in
-            Task { @MainActor in self?.onUnexpectedStop?(error) }
+            Task { @MainActor in
+                guard let self, self.streamToken == token else { return }
+                self.onUnexpectedStop?(error)
+            }
         }
         let stream = SCStream(filter: filter, configuration: config, delegate: streamEvents)
         self.stream = stream
         self.streamEvents = streamEvents
+        streamToken = token
         do {
             let events = try addSegment(to: url)
             try await stream.startCapture()
@@ -75,6 +82,7 @@ public final class ScreenRecorder {
             try? await stream.stopCapture()
             self.stream = nil
             self.streamEvents = nil
+            streamToken = nil
             segment = nil
             throw error
         }
@@ -83,8 +91,9 @@ public final class ScreenRecorder {
     /// Ends the current segment file; the stream keeps running.
     public func pause() async throws {
         guard let stream, let (output, events) = segment else { return }
-        segment = nil
+        // Cleared only once removed: if removal fails, stop() still waits for this file (review v3).
         try stream.removeRecordingOutput(output)
+        segment = nil
         try await Self.confirm(events, within: Self.finishTimeout) { try await $0.finished() }
     }
 
@@ -101,6 +110,7 @@ public final class ScreenRecorder {
         let events = segment?.events
         self.stream = nil
         streamEvents = nil
+        streamToken = nil
         segment = nil
         // Already stopped when the stream ended on its own; the file outcome below is what matters.
         try? await stream.stopCapture()

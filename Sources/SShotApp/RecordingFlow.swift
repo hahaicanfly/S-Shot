@@ -27,8 +27,13 @@ final class RecordingController {
     private let controls = RecordingControlBar()
     private var clock = RecordingClock()
     private var ticker: Task<Void, Never>?
-    /// The recording in progress; a new segment file starts after each pause (v3).
-    private var current: (segments: [URL], target: RecordingTarget, screen: NSScreen?)?
+    /// The recording in progress.
+    private var current: (target: RecordingTarget, screen: NSScreen?)?
+    /// Its segment files, one more after each resume (v3); a file is added only once its segment has
+    /// started, and read by `finish()` from the serial queue, after any pending resume.
+    private var segments: [URL] = []
+    /// A pause or resume is being applied; further presses wait for it (review v3 W4).
+    private var transitioning = false
     /// Pause, resume and stop run one after another, so a stop never joins a segment still being written.
     private var pending: Task<Void, Never>?
     private var thumbnails: [Int: CGImage] = [:]
@@ -122,7 +127,8 @@ final class RecordingController {
                 onError?("錄影失敗:\(error.localizedDescription)")
                 return
             }
-            current = ([file], target, screen)
+            current = (target, screen)
+            segments = [file]
             clock.start(at: Date())
             controls.setEnabled(true)
             startTicker()
@@ -135,6 +141,7 @@ final class RecordingController {
 
     /// The control bar's pause button and the menu item.
     func togglePause() {
+        guard !transitioning else { return }
         if session.isPaused { resumeRecording() } else { pauseRecording() }
     }
 
@@ -143,11 +150,11 @@ final class RecordingController {
         clock.pause(at: Date())
         refreshControls()
         onPausedChange?(true)
-        controls.setEnabled(false)
+        beginTransition()
         enqueue { [weak self] in
             guard let self else { return }
             do { try await self.recorder.pause() } catch { self.interrupted(error) }
-            self.controls.setEnabled(true)
+            self.endTransition()
         }
     }
 
@@ -157,13 +164,28 @@ final class RecordingController {
         refreshControls()
         onPausedChange?(false)
         let file = Self.temporaryFile()
-        current?.segments.append(file)
-        controls.setEnabled(false)
+        beginTransition()
         enqueue { [weak self] in
             guard let self else { return }
-            do { try await self.recorder.resume(to: file) } catch { self.interrupted(error) }
-            self.controls.setEnabled(true)
+            do {
+                try await self.recorder.resume(to: file)
+                self.segments.append(file)
+            } catch {
+                try? FileManager.default.removeItem(at: file)
+                self.interrupted(error)
+            }
+            self.endTransition()
         }
+    }
+
+    private func beginTransition() {
+        transitioning = true
+        controls.setEnabled(false)
+    }
+
+    private func endTransition() {
+        transitioning = false
+        if current != nil { controls.setEnabled(true) } // not after finish() hid the bar (review v3 W3)
     }
 
     /// The stream or a segment failed mid-recording: stop and keep what was recorded so far.
@@ -206,7 +228,7 @@ final class RecordingController {
         controls.hide()
         ticker?.cancel()
         ticker = nil
-        guard let (segments, target, screen) = current else {
+        guard let (target, screen) = current else {
             session.didEnd()
             onActiveChange?(false)
             return
@@ -221,21 +243,39 @@ final class RecordingController {
             // A stop that reports an error may still have left complete files: keep what reads back.
             var stopError: (any Error)?
             do { try await self.recorder.stop() } catch { stopError = error }
-            let parts = segments.filter { FileManager.default.fileExists(atPath: $0.path) }
+            let parts = self.segments
+            self.segments = []
             let file = Self.temporaryFile()
             do {
                 try await ClipJoiner.join(parts, to: file)
-                for part in parts { try? FileManager.default.removeItem(at: part) } // one part was moved
-                let info = try await ClipMedia.info(of: file)
-                let id = self.queue.add(file: file, recordedAt: Date(), duration: info.duration,
-                                        pixelWidth: info.pixelWidth, pixelHeight: info.pixelHeight, scale: target.scale)
-                self.thumbnails[id] = info.thumbnail
-                self.onCardsChange?(screen)
+                for part in parts { try? FileManager.default.removeItem(at: part) } // a single part was moved
+                try await self.addCard(file, scale: target.scale, screen: screen)
             } catch {
-                for f in parts + [file] { try? FileManager.default.removeItem(at: f) }
-                self.onError?("錄影失敗:\((stopError ?? error).localizedDescription)")
+                try? FileManager.default.removeItem(at: file)
+                // Never lose recorded segments to a failed join (review v3 Blocker): keep each readable one.
+                let readable = await ClipJoiner.readableSegments(parts)
+                for part in parts where !readable.contains(part) { try? FileManager.default.removeItem(at: part) }
+                var kept = 0
+                for part in readable {
+                    do {
+                        try await self.addCard(part, scale: target.scale, screen: screen)
+                        kept += 1
+                    } catch {
+                        try? FileManager.default.removeItem(at: part)
+                    }
+                }
+                let reason = (stopError ?? error).localizedDescription
+                self.onError?(kept > 0 ? "錄影片段無法合併,已分別保留為 \(kept) 張小卡:\(reason)" : "錄影失敗:\(reason)")
             }
         }
+    }
+
+    private func addCard(_ file: URL, scale: CGFloat, screen: NSScreen?) async throws {
+        let info = try await ClipMedia.info(of: file)
+        let id = queue.add(file: file, recordedAt: Date(), duration: info.duration,
+                           pixelWidth: info.pixelWidth, pixelHeight: info.pixelHeight, scale: scale)
+        thumbnails[id] = info.thumbnail
+        onCardsChange?(screen)
     }
 
     // MARK: Cards

@@ -42,6 +42,39 @@ final class ClipJoinerTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: clip.path))
     }
 
+    /// Review v3 Blocker: a segment cut short (resume timed out, stopped at once) must not cost the
+    /// good ones.
+    func testUnreadableSegmentsAreSkipped() async throws {
+        let dark = try await makeTestClip(in: dir, frames: [(0, 0x20)], until: 1, width: 64, height: 64)
+        let broken = dir.appendingPathComponent("broken.mp4")
+        try Data("not a movie".utf8).write(to: broken)
+        let empty = dir.appendingPathComponent("empty.mp4")
+        try Data().write(to: empty)
+        let bright = try await makeTestClip(in: dir, frames: [(0, 0xE0)], until: 1.5, width: 64, height: 64)
+        let out = dir.appendingPathComponent("joined.mp4")
+        try await ClipJoiner.join([dark, broken, empty, bright], to: out)
+        let duration = try await AVURLAsset(url: out).load(.duration).seconds
+        XCTAssertEqual(duration, 2.5, accuracy: 0.05)
+    }
+
+    func testOnlyUnreadableSegmentsIsAnError() async throws {
+        let broken = dir.appendingPathComponent("broken.mp4")
+        try Data("not a movie".utf8).write(to: broken)
+        do {
+            try await ClipJoiner.join([broken], to: dir.appendingPathComponent("none.mp4"))
+            XCTFail("expected an error")
+        } catch {}
+    }
+
+    func testReadableSegmentsFiltersOutBrokenFiles() async throws {
+        let good = try await makeTestClip(in: dir, seconds: 1, width: 64, height: 64)
+        let broken = dir.appendingPathComponent("broken.mp4")
+        try Data("x".utf8).write(to: broken)
+        let missing = dir.appendingPathComponent("missing.mp4")
+        let readable = await ClipJoiner.readableSegments([broken, good, missing])
+        XCTAssertEqual(readable, [good])
+    }
+
     func testNoSegmentsIsAnError() async {
         do {
             try await ClipJoiner.join([], to: dir.appendingPathComponent("none.mp4"))
