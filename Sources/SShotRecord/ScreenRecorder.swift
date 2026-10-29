@@ -13,9 +13,9 @@ public final class ScreenRecorder {
         case displayNotFound, timedOut, notRecording
         public var errorDescription: String? {
             switch self {
-            case .displayNotFound: "找不到要錄影的螢幕"
-            case .timedOut: "錄影沒有回應"
-            case .notRecording: "目前沒有在錄影"
+            case .displayNotFound: L10n.tr("error.recording.displayNotFound")
+            case .timedOut: L10n.tr("error.recording.timedOut")
+            case .notRecording: L10n.tr("error.recording.notRecording")
             }
         }
     }

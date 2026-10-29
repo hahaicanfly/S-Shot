@@ -1,1 +1,24 @@
 /* SShotRecord UI text (en). Keys must match the other language file; see LocalizationTests. */
+
+/* Recording editor window */
+"editor.saveGIF" = "Save as GIF";
+"editor.saveMP4" = "Save as MP4";
+"editor.cancel" = "Cancel";
+
+/* Recording control bar */
+"controls.pause" = "Pause";
+"controls.resume" = "Resume";
+"controls.stop" = "Stop";
+"controls.stop.tooltip" = "Stop recording and create a card";
+"controls.pause.tooltip" = "Pause recording (paused time is not recorded)";
+"controls.resume.tooltip" = "Resume recording";
+
+/* Errors */
+"error.gif.noVideo" = "The recording has no video";
+"error.gif.cannotCreateFile" = "Could not create the GIF file";
+"error.gif.cannotFinish" = "Could not write the GIF";
+"error.join.noSegments" = "The recording is empty";
+"error.join.cannotExport" = "Could not join the recording segments";
+"error.recording.displayNotFound" = "Could not find the display to record";
+"error.recording.timedOut" = "The recording did not respond";
+"error.recording.notRecording" = "Not currently recording";

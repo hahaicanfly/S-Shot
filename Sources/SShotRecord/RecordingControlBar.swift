@@ -11,8 +11,8 @@ public final class RecordingControlBar {
 
     private var panel: NSPanel?
     private let label = NSTextField(labelWithString: "● 00:00")
-    private let pauseButton = ClickThroughButton(title: "暫停", target: nil, action: nil)
-    private let stopButton = ClickThroughButton(title: "結束", target: nil, action: nil)
+    private let pauseButton = ClickThroughButton(title: L10n.tr("controls.pause"), target: nil, action: nil)
+    private let stopButton = ClickThroughButton(title: L10n.tr("controls.stop"), target: nil, action: nil)
 
     public init() {
         label.font = .monospacedDigitSystemFont(ofSize: 13, weight: .semibold)
@@ -28,7 +28,7 @@ public final class RecordingControlBar {
             b.imagePosition = .imageLeading
         }
         stopButton.contentTintColor = .systemRed
-        stopButton.toolTip = "結束錄影並產生小卡"
+        stopButton.toolTip = L10n.tr("controls.stop.tooltip")
     }
 
     /// `frame` in global top-left points (see `RecordingControlsLayout`).
@@ -66,9 +66,9 @@ public final class RecordingControlBar {
     public func update(label text: String, paused: Bool) {
         label.stringValue = text
         label.textColor = paused ? .secondaryLabelColor : .labelColor
-        pauseButton.title = paused ? "繼續" : "暫停"
+        pauseButton.title = L10n.tr(paused ? "controls.resume" : "controls.pause")
         pauseButton.image = NSImage(systemSymbolName: paused ? "play.fill" : "pause.fill", accessibilityDescription: nil)
-        pauseButton.toolTip = paused ? "繼續錄影" : "暫停錄影(暫停的時間不會錄進影片)"
+        pauseButton.toolTip = L10n.tr(paused ? "controls.resume.tooltip" : "controls.pause.tooltip")
     }
 
     /// Disabled while a pause or resume is being applied.

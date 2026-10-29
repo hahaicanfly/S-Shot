@@ -6,8 +6,8 @@ public enum ClipJoiner {
         case noSegments, cannotExport
         public var errorDescription: String? {
             switch self {
-            case .noSegments: "錄影沒有內容"
-            case .cannotExport: "無法合併錄影片段"
+            case .noSegments: L10n.tr("error.join.noSegments")
+            case .cannotExport: L10n.tr("error.join.cannotExport")
             }
         }
     }

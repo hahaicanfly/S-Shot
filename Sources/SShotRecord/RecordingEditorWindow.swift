@@ -14,10 +14,10 @@ public final class RecordingEditorWindow: NSObject, NSWindowDelegate {
     private let window: NSWindow
     private let player: AVPlayerView
     private let rates = NSSegmentedControl()
-    private let saveGIF = NSButton(title: "存成 GIF", target: nil, action: nil)
-    private let saveMP4 = NSButton(title: "存成 MP4", target: nil, action: nil)
+    private let saveGIF = NSButton(title: L10n.tr("editor.saveGIF"), target: nil, action: nil)
+    private let saveMP4 = NSButton(title: L10n.tr("editor.saveMP4"), target: nil, action: nil)
     private let progress = NSProgressIndicator()
-    private let cancel = NSButton(title: "取消", target: nil, action: nil)
+    private let cancel = NSButton(title: L10n.tr("editor.cancel"), target: nil, action: nil)
 
     public var selectedRate: GIFFrameRate { GIFFrameRate.allCases[max(0, rates.selectedSegment)] }
 

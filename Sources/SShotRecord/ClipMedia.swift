@@ -32,9 +32,9 @@ public enum GIFExporter {
         case noVideo, cannotCreateFile, cannotFinish
         public var errorDescription: String? {
             switch self {
-            case .noVideo: "錄影檔沒有影像"
-            case .cannotCreateFile: "無法建立 GIF 檔"
-            case .cannotFinish: "GIF 寫入失敗"
+            case .noVideo: L10n.tr("error.gif.noVideo")
+            case .cannotCreateFile: L10n.tr("error.gif.cannotCreateFile")
+            case .cannotFinish: L10n.tr("error.gif.cannotFinish")
             }
         }
     }
