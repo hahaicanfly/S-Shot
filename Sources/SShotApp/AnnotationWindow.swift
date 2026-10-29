@@ -384,7 +384,7 @@ final class AnnotationWindowController: NSObject, NSWindowDelegate, NSTextFieldD
         zoomLabel.textColor = .secondaryLabelColor
         zoomLabel.alignment = .right
         zoomLabel.widthAnchor.constraint(equalToConstant: 40).isActive = true
-        let fitButton = statusButton("適合視窗", #selector(zoomToFitAction))
+        let fitButton = statusButton(L10n.tr("annotator.fitWindow"), #selector(zoomToFitAction))
         let actualButton = statusButton("100%", #selector(actualSizeAction))
         let spacer = NSView()
         spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
@@ -718,7 +718,7 @@ final class AnnotationWindowController: NSObject, NSWindowDelegate, NSTextFieldD
         field.isBordered = true
         field.drawsBackground = false
         field.focusRingType = .none
-        field.placeholderString = "輸入文字,Enter 完成"
+        field.placeholderString = L10n.tr("annotator.textPlaceholder")
         field.delegate = self
         field.frame = CGRect(origin: canvas.viewPoint(imagePoint), size: CGSize(width: 240, height: fontSize * 1.5))
         canvas.addSubview(field)
@@ -783,12 +783,12 @@ final class AnnotationWindowController: NSObject, NSWindowDelegate, NSTextFieldD
             }
             do {
                 let text = OCRText.joined(try await recognizer.recognize(region))
-                guard !text.isEmpty else { return HUD.shared.show("未辨識到文字") }
+                guard !text.isEmpty else { return HUD.shared.show(L10n.tr("ocr.noText")) }
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(text, forType: .string)
-                HUD.shared.show("已複製 \(text.split(separator: "\n").count) 行文字到剪貼簿", kind: .success)
+                HUD.shared.show(L10n.plural("ocr.copied", text.split(separator: "\n").count), kind: .success)
             } catch {
-                HUD.shared.show("文字辨識失敗:\(error.localizedDescription)", kind: .failure)
+                HUD.shared.show(L10n.tr("ocr.failed", error.localizedDescription), kind: .failure)
             }
         }
     }

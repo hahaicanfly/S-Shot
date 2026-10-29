@@ -331,7 +331,7 @@ final class HintBar: NSView {
     private let button: FirstMouseButton
 
     init(target: AnyObject, action: Selector) {
-        button = FirstMouseButton(title: "截取", image: NSImage(systemSymbolName: "checkmark", accessibilityDescription: nil)!,
+        button = FirstMouseButton(title: L10n.tr("overlay.capture"), image: NSImage(systemSymbolName: "checkmark", accessibilityDescription: nil)!,
                                   target: target, action: action)
         super.init(frame: .zero)
         label.font = .systemFont(ofSize: 13, weight: .medium)

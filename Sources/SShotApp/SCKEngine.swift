@@ -129,7 +129,7 @@ final class SCKEngine: CaptureEngine, Sendable {
 
 /// Writes the finished image to the system pasteboard as PNG (full pixel size).
 final class SystemClipboard: Clipboard {
-    struct WriteFailed: LocalizedError { var errorDescription: String? { "無法寫入剪貼簿" } }
+    struct WriteFailed: LocalizedError { var errorDescription: String? { L10n.tr("error.clipboardWrite") } }
     /// Pasteboard change count right after our last write; nil when we don't own the contents.
     private var ownedChangeCount: Int?
 

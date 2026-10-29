@@ -17,16 +17,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let cards = CardStackController()
     private var capturing = false
     private var captureItems: [CaptureMode: NSMenuItem] = [:]
-    private let delayedItem = NSMenuItem(title: "延時截圖", action: nil, keyEquivalent: "")
+    private let delayedItem = NSMenuItem(title: L10n.tr("menu.delayedCapture"), action: nil, keyEquivalent: "")
     /// Seconds for "delayed capture"; not persisted, so every launch starts at the default.
     private var delay = CaptureMenu.defaultDelay
     /// Screen recording lives in its own flow (F-013 DEC-4); its cards join this stack.
     private let recordingStore = RecordingSettingsStore()
     private lazy var recording = RecordingController(settings: { [store] in store.load() },
                                                      recordingSettings: { [recordingStore] in recordingStore.load() })
-    private let recordRegionItem = NSMenuItem(title: "錄製區域", action: nil, keyEquivalent: "")
-    private let recordFullScreenItem = NSMenuItem(title: "錄製全螢幕", action: nil, keyEquivalent: "")
-    private let pauseRecordingItem = NSMenuItem(title: "暫停錄影", action: nil, keyEquivalent: "")
+    private let recordRegionItem = NSMenuItem(title: L10n.tr("menu.record.region"), action: nil, keyEquivalent: "")
+    private let recordFullScreenItem = NSMenuItem(title: L10n.tr("menu.record.fullScreen"), action: nil, keyEquivalent: "")
+    private let pauseRecordingItem = NSMenuItem(title: L10n.tr("menu.record.pause"), action: nil, keyEquivalent: "")
     private lazy var coordinator = CaptureCoordinator(
         engine: SCKEngine(includeWindowShadow: { SettingsStore().load().includeWindowShadow }), clipboard: SystemClipboard(), saver: ScreenshotSaver(), settings: { [store] in store.load() })
 
@@ -37,8 +37,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         statusItem.menu = buildMenu()
         HotkeyManager.shared.handler = { [weak self] mode in self?.startCapture(mode) }
         HotkeyManager.shared.onFailure = { [weak self] failed in
-            let names = failed.map { Self.modeName($0) }.joined(separator: "、")
-            self?.showError("快捷鍵註冊失敗:\(names)。可能已被其他 App 或系統佔用,請到「設定」更換。")
+            let names = failed.map { Self.modeName($0) }.joined(separator: L10n.tr("list.joiner"))
+            self?.showError(L10n.tr("error.hotkeyRegistration", names))
         }
         HotkeyManager.shared.apply(store.load().hotkeys)
         refreshShortcuts(store.load().hotkeys)
@@ -74,15 +74,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         recordFullScreenItem.image = Self.menuImage("menubar.dock.rectangle")
         menu.addItem(recordFullScreenItem)
         menu.addItem(.separator())
-        let recents = NSMenuItem(title: "最近截圖", action: nil, keyEquivalent: "")
+        let recents = NSMenuItem(title: L10n.tr("menu.recents"), action: nil, keyEquivalent: "")
         recents.image = Self.menuImage("clock.arrow.circlepath")
         recentsMenu.delegate = self
         recents.submenu = recentsMenu
         menu.addItem(recents)
         menu.addItem(.separator())
-        menu.addItem(withTitle: "設定…", action: #selector(openSettings), keyEquivalent: ",").image = Self.menuImage("gearshape")
+        menu.addItem(withTitle: L10n.tr("menu.settings"), action: #selector(openSettings), keyEquivalent: ",").image = Self.menuImage("gearshape")
         menu.addItem(.separator())
-        menu.addItem(withTitle: "結束 S-Shot", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q").image = Self.menuImage("power")
+        menu.addItem(withTitle: L10n.tr("menu.quit"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q").image = Self.menuImage("power")
         menu.items.forEach { $0.target = $0.action == #selector(NSApplication.terminate(_:)) ? NSApp : self }
         return menu
     }
@@ -121,7 +121,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         recentsStore.save(recents)
         menu.removeAllItems()
         if recents.urls.isEmpty {
-            let empty = NSMenuItem(title: "(無)", action: nil, keyEquivalent: "")
+            let empty = NSMenuItem(title: L10n.tr("menu.recents.empty"), action: nil, keyEquivalent: "")
             empty.isEnabled = false
             menu.addItem(empty)
         }
@@ -169,7 +169,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func updateDelayTitle() {
-        delayedItem.title = "延時截圖(\(CaptureMenu.delayLabel(delay)))"
+        delayedItem.title = L10n.tr("menu.delayedCapture.withDelay", CaptureMenu.delayLabel(delay))
     }
 
     @objc private func delayedCapture(_ item: NSMenuItem) {
@@ -192,15 +192,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func restoreStatusIcon() {
         let active = recording.isActive
         statusItem.button?.image = NSImage(systemSymbolName: active ? "stop.circle.fill" : "camera.viewfinder",
-                                           accessibilityDescription: active ? "S-Shot 錄影中" : "S-Shot")
+                                           accessibilityDescription: active ? L10n.tr("status.accessibility.recording") : "S-Shot")
         statusItem.button?.contentTintColor = active ? .systemRed : nil
     }
 
     private static func modeName(_ mode: CaptureMode) -> String {
         switch mode {
-        case .region: "區域截圖"
-        case .fullScreen: "全螢幕截圖"
-        case .window: "視窗截圖"
+        case .region: L10n.tr("mode.region")
+        case .fullScreen: L10n.tr("mode.fullScreen")
+        case .window: L10n.tr("mode.window")
         }
     }
 
@@ -238,7 +238,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 _ = CGRequestScreenCaptureAccess()
                 showPermissionAlert()
             } catch {
-                showError("截圖失敗:\(error.localizedDescription)")
+                showError(L10n.tr("error.captureFailed", error.localizedDescription))
             }
         }
     }
@@ -249,7 +249,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             didOutput(try coordinator.makeOutputSession(image: captured.image, scale: captured.scale).complete(annotations: []))
             return true
         } catch {
-            showError("輸出失敗,已保留為預覽卡片以便重試:\(error.localizedDescription)")
+            showError(L10n.tr("error.outputFailedKept", error.localizedDescription))
             return false
         }
     }
@@ -260,7 +260,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func addCard(_ captured: CapturedImage) {
         queue.add(captured)
         do { try coordinator.copy(captured) } catch {
-            HUD.shared.show("複製到剪貼簿失敗:\(error.localizedDescription)", kind: .failure)
+            HUD.shared.show(L10n.tr("error.copyFailed", error.localizedDescription), kind: .failure)
         }
         refreshCards(on: SCKEngine.screenUnderMouse())
     }
@@ -311,7 +311,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 refreshCards()
                 recordingSaved(url)
             } catch {
-                HUD.shared.show("儲存失敗:\(error.localizedDescription)", kind: .failure)
+                HUD.shared.show(L10n.tr("error.saveFailed", error.localizedDescription), kind: .failure)
             }
         }
     }
@@ -342,7 +342,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             refreshCards()
             didOutput(OutputResult(savedURL: url, copied: false))
         } catch {
-            HUD.shared.show("儲存失敗:\(error.localizedDescription)", kind: .failure)
+            HUD.shared.show(L10n.tr("error.saveFailed", error.localizedDescription), kind: .failure)
         }
     }
 
@@ -389,7 +389,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                                               unsaved: batch.count - saved.count, hasRecordings: !clipIDs.isEmpty,
                                               error: failure)
         guard !saved.isEmpty else { return HUD.shared.show(content) }
-        HUD.shared.show(content, actionTitle: "在 Finder 中顯示", duration: .seconds(5)) {
+        HUD.shared.show(content, actionTitle: L10n.tr("hud.showInFinder"), duration: .seconds(5)) {
             NSWorkspace.shared.activateFileViewerSelecting(saved)
         }
     }
@@ -419,7 +419,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 self.queue.remove(id)
                 return true
             } catch {
-                self.showError("輸出失敗(視窗保留,重試只會補做失敗的步驟):\(error.localizedDescription)")
+                self.showError(L10n.tr("error.outputFailedWindowKept", error.localizedDescription))
                 return false
             }
         }
@@ -449,7 +449,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         if recording.isActive {
-            showError("正在錄影,請先停止錄影再結束 S-Shot。")
+            showError(L10n.tr("error.recordingBlocksQuit"))
             return .terminateCancel
         }
         guard let prompt = MixedCards.quitPrompt(shots: queue.count, clips: recording.queue.count) else { return .terminateNow }
@@ -477,7 +477,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 editors[item.id]?.dismiss()
             } catch {
                 refreshCards()
-                showError("儲存失敗,已取消結束:\(error.localizedDescription)")
+                showError(L10n.tr("error.saveFailedQuitCancelled", error.localizedDescription))
                 return false
             }
         }
@@ -487,7 +487,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 addRecent(try recording.save(item.id))
             } catch {
                 refreshCards()
-                showError("儲存失敗,已取消結束:\(error.localizedDescription)")
+                showError(L10n.tr("error.saveFailedQuitCancelled", error.localizedDescription))
                 return false
             }
         }
@@ -525,7 +525,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func recordingHotkeyUnavailable() {
         let keys = recordingStore.load().hotkey?.displayString ?? ""
-        HUD.shared.show("錄影快捷鍵 \(keys) 已被其他 App 或截圖快捷鍵佔用,請到「設定」更換,或從選單開始錄影",
+        HUD.shared.show(L10n.tr("hud.recordingHotkeyUnavailable", keys),
                         kind: .failure, duration: .seconds(6))
     }
 
@@ -540,7 +540,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func pauseRecordingFromMenu() { recording.togglePause() }
 
     private func showRecordingPaused(_ paused: Bool) {
-        pauseRecordingItem.title = paused ? "繼續錄影" : "暫停錄影"
+        pauseRecordingItem.title = L10n.tr(paused ? "menu.record.resume" : "menu.record.pause")
         pauseRecordingItem.image = Self.menuImage(paused ? "play.circle" : "pause.circle")
     }
 
@@ -553,7 +553,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// While recording the menu-bar icon turns into a red stop sign and the first item stops it.
     private func showRecording(_ active: Bool) {
         if statusItem.button?.title.isEmpty ?? true { restoreStatusIcon() } // a countdown keeps its number
-        recordRegionItem.title = active ? "停止錄影" : "錄製區域"
+        recordRegionItem.title = L10n.tr(active ? "menu.record.stop" : "menu.record.region")
         recordRegionItem.image = Self.menuImage(active ? "stop.circle" : "record.circle")
         recordFullScreenItem.isHidden = active
         pauseRecordingItem.isHidden = !active
@@ -562,15 +562,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func recordingSaved(_ url: URL) {
         addRecent(url)
-        HUD.shared.show(HUDContent(kind: .success, message: "已儲存", detail: url.lastPathComponent),
-                        actionTitle: "在 Finder 中顯示", duration: .seconds(5)) {
+        HUD.shared.show(HUDContent(kind: .success, message: L10n.tr("hud.saved"), detail: url.lastPathComponent),
+                        actionTitle: L10n.tr("hud.showInFinder"), duration: .seconds(5)) {
             NSWorkspace.shared.activateFileViewerSelecting([url])
         }
     }
 
     private func syncPreview(_ preview: PreviewClipboard, _ annotations: [Annotation]) {
         do { try preview.update(annotations: annotations) } catch {
-            HUD.shared.show("複製到剪貼簿失敗:\(error.localizedDescription)", kind: .failure)
+            HUD.shared.show(L10n.tr("error.copyFailed", error.localizedDescription), kind: .failure)
         }
     }
 
@@ -581,7 +581,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             return
         }
         addRecent(url)
-        HUD.shared.show(HUDContent.output(result), actionTitle: "在 Finder 中顯示", duration: .seconds(5)) {
+        HUD.shared.show(HUDContent.output(result), actionTitle: L10n.tr("hud.showInFinder"), duration: .seconds(5)) {
             NSWorkspace.shared.activateFileViewerSelecting([url])
         }
     }
@@ -597,11 +597,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func showPermissionAlert() {
         NSApp.activate(ignoringOtherApps: true)
         let a = NSAlert()
-        a.messageText = "需要「螢幕錄製」權限"
-        a.informativeText = "請在 系統設定 > 隱私權與安全性 > 螢幕錄製 中允許 S-Shot。授權後 S-Shot 會自動偵測;若授權後仍無法截圖,請按「重新啟動 S-Shot」。"
-        a.addButton(withTitle: "開啟系統設定")
-        a.addButton(withTitle: "重新啟動 S-Shot")
-        a.addButton(withTitle: "稍後")
+        a.messageText = L10n.tr("permission.title")
+        a.informativeText = L10n.tr("permission.body")
+        a.addButton(withTitle: L10n.tr("permission.openSettings"))
+        a.addButton(withTitle: L10n.tr("permission.restart"))
+        a.addButton(withTitle: L10n.tr("permission.later"))
         switch a.runModal() {
         case .alertFirstButtonReturn:
             if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture") {
@@ -621,9 +621,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         permissionWatch = Task { @MainActor in
             let granted = await PermissionWatcher(probe: { CGPreflightScreenCaptureAccess() }).waitForGrant()
             if granted {
-                HUD.shared.show("螢幕錄製權限已生效,可以開始截圖", kind: .success)
+                HUD.shared.show(L10n.tr("permission.granted"), kind: .success)
             } else if !Task.isCancelled {
-                HUD.shared.show("尚未偵測到權限;若已授權,請重新啟動 S-Shot", actionTitle: "重新啟動", duration: .seconds(8)) {
+                HUD.shared.show(L10n.tr("permission.notDetected"), actionTitle: L10n.tr("hud.restart"), duration: .seconds(8)) {
                     self.relaunch()
                 }
             }
@@ -639,7 +639,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             try p.run()
             NSApp.terminate(nil)
         } catch {
-            showError("無法重新啟動:\(error.localizedDescription)")
+            showError(L10n.tr("error.restartFailed", error.localizedDescription))
         }
     }
 

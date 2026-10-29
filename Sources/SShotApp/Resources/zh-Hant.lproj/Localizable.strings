@@ -48,3 +48,84 @@
 "hotkey.warning.system" = "可能與 macOS 系統截圖快捷鍵衝突";
 "hotkey.showSystemWarnings" = "顯示 macOS 系統快捷鍵衝突提示";
 "hotkey.restoreDefaults" = "恢復預設快捷鍵";
+
+/* Menu bar menu */
+"menu.delayedCapture" = "延時截圖";
+"menu.delayedCapture.withDelay" = "延時截圖(%@)";
+"menu.record.region" = "錄製區域";
+"menu.record.fullScreen" = "錄製全螢幕";
+"menu.record.pause" = "暫停錄影";
+"menu.record.resume" = "繼續錄影";
+"menu.record.stop" = "停止錄影";
+"menu.recents" = "最近截圖";
+"menu.recents.empty" = "(無)";
+"menu.settings" = "設定…";
+"menu.quit" = "結束 S-Shot";
+"status.accessibility.recording" = "S-Shot 錄影中";
+"list.joiner" = "、";
+"mode.region" = "區域截圖";
+"mode.fullScreen" = "全螢幕截圖";
+"mode.window" = "視窗截圖";
+
+/* Errors and HUD messages */
+"error.hotkeyRegistration" = "快捷鍵註冊失敗:%@。可能已被其他 App 或系統佔用,請到「設定」更換。";
+"error.captureFailed" = "截圖失敗:%@";
+"error.outputFailedKept" = "輸出失敗,已保留為預覽卡片以便重試:%@";
+"error.outputFailedWindowKept" = "輸出失敗(視窗保留,重試只會補做失敗的步驟):%@";
+"error.copyFailed" = "複製到剪貼簿失敗:%@";
+"error.saveFailed" = "儲存失敗:%@";
+"error.saveFailedQuitCancelled" = "儲存失敗,已取消結束:%@";
+"error.recordingBlocksQuit" = "正在錄影,請先停止錄影再結束 S-Shot。";
+"error.restartFailed" = "無法重新啟動:%@";
+"error.clipboardWrite" = "無法寫入剪貼簿";
+"hud.saved" = "已儲存";
+"hud.showInFinder" = "在 Finder 中顯示";
+"hud.restart" = "重新啟動";
+"hud.recordingHotkeyUnavailable" = "錄影快捷鍵 %@ 已被其他 App 或截圖快捷鍵佔用,請到「設定」更換,或從選單開始錄影";
+
+/* Screen Recording permission */
+"permission.title" = "需要「螢幕錄製」權限";
+"permission.body" = "請在 系統設定 > 隱私權與安全性 > 螢幕錄製 中允許 S-Shot。授權後 S-Shot 會自動偵測;若授權後仍無法截圖,請按「重新啟動 S-Shot」。";
+"permission.openSettings" = "開啟系統設定";
+"permission.restart" = "重新啟動 S-Shot";
+"permission.later" = "稍後";
+"permission.granted" = "螢幕錄製權限已生效,可以開始截圖";
+"permission.notDetected" = "尚未偵測到權限;若已授權,請重新啟動 S-Shot";
+
+/* Recording flow */
+"error.recording.noDisplay" = "錄影失敗:找不到要錄影的螢幕";
+"error.recording.failed" = "錄影失敗:%@";
+"error.recording.interrupted" = "錄影中斷:%@";
+"error.recording.joinFailedKept.one" = "錄影片段無法合併,已分別保留為 %ld 張小卡:%@";
+"error.recording.joinFailedKept.other" = "錄影片段無法合併,已分別保留為 %ld 張小卡:%@";
+"error.gif.failed" = "GIF 轉檔失敗:%@";
+"editor.title" = "錄影 %@";
+
+/* Selection overlay and annotation window */
+"overlay.capture" = "截取";
+"annotator.fitWindow" = "適合視窗";
+"annotator.textPlaceholder" = "輸入文字,Enter 完成";
+"ocr.noText" = "未辨識到文字";
+"ocr.copied.one" = "已複製 %ld 行文字到剪貼簿";
+"ocr.copied.other" = "已複製 %ld 行文字到剪貼簿";
+"ocr.failed" = "文字辨識失敗:%@";
+
+/* Preview cards */
+"cards.badge.editing" = "✎ 編輯中";
+"cards.goToWindow" = "前往視窗";
+"cards.tooltip.save" = "儲存到存檔資料夾";
+"cards.tooltip.edit.screenshot" = "編輯這張截圖";
+"cards.tooltip.edit.recording" = "編輯這段錄影";
+"cards.tooltip.discard.screenshot" = "捨棄這張截圖";
+"cards.tooltip.discard.recording" = "捨棄這段錄影";
+"cards.tooltip.saveAll" = "儲存所有未在編輯中的截圖";
+"cards.tooltip.discardAll" = "捨棄所有未在編輯中的截圖(需再按一次確認)";
+"cards.accessibility.discard" = "捨棄";
+"cards.accessibility.edit" = "編輯";
+"cards.accessibility.save" = "儲存";
+"cards.accessibility.goToAnnotation" = "前往標註視窗";
+"cards.accessibility.goToRecordingEditor" = "前往錄影編輯視窗";
+"cards.accessibility.screenshot" = "截圖預覽";
+"cards.accessibility.screenshotEditing" = "截圖預覽(編輯中)";
+"cards.accessibility.recording" = "錄影預覽";
+"cards.accessibility.recordingEditing" = "錄影預覽(編輯中)";

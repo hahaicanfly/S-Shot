@@ -269,7 +269,7 @@ final class CardView: NSView {
     private let editButton = FirstMouseButton(title: "Edit", target: nil, action: nil)
     private let saveButton = FirstMouseButton(title: "Save", target: nil, action: nil)
     private let closeButton = FirstMouseButton(title: "", target: nil, action: nil)
-    private let editingBadge = NSTextField(labelWithString: "✎ 編輯中")
+    private let editingBadge = NSTextField(labelWithString: L10n.tr("cards.badge.editing"))
     private let durationBadge = NSTextField(labelWithString: "")
     private let infoLabel = NSTextField(labelWithString: "")
     private var hovering = false
@@ -303,15 +303,15 @@ final class CardView: NSView {
         }
         editButton.bezelColor = .controlAccentColor
         editButton.contentTintColor = .white
-        editButton.toolTip = "編輯這張截圖"
-        saveButton.toolTip = "儲存到存檔資料夾"
-        closeButton.image = NSImage(systemSymbolName: "xmark.circle.fill", accessibilityDescription: "捨棄")
+        editButton.toolTip = L10n.tr("cards.tooltip.edit.screenshot")
+        saveButton.toolTip = L10n.tr("cards.tooltip.save")
+        closeButton.image = NSImage(systemSymbolName: "xmark.circle.fill", accessibilityDescription: L10n.tr("cards.accessibility.discard"))
         closeButton.isBordered = false
         closeButton.contentTintColor = .white
-        closeButton.toolTip = "捨棄這張截圖"
-        closeButton.setAccessibilityLabel("捨棄")
-        editButton.setAccessibilityLabel("編輯")
-        saveButton.setAccessibilityLabel("儲存")
+        closeButton.toolTip = L10n.tr("cards.tooltip.discard.screenshot")
+        closeButton.setAccessibilityLabel(L10n.tr("cards.accessibility.discard"))
+        editButton.setAccessibilityLabel(L10n.tr("cards.accessibility.edit"))
+        saveButton.setAccessibilityLabel(L10n.tr("cards.accessibility.save"))
         closeButton.isHidden = true
 
         editingBadge.font = .systemFont(ofSize: 11, weight: .semibold)
@@ -376,14 +376,17 @@ final class CardView: NSView {
         infoLabel.stringValue = model.info
         durationBadge.stringValue = model.duration.map { "▶ \($0)" } ?? ""
         durationBadge.isHidden = model.duration == nil
-        let kind = model.duration == nil ? "截圖" : "錄影"
-        editButton.title = model.isEditing ? "前往視窗" : "Edit"
-        editButton.setAccessibilityLabel(model.isEditing ? (model.duration == nil ? "前往標註視窗" : "前往錄影編輯視窗") : "編輯")
-        editButton.toolTip = "編輯這\(model.duration == nil ? "張" : "段")\(kind)"
-        closeButton.toolTip = "捨棄這\(model.duration == nil ? "張" : "段")\(kind)"
+        let isShot = model.duration == nil
+        editButton.title = model.isEditing ? L10n.tr("cards.goToWindow") : "Edit"
+        editButton.setAccessibilityLabel(model.isEditing
+            ? L10n.tr(isShot ? "cards.accessibility.goToAnnotation" : "cards.accessibility.goToRecordingEditor")
+            : L10n.tr("cards.accessibility.edit"))
+        editButton.toolTip = L10n.tr(isShot ? "cards.tooltip.edit.screenshot" : "cards.tooltip.edit.recording")
+        closeButton.toolTip = L10n.tr(isShot ? "cards.tooltip.discard.screenshot" : "cards.tooltip.discard.recording")
         saveButton.isEnabled = !model.isEditing
         closeButton.isEnabled = !model.isEditing
-        setAccessibilityLabel(model.isEditing ? "\(kind)預覽(編輯中)" : "\(kind)預覽")
+        setAccessibilityLabel(L10n.tr(isShot ? (model.isEditing ? "cards.accessibility.screenshotEditing" : "cards.accessibility.screenshot")
+                                             : (model.isEditing ? "cards.accessibility.recordingEditing" : "cards.accessibility.recording")))
         needsLayout = true
     }
 
@@ -432,8 +435,8 @@ final class BatchHeaderView: NSView {
         addSubview(backdrop)
         saveButton.target = self; saveButton.action = #selector(saveAll)
         discardButton.target = self; discardButton.action = #selector(discardAll)
-        saveButton.toolTip = "儲存所有未在編輯中的截圖"
-        discardButton.toolTip = "捨棄所有未在編輯中的截圖(需再按一次確認)"
+        saveButton.toolTip = L10n.tr("cards.tooltip.saveAll")
+        discardButton.toolTip = L10n.tr("cards.tooltip.discardAll")
         for b in [saveButton, discardButton] {
             b.bezelStyle = .rounded
             b.controlSize = .small

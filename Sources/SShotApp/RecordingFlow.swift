@@ -74,7 +74,7 @@ final class RecordingController {
         let id = SCKEngine.displayID(of: screen)
         guard let display = SCKEngine.displays().first(where: { $0.id == id }) else {
             session.didEnd()
-            onError?("錄影失敗:找不到要錄影的螢幕")
+            onError?(L10n.tr("error.recording.noDisplay"))
             return
         }
         begin(RecordingRegion.fullDisplay(display), frame: nil)
@@ -124,7 +124,7 @@ final class RecordingController {
                 controls.hide()
                 session.didEnd()
                 try? FileManager.default.removeItem(at: file)
-                onError?("錄影失敗:\(error.localizedDescription)")
+                onError?(L10n.tr("error.recording.failed", error.localizedDescription))
                 return
             }
             current = (target, screen)
@@ -192,7 +192,7 @@ final class RecordingController {
     private func interrupted(_ error: any Error) {
         guard session.phase == .recording || session.phase == .paused else { return }
         _ = session.toggle()
-        onError?("錄影中斷:\(error.localizedDescription)")
+        onError?(L10n.tr("error.recording.interrupted", error.localizedDescription))
         finish()
     }
 
@@ -266,7 +266,7 @@ final class RecordingController {
                     }
                 }
                 let reason = (stopError ?? error).localizedDescription
-                self.onError?(kept > 0 ? "錄影片段無法合併,已分別保留為 \(kept) 張小卡:\(reason)" : "錄影失敗:\(reason)")
+                self.onError?(kept > 0 ? L10n.plural("error.recording.joinFailedKept", kept, reason) : L10n.tr("error.recording.failed", reason))
             }
         }
     }
@@ -337,7 +337,7 @@ final class RecordingController {
     func edit(_ id: Int) {
         if let editor = editors[id] { return editor.focus() }
         guard let item = queue.item(id), queue.beginEditing(id) else { return }
-        let editor = RecordingEditorWindow(clip: item.fileURL, title: "錄影 \(item.infoText())",
+        let editor = RecordingEditorWindow(clip: item.fileURL, title: L10n.tr("editor.title", item.infoText()),
                                            aspect: CGSize(width: CGFloat(item.pixelWidth) / item.scale,
                                                           height: CGFloat(item.pixelHeight) / item.scale),
                                            initialRate: recordingSettings().gifRate)
@@ -360,7 +360,7 @@ final class RecordingController {
     /// DEC-9: saving from the editor keeps the card for another format.
     private func saveMP4Copy(_ id: Int) {
         guard let item = queue.item(id) else { return }
-        do { onSaved?(try copyToSaveFolder(item)) } catch { onError?("儲存失敗:\(error.localizedDescription)") }
+        do { onSaved?(try copyToSaveFolder(item)) } catch { onError?(L10n.tr("error.saveFailed", error.localizedDescription)) }
     }
 
     /// The GIF is written to a temporary file; its name in the save folder is picked only when it is
@@ -400,7 +400,7 @@ final class RecordingController {
         // A cancel that raced a finished export leaves nothing behind either (review W7).
         guard !cancelled, failure == nil else {
             try? FileManager.default.removeItem(at: file)
-            if !cancelled, let failure { onError?("GIF 轉檔失敗:\(failure.localizedDescription)") }
+            if !cancelled, let failure { onError?(L10n.tr("error.gif.failed", failure.localizedDescription)) }
             return
         }
         do {
@@ -409,7 +409,7 @@ final class RecordingController {
             onSaved?(destination)
         } catch {
             try? FileManager.default.removeItem(at: file)
-            onError?("儲存失敗:\(error.localizedDescription)")
+            onError?(L10n.tr("error.saveFailed", error.localizedDescription))
         }
     }
 }

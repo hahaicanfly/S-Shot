@@ -48,3 +48,84 @@
 "hotkey.warning.system" = "May conflict with a macOS screenshot shortcut";
 "hotkey.showSystemWarnings" = "Warn about macOS shortcut conflicts";
 "hotkey.restoreDefaults" = "Restore Default Shortcuts";
+
+/* Menu bar menu */
+"menu.delayedCapture" = "Delayed Capture";
+"menu.delayedCapture.withDelay" = "Delayed Capture (%@)";
+"menu.record.region" = "Record Region";
+"menu.record.fullScreen" = "Record Full Screen";
+"menu.record.pause" = "Pause Recording";
+"menu.record.resume" = "Resume Recording";
+"menu.record.stop" = "Stop Recording";
+"menu.recents" = "Recent Screenshots";
+"menu.recents.empty" = "(None)";
+"menu.settings" = "Settings…";
+"menu.quit" = "Quit S-Shot";
+"status.accessibility.recording" = "S-Shot, recording";
+"list.joiner" = ", ";
+"mode.region" = "Region capture";
+"mode.fullScreen" = "Full screen capture";
+"mode.window" = "Window capture";
+
+/* Errors and HUD messages */
+"error.hotkeyRegistration" = "Could not register shortcuts: %@. They may already be used by another app or macOS. Choose different ones in Settings.";
+"error.captureFailed" = "Screenshot failed: %@";
+"error.outputFailedKept" = "Output failed. Kept as a preview card so you can retry: %@";
+"error.outputFailedWindowKept" = "Output failed (the window is kept; retrying only redoes the failed steps): %@";
+"error.copyFailed" = "Could not copy to clipboard: %@";
+"error.saveFailed" = "Save failed: %@";
+"error.saveFailedQuitCancelled" = "Save failed, quit cancelled: %@";
+"error.recordingBlocksQuit" = "A recording is in progress. Stop recording before quitting S-Shot.";
+"error.restartFailed" = "Could not restart: %@";
+"error.clipboardWrite" = "Could not write to the clipboard";
+"hud.saved" = "Saved";
+"hud.showInFinder" = "Show in Finder";
+"hud.restart" = "Restart";
+"hud.recordingHotkeyUnavailable" = "The recording shortcut %@ is already used by another app or a screenshot shortcut. Choose a different one in Settings, or start recording from the menu.";
+
+/* Screen Recording permission */
+"permission.title" = "Screen Recording permission required";
+"permission.body" = "Allow S-Shot in System Settings > Privacy & Security > Screen Recording. S-Shot detects the permission automatically. If capture still fails after you allow it, click \"Restart S-Shot\".";
+"permission.openSettings" = "Open System Settings";
+"permission.restart" = "Restart S-Shot";
+"permission.later" = "Later";
+"permission.granted" = "Screen Recording permission is active. You can start capturing.";
+"permission.notDetected" = "Permission not detected yet. If you have allowed it, restart S-Shot.";
+
+/* Recording flow */
+"error.recording.noDisplay" = "Recording failed: could not find the display to record";
+"error.recording.failed" = "Recording failed: %@";
+"error.recording.interrupted" = "Recording interrupted: %@";
+"error.recording.joinFailedKept.one" = "The recording segments could not be joined. Kept as %ld separate card: %@";
+"error.recording.joinFailedKept.other" = "The recording segments could not be joined. Kept as %ld separate cards: %@";
+"error.gif.failed" = "GIF conversion failed: %@";
+"editor.title" = "Recording %@";
+
+/* Selection overlay and annotation window */
+"overlay.capture" = "Capture";
+"annotator.fitWindow" = "Fit to Window";
+"annotator.textPlaceholder" = "Type text, Enter to finish";
+"ocr.noText" = "No text recognized";
+"ocr.copied.one" = "Copied %ld line of text to the clipboard";
+"ocr.copied.other" = "Copied %ld lines of text to the clipboard";
+"ocr.failed" = "Text recognition failed: %@";
+
+/* Preview cards */
+"cards.badge.editing" = "✎ Editing";
+"cards.goToWindow" = "Go to Window";
+"cards.tooltip.save" = "Save to the save folder";
+"cards.tooltip.edit.screenshot" = "Edit this screenshot";
+"cards.tooltip.edit.recording" = "Edit this recording";
+"cards.tooltip.discard.screenshot" = "Discard this screenshot";
+"cards.tooltip.discard.recording" = "Discard this recording";
+"cards.tooltip.saveAll" = "Save all screenshots that are not being edited";
+"cards.tooltip.discardAll" = "Discard all screenshots that are not being edited (press again to confirm)";
+"cards.accessibility.discard" = "Discard";
+"cards.accessibility.edit" = "Edit";
+"cards.accessibility.save" = "Save";
+"cards.accessibility.goToAnnotation" = "Go to annotation window";
+"cards.accessibility.goToRecordingEditor" = "Go to recording editor window";
+"cards.accessibility.screenshot" = "Screenshot preview";
+"cards.accessibility.screenshotEditing" = "Screenshot preview (editing)";
+"cards.accessibility.recording" = "Recording preview";
+"cards.accessibility.recordingEditing" = "Recording preview (editing)";
