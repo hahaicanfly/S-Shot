@@ -3,16 +3,19 @@ import ScreenCaptureKit
 import Synchronization
 import SShotRecordCore
 
-/// Records one target straight to an MP4 (H.264) file with `SCRecordingOutput` (F-013 DEC-1/5).
-/// S-Shot's own windows (frame, cards, HUD) are left out of the recording (DEC-7).
+/// Records one target straight to MP4 (H.264) files with `SCRecordingOutput` (F-013 DEC-1/5).
+/// S-Shot's own windows (frame, controls, cards, HUD) are left out of the recording (DEC-7).
+/// Pausing (v3) ends the current segment file while the stream keeps running; resuming starts a
+/// new one. Joining the segments is the caller's job (`ClipJoiner`).
 @MainActor
 public final class ScreenRecorder {
     public enum Failure: LocalizedError {
-        case displayNotFound, timedOut
+        case displayNotFound, timedOut, notRecording
         public var errorDescription: String? {
             switch self {
             case .displayNotFound: "找不到要錄影的螢幕"
             case .timedOut: "錄影沒有回應"
+            case .notRecording: "目前沒有在錄影"
             }
         }
     }
@@ -26,7 +29,9 @@ public final class ScreenRecorder {
     public var onUnexpectedStop: ((Error) -> Void)?
 
     private var stream: SCStream?
-    private var events: RecordingEvents?
+    private var streamEvents: StreamEvents?
+    /// The segment being written; nil while paused.
+    private var segment: (output: SCRecordingOutput, events: RecordingEvents)?
 
     public init() {}
 
@@ -56,37 +61,63 @@ public final class ScreenRecorder {
         config.showMouseClicks = settings.showsClicks
         config.minimumFrameInterval = CMTime(value: 1, timescale: CMTimeScale(settings.frameRate.rawValue))
 
-        let file = SCRecordingOutputConfiguration()
-        file.outputURL = url
-        file.outputFileType = .mp4
-        file.videoCodecType = .h264
-
-        let events = RecordingEvents { [weak self] error in
+        let streamEvents = StreamEvents { [weak self] error in
             Task { @MainActor in self?.onUnexpectedStop?(error) }
         }
-        let stream = SCStream(filter: filter, configuration: config, delegate: events)
-        try stream.addRecordingOutput(SCRecordingOutput(configuration: file, delegate: events))
+        let stream = SCStream(filter: filter, configuration: config, delegate: streamEvents)
         self.stream = stream
-        self.events = events
+        self.streamEvents = streamEvents
         do {
+            let events = try addSegment(to: url)
             try await stream.startCapture()
             try await Self.confirm(events, within: Self.startTimeout) { try await $0.started() }
         } catch {
             try? await stream.stopCapture()
             self.stream = nil
-            self.events = nil
+            self.streamEvents = nil
+            segment = nil
             throw error
         }
     }
 
-    /// Stops the stream and waits until the file is complete.
+    /// Ends the current segment file; the stream keeps running.
+    public func pause() async throws {
+        guard let stream, let (output, events) = segment else { return }
+        segment = nil
+        try stream.removeRecordingOutput(output)
+        try await Self.confirm(events, within: Self.finishTimeout) { try await $0.finished() }
+    }
+
+    /// Starts a new segment file.
+    public func resume(to url: URL) async throws {
+        guard stream != nil, segment == nil else { return }
+        let events = try addSegment(to: url)
+        try await Self.confirm(events, within: Self.startTimeout) { try await $0.started() }
+    }
+
+    /// Stops the stream and waits until the current segment file (if not paused) is complete.
     public func stop() async throws {
-        guard let stream, let events else { return }
+        guard let stream else { return }
+        let events = segment?.events
         self.stream = nil
-        self.events = nil
+        streamEvents = nil
+        segment = nil
         // Already stopped when the stream ended on its own; the file outcome below is what matters.
         try? await stream.stopCapture()
-        try await Self.confirm(events, within: Self.finishTimeout) { try await $0.finished() }
+        if let events { try await Self.confirm(events, within: Self.finishTimeout) { try await $0.finished() } }
+    }
+
+    private func addSegment(to url: URL) throws -> RecordingEvents {
+        guard let stream else { throw Failure.notRecording }
+        let file = SCRecordingOutputConfiguration()
+        file.outputURL = url
+        file.outputFileType = .mp4
+        file.videoCodecType = .h264
+        let events = RecordingEvents()
+        let output = SCRecordingOutput(configuration: file, delegate: events)
+        try stream.addRecordingOutput(output)
+        segment = (output, events)
+        return events
     }
 
     /// Review W1: if ScreenCaptureKit never calls back (e.g. the stream died first), fail instead of
@@ -102,8 +133,17 @@ public final class ScreenRecorder {
     }
 }
 
-/// Bridges the ScreenCaptureKit callbacks (arbitrary queues) to async waits.
-private final class RecordingEvents: NSObject, SCStreamDelegate, SCRecordingOutputDelegate, Sendable {
+/// Reports a stream that stops on its own (callbacks arrive on arbitrary queues).
+private final class StreamEvents: NSObject, SCStreamDelegate, Sendable {
+    private let onStop: @Sendable (any Error) -> Void
+
+    init(onStop: @escaping @Sendable (any Error) -> Void) { self.onStop = onStop }
+
+    func stream(_ stream: SCStream, didStopWithError error: any Error) { onStop(error) }
+}
+
+/// Bridges one segment's recording-output callbacks (arbitrary queues) to async waits.
+private final class RecordingEvents: NSObject, SCRecordingOutputDelegate, Sendable {
     private enum Milestone { case started, finished }
     private struct State {
         var reached: Set<Milestone> = []
@@ -112,11 +152,6 @@ private final class RecordingEvents: NSObject, SCStreamDelegate, SCRecordingOutp
     }
 
     private let state = Mutex(State())
-    private let onStreamStop: @Sendable (any Error) -> Void
-
-    init(onStreamStop: @escaping @Sendable (any Error) -> Void) {
-        self.onStreamStop = onStreamStop
-    }
 
     func started() async throws { try await wait(for: .started) }
     func finished() async throws { try await wait(for: .finished) }
@@ -154,9 +189,5 @@ private final class RecordingEvents: NSObject, SCStreamDelegate, SCRecordingOutp
     func recordingOutputDidFinishRecording(_ recordingOutput: SCRecordingOutput) { settle(.finished) }
     func recordingOutput(_ recordingOutput: SCRecordingOutput, didFailWithError error: any Error) {
         settle(nil, error: error)
-    }
-
-    func stream(_ stream: SCStream, didStopWithError error: any Error) {
-        onStreamStop(error)
     }
 }

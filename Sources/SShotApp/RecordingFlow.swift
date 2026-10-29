@@ -3,8 +3,8 @@ import SShotCore
 import SShotRecord
 import SShotRecordCore
 
-/// Screen recording (F-013): ⌥⇧5 / menu → live region overlay → ScreenRecorder → recording card →
-/// editor with GIF export. Kept apart from the screenshot flow; AppDelegate only routes the menu,
+/// Screen recording (F-013): hotkey / menu → live region overlay → ScreenRecorder (with a control bar
+/// to pause or stop, v3) → recording card → editor with GIF export. Kept apart from the screenshot flow; AppDelegate only routes the menu,
 /// the hotkey and card actions here, and merges these cards into the stack.
 @MainActor
 final class RecordingController {
@@ -13,6 +13,8 @@ final class RecordingController {
     var onCardsChange: ((NSScreen?) -> Void)?
     /// Recording started or ended: the menu bar shows the stop state.
     var onActiveChange: ((Bool) -> Void)?
+    /// Paused or resumed (v3): the menu item switches between 暫停錄影 / 繼續錄影.
+    var onPausedChange: ((Bool) -> Void)?
     /// A file was written to the save folder.
     var onSaved: ((URL) -> Void)?
     var onError: ((String) -> Void)?
@@ -22,7 +24,13 @@ final class RecordingController {
     private var session = RecordingSession()
     private let recorder = ScreenRecorder()
     private let indicator = RecordingIndicator()
-    private var current: (file: URL, target: RecordingTarget, screen: NSScreen?)?
+    private let controls = RecordingControlBar()
+    private var clock = RecordingClock()
+    private var ticker: Task<Void, Never>?
+    /// The recording in progress; a new segment file starts after each pause (v3).
+    private var current: (segments: [URL], target: RecordingTarget, screen: NSScreen?)?
+    /// Pause, resume and stop run one after another, so a stop never joins a segment still being written.
+    private var pending: Task<Void, Never>?
     private var thumbnails: [Int: CGImage] = [:]
     private var editors: [Int: RecordingEditorWindow] = [:]
     /// Running GIF exports; the token tells a finished export from a newer one for the same card (review W4).
@@ -34,14 +42,13 @@ final class RecordingController {
     init(settings: @escaping () -> Settings, recordingSettings: @escaping () -> RecordingSettings) {
         self.settings = settings
         self.recordingSettings = recordingSettings
-        recorder.onUnexpectedStop = { [weak self] _ in
-            guard let self, self.session.phase == .recording else { return }
-            _ = self.session.toggle()
-            self.finish()
-        }
+        recorder.onUnexpectedStop = { [weak self] error in self?.interrupted(error) }
+        controls.onPauseResume = { [weak self] in self?.togglePause() }
+        controls.onStop = { [weak self] in self?.toggle() }
     }
 
     var isActive: Bool { session.isActive }
+    var isPaused: Bool { session.isPaused }
     var isSelecting: Bool { session.phase == .selecting }
 
     // MARK: Recording
@@ -95,52 +102,138 @@ final class RecordingController {
 
     /// `frame`: the recorded region in global top-left points, outlined while recording (nil = whole screen).
     private func begin(_ target: RecordingTarget, frame: CGRect?) {
-        let file = FileManager.default.temporaryDirectory.appendingPathComponent("S-Shot-\(UUID().uuidString).mp4")
+        let file = Self.temporaryFile()
         let screen = NSScreen.screens.first { SCKEngine.displayID(of: $0) == target.displayID }
         let options = recordingSettings()
-        // Shown before the stream starts so it already exists when S-Shot's windows are excluded.
+        // Shown before the stream starts so they already exist when S-Shot's windows are excluded.
         if let frame, options.showsFrame { indicator.show(around: frame) }
+        let visible = screen.flatMap { ScreenSpace.topLeft($0.visibleFrame) } ?? frame ?? .zero
+        refreshControls()
+        controls.setEnabled(false)
+        controls.show(at: RecordingControlsLayout.frame(barSize: RecordingControlBar.size, region: frame, visible: visible))
         Task { @MainActor in
             do {
                 try await recorder.start(target, to: file, settings: options)
             } catch {
                 indicator.hide()
+                controls.hide()
                 session.didEnd()
                 try? FileManager.default.removeItem(at: file)
                 onError?("錄影失敗:\(error.localizedDescription)")
                 return
             }
-            current = (file, target, screen)
+            current = ([file], target, screen)
+            clock.start(at: Date())
+            controls.setEnabled(true)
+            startTicker()
             onActiveChange?(true)
             if session.didStart() == .stop { finish() } // stop was pressed while starting
         }
     }
 
+    // MARK: Pause (v3)
+
+    /// The control bar's pause button and the menu item.
+    func togglePause() {
+        if session.isPaused { resumeRecording() } else { pauseRecording() }
+    }
+
+    private func pauseRecording() {
+        guard session.pause() else { return }
+        clock.pause(at: Date())
+        refreshControls()
+        onPausedChange?(true)
+        controls.setEnabled(false)
+        enqueue { [weak self] in
+            guard let self else { return }
+            do { try await self.recorder.pause() } catch { self.interrupted(error) }
+            self.controls.setEnabled(true)
+        }
+    }
+
+    private func resumeRecording() {
+        guard current != nil, session.resume() else { return }
+        clock.resume(at: Date())
+        refreshControls()
+        onPausedChange?(false)
+        let file = Self.temporaryFile()
+        current?.segments.append(file)
+        controls.setEnabled(false)
+        enqueue { [weak self] in
+            guard let self else { return }
+            do { try await self.recorder.resume(to: file) } catch { self.interrupted(error) }
+            self.controls.setEnabled(true)
+        }
+    }
+
+    /// The stream or a segment failed mid-recording: stop and keep what was recorded so far.
+    private func interrupted(_ error: any Error) {
+        guard session.phase == .recording || session.phase == .paused else { return }
+        _ = session.toggle()
+        onError?("錄影中斷:\(error.localizedDescription)")
+        finish()
+    }
+
+    private func enqueue(_ work: @escaping @MainActor () async -> Void) {
+        let previous = pending
+        pending = Task { @MainActor in
+            await previous?.value
+            await work()
+        }
+    }
+
+    private func startTicker() {
+        ticker?.cancel()
+        ticker = Task { @MainActor [weak self] in
+            while !Task.isCancelled {
+                self?.refreshControls()
+                try? await Task.sleep(for: .milliseconds(250))
+            }
+        }
+    }
+
+    private func refreshControls() {
+        let paused = session.isPaused
+        controls.update(label: RecordingText.controlLabel(elapsed: clock.elapsed(at: Date()), paused: paused), paused: paused)
+    }
+
+    private static func temporaryFile() -> URL {
+        FileManager.default.temporaryDirectory.appendingPathComponent("S-Shot-\(UUID().uuidString).mp4")
+    }
+
     private func finish() {
         indicator.hide()
-        guard let (file, target, screen) = current else {
+        controls.hide()
+        ticker?.cancel()
+        ticker = nil
+        guard let (segments, target, screen) = current else {
             session.didEnd()
             onActiveChange?(false)
             return
         }
         current = nil
-        Task { @MainActor in
+        enqueue { [weak self] in
+            guard let self else { return }
             defer {
-                session.didEnd()
-                onActiveChange?(false)
+                self.session.didEnd()
+                self.onActiveChange?(false)
             }
-            // A stop that reports an error may still have left a complete file: keep it if it reads back.
+            // A stop that reports an error may still have left complete files: keep what reads back.
             var stopError: (any Error)?
-            do { try await recorder.stop() } catch { stopError = error }
+            do { try await self.recorder.stop() } catch { stopError = error }
+            let parts = segments.filter { FileManager.default.fileExists(atPath: $0.path) }
+            let file = Self.temporaryFile()
             do {
+                try await ClipJoiner.join(parts, to: file)
+                for part in parts { try? FileManager.default.removeItem(at: part) } // one part was moved
                 let info = try await ClipMedia.info(of: file)
-                let id = queue.add(file: file, recordedAt: Date(), duration: info.duration,
-                                   pixelWidth: info.pixelWidth, pixelHeight: info.pixelHeight, scale: target.scale)
-                thumbnails[id] = info.thumbnail
-                onCardsChange?(screen)
+                let id = self.queue.add(file: file, recordedAt: Date(), duration: info.duration,
+                                        pixelWidth: info.pixelWidth, pixelHeight: info.pixelHeight, scale: target.scale)
+                self.thumbnails[id] = info.thumbnail
+                self.onCardsChange?(screen)
             } catch {
-                try? FileManager.default.removeItem(at: file)
-                onError?("錄影失敗:\((stopError ?? error).localizedDescription)")
+                for f in parts + [file] { try? FileManager.default.removeItem(at: f) }
+                self.onError?("錄影失敗:\((stopError ?? error).localizedDescription)")
             }
         }
     }

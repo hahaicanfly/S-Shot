@@ -24,6 +24,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                                                      recordingSettings: { [recordingStore] in recordingStore.load() })
     private let recordRegionItem = NSMenuItem(title: "錄製區域", action: nil, keyEquivalent: "")
     private let recordFullScreenItem = NSMenuItem(title: "錄製全螢幕", action: nil, keyEquivalent: "")
+    private let pauseRecordingItem = NSMenuItem(title: "暫停錄影", action: nil, keyEquivalent: "")
     private lazy var coordinator = CaptureCoordinator(
         engine: SCKEngine(includeWindowShadow: { SettingsStore().load().includeWindowShadow }), clipboard: SystemClipboard(), saver: ScreenshotSaver(), settings: { [store] in store.load() })
 
@@ -63,6 +64,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         recordRegionItem.action = #selector(recordRegionFromMenu)
         recordRegionItem.image = Self.menuImage("record.circle")
         menu.addItem(recordRegionItem)
+        pauseRecordingItem.action = #selector(pauseRecordingFromMenu)
+        pauseRecordingItem.isHidden = true
+        menu.addItem(pauseRecordingItem)
         recordFullScreenItem.action = #selector(recordFullScreenFromMenu)
         recordFullScreenItem.image = Self.menuImage("menubar.dock.rectangle")
         menu.addItem(recordFullScreenItem)
@@ -494,6 +498,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func setUpRecording() {
         recording.onCardsChange = { [weak self] screen in self?.refreshCards(on: screen) }
         recording.onActiveChange = { [weak self] active in self?.showRecording(active) }
+        recording.onPausedChange = { [weak self] paused in self?.showRecordingPaused(paused) }
         recording.onSaved = { [weak self] url in self?.recordingSaved(url) }
         recording.onError = { HUD.shared.show($0, kind: .failure) }
         recording.onPermissionDenied = { [weak self] in
@@ -527,6 +532,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func recordRegionFromMenu() { toggleRecording() }
 
+    @objc private func pauseRecordingFromMenu() { recording.togglePause() }
+
+    private func showRecordingPaused(_ paused: Bool) {
+        pauseRecordingItem.title = paused ? "繼續錄影" : "暫停錄影"
+        pauseRecordingItem.image = Self.menuImage(paused ? "play.circle" : "pause.circle")
+    }
+
     @objc private func recordFullScreenFromMenu() {
         guard !capturing else { return }
         if recording.isActive { return recording.toggle() }
@@ -539,6 +551,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         recordRegionItem.title = active ? "停止錄影" : "錄製區域"
         recordRegionItem.image = Self.menuImage(active ? "stop.circle" : "record.circle")
         recordFullScreenItem.isHidden = active
+        pauseRecordingItem.isHidden = !active
+        showRecordingPaused(false)
     }
 
     private func recordingSaved(_ url: URL) {

@@ -13,8 +13,7 @@ public final class RecordingIndicator {
     /// `rect` is in global top-left points, as the region overlay returns it.
     public func show(around rect: CGRect) {
         hide()
-        guard let primary = NSScreen.screens.first else { return }
-        let appKit = CGRect(x: rect.minX, y: primary.frame.maxY - rect.maxY, width: rect.width, height: rect.height)
+        guard let appKit = ScreenSpace.appKit(rect) else { return }
         let outset = Self.gap + Self.lineWidth
         let panel = NSPanel(contentRect: appKit.insetBy(dx: -outset, dy: -outset),
                             styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
@@ -44,4 +43,15 @@ public final class RecordingIndicator {
             path.stroke()
         }
     }
+}
+
+/// Global top-left points (ScreenCaptureKit / overlay space) ↔ AppKit screen coordinates.
+@MainActor
+public enum ScreenSpace {
+    public static func appKit(_ rect: CGRect) -> CGRect? {
+        guard let primary = NSScreen.screens.first else { return nil }
+        return CGRect(x: rect.minX, y: primary.frame.maxY - rect.maxY, width: rect.width, height: rect.height)
+    }
+
+    public static func topLeft(_ rect: CGRect) -> CGRect? { appKit(rect) } // the flip is its own inverse
 }
