@@ -96,8 +96,8 @@ Tests/
 10. [x] (v2)TDD SShotRecordCore:`RecordingSettings`(預設值、缺欄位可解碼、獨立 UserDefaults key `sshot.recording.v1`)、影格率、GIF 尺寸換算、錄影/截圖快捷鍵互相衝突的提示文字;GIFExporter 支援只播放一次(整合測試讀回檔案確認)
 11. [x] (v2)接線:ScreenRecorder 套用游標/點擊/影格率;紅框開關;編輯視窗預設 fps 與 GIF 尺寸/循環;HotkeyManager 註冊可自訂(可清除)的錄影快捷鍵並更新選單顯示;設定視窗新增「錄影」分頁與「螢幕錄影」快捷鍵列,「恢復預設快捷鍵」一併還原
 12. [ ] (v2)build/test/打包;MANUAL-CHECKLIST 新增設定項目 → 使用者實機確認(含 #103–116);fresh-context 審查 v2 差異(審查已 PASS,待實機)
-13. [ ] (v3)先以獨立探測程式驗證 SCRecordingOutput 在串流中移除/再加入的行為;TDD:暫停狀態、計時(扣除暫停)、控制列位置;片段接合(合成 MP4 整合測試)
-14. [ ] (v3)接線:ScreenRecorder 分段;控制列(SShotRecord);RecordingController 暫停/繼續/結束與片段接合;選單項目
+13. [x] (v3)先以獨立探測程式驗證 SCRecordingOutput 在串流中移除/再加入的行為;TDD:暫停狀態、計時(扣除暫停)、控制列位置;片段接合(合成 MP4 整合測試)
+14. [x] (v3)接線:ScreenRecorder 分段;控制列(SShotRecord);RecordingController 暫停/繼續/結束與片段接合;選單項目
 15. [ ] (v3)build/test/打包;MANUAL-CHECKLIST 新增項;fresh-context 審查;使用者實機確認 #103–124 與新項目
 16. [ ] SPEC v1.5(新增錄影 FR、最低版本改 15)、TECHNICAL-REFERENCE、README 同步;合併方式由使用者決定
 
@@ -131,6 +131,9 @@ isolation: sh -c 'test -d Sources/SShotRecordCore && ! grep -rlE "import (SShotR
 - [2026-10-29] v2 審查(sonnet,fresh-context):PASS,Blocker 0 / Warning 2 / Suggestion 3。W1 錄影快捷鍵被佔用時,每次關閉設定都重複跳 HUD;W2 錄快捷鍵期間設定衝突時,勝出的一方與其他路徑不一致 → HotkeyManager 比照 HotkeyRegistry:暫停中只記住、resume 時排在截圖快捷鍵之後註冊,只有真的暫停過才 resume,失敗只在「原本可用或暫停中剛改過」時提示。未處理建議:`HotkeyConflicts.isReserved` 已無呼叫端(保留,避免改動 SShotCore 既有測試)。0 warning,250 + 55 + 6 全綠
 - [2026-10-29] 使用者回報紅框被錄進去:實測 `SCShareableContent(onScreenWindowsOnly: true)` 在 S-Shot 只有選單列圖示時不列出 S-Shot(appListed=false),排除清單為空。修正:查全部視窗、找不到 App 時逐一排除 S-Shot 視窗、紅框改在串流開始前顯示;commit 見 git log(fix(record): keep S-Shot's own windows out of recordings)
 - [2026-10-29] [SCOPE-CHANGE: v2→v3] 暫停/繼續與不入鏡控制列;動到 Non-Goals → 使用者已核准(「核准，開始做」);新增步驟 13~15
+- [2026-10-29] 步驟 13:探測程式確認 `removeRecordingOutput` 會立即完成該段檔案、串流中可再 `addRecordingOutput`(兩段 1.46s / 1.53s)。TDD:暫停狀態、RecordingClock、控制列位置、控制列文字(68 項);ClipJoiner 以合成 MP4 驗證接合長度與前後順序;commit 4000a3b
+- [2026-10-29] 步驟 14:ScreenRecorder 改為一個串流多個片段(pause/resume),串流 delegate 與片段事件分開;RecordingControlBar(可拖曳、第一下就能按);RecordingController 以序列化佇列執行暫停/繼續/結束、結束時接合片段;選單「暫停錄影/繼續錄影」。新增真實錄影整合測試(錄 1s、暫停 1s、錄 1s → 接合後約 2s):首次執行時 ScreenRecorder 回報 displayNotFound,之後連續 6 次皆通過,未能重現,原因未確認(推測為新測試執行檔第一次查詢權限);329 項全綠、0 warning;commit 0064dd7;打包完成
+- [2026-10-29] 步驟 15:MANUAL-CHECKLIST 新增 #125–130;fresh-context 審查 v3 已派出
 
 ## 7. Decision Log
 - DEC-1 (2026-10-29): 最低版本提高到 macOS 15(使用者決定),改用 `SCRecordingOutput` 由系統寫檔,不自己接 `AVAssetWriter`。
@@ -156,4 +159,4 @@ isolation: sh -c 'test -d Sources/SShotRecordCore && ! grep -rlE "import (SShotR
 ## 9. Handoff Manifest
 - Next agent: tech-lead
 - Required reading before resuming: `CLAUDE.md`、本檔、`docs/plans/active/F-012-card-batch-actions.md`、`agent_docs/TECHNICAL-REFERENCE.md`、`.claude/uiux/WORKFLOW.md`
-- Current state marker: [HANDOFF: v3-step-13](v3 已核准,實作暫停/控制列中)
+- Current state marker: [HUMAN_ATTENTION_REQUIRED: manual-test](v3 已實作;待 v3 審查結果與使用者實機測試 #103–130)
