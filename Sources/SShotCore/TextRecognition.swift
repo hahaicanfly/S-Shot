@@ -1,33 +1,137 @@
 import Foundation
 import CoreGraphics
-import Vision
+@preconcurrency import Vision
 
 /// Recognizes text lines in an image (FR-21). Abstracted so the annotator flow can be tested with a fake.
 public protocol TextRecognizer: Sendable {
     func recognize(_ image: CGImage) async throws -> [String]
 }
 
-/// On-device recognition with Vision (Traditional Chinese + English); no network access (NFR-3).
+public enum OCRError: Error, Equatable, Sendable { case timedOut }
+
+/// Which languages Vision should try, in order (FR-59). The system's languages come before English so
+/// mixed CJK / English lines favour the user's own language; Traditional Chinese and English are always tried.
+public enum OCRLanguages {
+    public static func order(preferred: [String], supported: [String]) -> [String] {
+        var system: [String] = []
+        for tag in preferred {
+            guard let id = resolve(tag, supported: supported), !id.hasPrefix("en"), !system.contains(id) else { continue }
+            system.append(id)
+        }
+        var out = system
+        if !out.contains("zh-Hant") { out.append("zh-Hant") }
+        out.append("en-US")
+        return out
+    }
+
+    /// Maps a system language tag (`zh-Hant-TW`, `ja-JP`) to a Vision identifier, or nil when unsupported.
+    private static func resolve(_ tag: String, supported: [String]) -> String? {
+        let lower = tag.lowercased()
+        if lower.hasPrefix("zh") {
+            let traditional = lower.contains("hant") || ["zh-tw", "zh-hk", "zh-mo"].contains { lower.hasPrefix($0) }
+            let id = traditional ? "zh-Hant" : "zh-Hans"
+            return supported.contains(id) ? id : nil
+        }
+        if let exact = supported.first(where: { $0.lowercased() == lower }) { return exact }
+        let language = lower.split(separator: "-").first.map(String.init) ?? lower
+        return supported.first { $0.lowercased().split(separator: "-").first.map(String.init) == language }
+    }
+}
+
+/// On-device recognition with Vision; no network access (NFR-3).
 public struct VisionTextRecognizer: TextRecognizer {
-    public static let languages = ["zh-Hant", "en-US"]
-    public init() {}
+    public enum Level: Sendable { case accurate, fast }
+    public let level: Level
+    public init(level: Level = .accurate) { self.level = level }
+
+    /// Languages for this system (FR-59).
+    static func languages() -> [String] {
+        let probe = VNRecognizeTextRequest()
+        probe.recognitionLevel = .accurate
+        let supported = (try? probe.supportedRecognitionLanguages()) ?? []
+        return OCRLanguages.order(preferred: Locale.preferredLanguages, supported: supported)
+    }
 
     public func recognize(_ image: CGImage) async throws -> [String] {
-        try await withCheckedThrowingContinuation { cont in
-            DispatchQueue.global(qos: .userInitiated).async {
-                let request = VNRecognizeTextRequest()
-                request.recognitionLevel = .accurate
-                request.recognitionLanguages = Self.languages
-                request.usesLanguageCorrection = true
-                do {
-                    try VNImageRequestHandler(cgImage: image).perform([request])
-                    let lines = OCRText.readingOrder(request.results ?? [], box: \.boundingBox)
-                        .compactMap { $0.topCandidates(1).first?.string }
-                    cont.resume(returning: lines)
-                } catch {
-                    cont.resume(throwing: error)
+        let request = VNRecognizeTextRequest()
+        request.recognitionLevel = level == .accurate ? .accurate : .fast
+        request.recognitionLanguages = Self.languages()
+        request.usesLanguageCorrection = level == .accurate
+        let box = RequestBox(request)
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { cont in
+                DispatchQueue.global(qos: .userInitiated).async {
+                    do {
+                        try VNImageRequestHandler(cgImage: image).perform([request])
+                        let lines = OCRText.readingOrder(request.results ?? [], box: \.boundingBox)
+                            .compactMap { $0.topCandidates(1).first?.string }
+                        cont.resume(returning: lines)
+                    } catch {
+                        cont.resume(throwing: error)
+                    }
                 }
             }
+        } onCancel: { box.request.cancel() }
+    }
+
+    private final class RequestBox: @unchecked Sendable {
+        let request: VNRequest
+        init(_ r: VNRequest) { request = r }
+    }
+}
+
+/// Runs `primary` (accurate) with a timeout and falls back to `fallback` (fast) when it times out or fails (FR-59).
+/// An empty result is a valid answer and is not retried.
+public struct FallbackTextRecognizer: TextRecognizer {
+    public let primary: TextRecognizer
+    public let fallback: TextRecognizer
+    public let timeout: TimeInterval
+    public init(primary: TextRecognizer, fallback: TextRecognizer, timeout: TimeInterval = 10) {
+        self.primary = primary; self.fallback = fallback; self.timeout = timeout
+    }
+
+    /// accurate first, then fast, 10 s each.
+    public static func standard() -> FallbackTextRecognizer {
+        FallbackTextRecognizer(primary: VisionTextRecognizer(level: .accurate), fallback: VisionTextRecognizer(level: .fast))
+    }
+
+    public func recognize(_ image: CGImage) async throws -> [String] {
+        do {
+            return try await Self.race(primary, image, timeout)
+        } catch {
+            return try await Self.race(fallback, image, timeout)
+        }
+    }
+
+    /// Returns whichever finishes first: the recognizer or the timer. The loser is cancelled but never awaited,
+    /// so a recognizer that ignores cancellation cannot hold the caller past the timeout.
+    private static func race(_ r: TextRecognizer, _ image: CGImage, _ seconds: TimeInterval) async throws -> [String] {
+        let once = Once()
+        return try await withCheckedThrowingContinuation { cont in
+            once.set(cont)
+            let work = Task {
+                do { once.finish(.success(try await r.recognize(image))) } catch { once.finish(.failure(error)) }
+            }
+            Task {
+                try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+                if once.finish(.failure(OCRError.timedOut)) { work.cancel() }
+            }
+        }
+    }
+
+    private final class Once: @unchecked Sendable {
+        private let lock = NSLock()
+        private var cont: CheckedContinuation<[String], Error>?
+        private var done = false
+        func set(_ c: CheckedContinuation<[String], Error>) { lock.lock(); cont = c; lock.unlock() }
+        @discardableResult func finish(_ result: Result<[String], Error>) -> Bool {
+            lock.lock()
+            if done { lock.unlock(); return false }
+            done = true
+            let c = cont; cont = nil
+            lock.unlock()
+            c?.resume(with: result)
+            return true
         }
     }
 }

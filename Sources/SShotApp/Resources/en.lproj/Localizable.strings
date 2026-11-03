@@ -109,6 +109,7 @@
 "ocr.copied.one" = "Copied %ld line of text to the clipboard";
 "ocr.copied.other" = "Copied %ld lines of text to the clipboard";
 "ocr.failed" = "Text recognition failed: %@";
+"ocr.timedOut" = "Text recognition timed out";
 
 /* Preview cards */
 "cards.badge.editing" = "✎ Editing";

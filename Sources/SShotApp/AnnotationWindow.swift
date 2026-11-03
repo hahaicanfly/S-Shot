@@ -260,7 +260,7 @@ final class AnnotationWindowController: NSObject, NSWindowDelegate, NSTextFieldD
     private var editingTextIndex: Int?
 
     init(image: CGImage, scale: CGFloat, preferences: AnnotationPreferences,
-         recognizer: TextRecognizer = VisionTextRecognizer(), onDone: @escaping ([Annotation]) -> Bool) {
+         recognizer: TextRecognizer = FallbackTextRecognizer.standard(), onDone: @escaping ([Annotation]) -> Bool) {
         self.onDone = onDone
         self.recognizer = recognizer
         canvas = CanvasView(image: image, scale: scale, preferences: preferences)
@@ -787,6 +787,8 @@ final class AnnotationWindowController: NSObject, NSWindowDelegate, NSTextFieldD
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(text, forType: .string)
                 HUD.shared.show(L10n.plural("ocr.copied", text.split(separator: "\n").count), kind: .success)
+            } catch OCRError.timedOut {
+                HUD.shared.show(L10n.tr("ocr.timedOut"), kind: .failure)
             } catch {
                 HUD.shared.show(L10n.tr("ocr.failed", error.localizedDescription), kind: .failure)
             }

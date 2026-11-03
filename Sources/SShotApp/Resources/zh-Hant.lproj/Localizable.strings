@@ -109,6 +109,7 @@
 "ocr.copied.one" = "已複製 %ld 行文字到剪貼簿";
 "ocr.copied.other" = "已複製 %ld 行文字到剪貼簿";
 "ocr.failed" = "文字辨識失敗:%@";
+"ocr.timedOut" = "文字辨識逾時";
 
 /* Preview cards */
 "cards.badge.editing" = "✎ 編輯中";
