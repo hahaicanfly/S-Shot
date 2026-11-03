@@ -45,6 +45,39 @@ final class GIFTimingTests: XCTestCase {
         XCTAssertEqual(GIFSchedule.frameTimes(duration: .infinity, rate: .fps10), [])
     }
 
+    // F-020 FR-65: a trimmed GIF samples the range, starting at its start.
+    func testRangedFrameTimesStartAtTheRangeStart() {
+        let range = TrimRange(duration: 10, start: 2.5, end: 3.5)
+        let t = GIFSchedule.frameTimes(range: range, rate: .fps10)
+        XCTAssertEqual(t.count, 10)
+        XCTAssertEqual(t.first!, 2.5, accuracy: 1e-9)
+        XCTAssertEqual(t.last!, 3.4, accuracy: 1e-9)
+    }
+
+    func testFullRangeGivesTheSameTimesAsTheWholeClip() {
+        for rate in GIFFrameRate.allCases {
+            XCTAssertEqual(GIFSchedule.frameTimes(range: TrimRange(duration: 7.3), rate: rate),
+                           GIFSchedule.frameTimes(duration: 7.3, rate: rate))
+        }
+    }
+
+    func testRangedFrameTimesKeepAPartialLastFrameAndStayInsideTheRange() {
+        let range = TrimRange(duration: 10, start: 1, end: 2.05)
+        let t = GIFSchedule.frameTimes(range: range, rate: .fps10)
+        XCTAssertEqual(t.count, 11)
+        XCTAssertTrue(t.allSatisfy { $0 >= range.start && $0 < range.end })
+    }
+
+    func testRangedFrameTimesDoNotDrift() {
+        let t = GIFSchedule.frameTimes(range: TrimRange(duration: 120, start: 30.5, end: 90.5), rate: .fps50)
+        XCTAssertEqual(t.count, 3000)
+        XCTAssertEqual(t[2999], 30.5 + 59.98, accuracy: 1e-9)
+    }
+
+    func testEmptyRangeHasNoFrames() {
+        XCTAssertEqual(GIFSchedule.frameTimes(range: TrimRange(duration: 0), rate: .fps10), [])
+    }
+
     // DEC-5: GIF is written at 1x (points) to keep files small.
     func testOutputSizeIsOneX() {
         let s = GIFSchedule.outputSize(pixelWidth: 2880, pixelHeight: 1800, scale: 2)
