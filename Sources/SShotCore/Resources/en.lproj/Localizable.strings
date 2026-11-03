@@ -39,8 +39,6 @@
 "selection.preset.ratios" = "Aspect ratios";
 "selection.preset.sizes" = "Fixed size";
 "selection.preset.custom" = "Custom ratio…";
-"selection.preset.custom.title" = "Custom ratio";
-"selection.preset.custom.message" = "Enter a ratio such as 21:9.";
 "selection.preset.custom.lock" = "Keep this proportion";
 "selection.field.width" = "W";
 "selection.field.height" = "H";

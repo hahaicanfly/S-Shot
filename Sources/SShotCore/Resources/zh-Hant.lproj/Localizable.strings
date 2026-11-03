@@ -38,8 +38,6 @@
 "selection.preset.ratios" = "長寬比";
 "selection.preset.sizes" = "固定解析度";
 "selection.preset.custom" = "自訂比例…";
-"selection.preset.custom.title" = "自訂比例";
-"selection.preset.custom.message" = "輸入比例,例如 21:9。";
 "selection.preset.custom.lock" = "鎖定目前比例";
 "selection.field.width" = "寬";
 "selection.field.height" = "高";
