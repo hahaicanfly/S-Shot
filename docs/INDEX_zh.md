@@ -19,6 +19,7 @@
 | 檔案 / 目錄 | 用途 |
 |------------|------|
 | [`plans/PLANS.md`](plans/PLANS.md) | ExecPlan 規格書與範本 |
+| [`plans/BACKLOG.md`](plans/BACKLOG.md) | S-Shot 功能 backlog(F-015~F-020,來自 macshot 研究)與不做清單 |
 | [`plans/active/`](plans/active/) | 進行中的 ExecPlan 實例（入版控） |
 | [`plans/completed/`](plans/completed/) | 已完成的 ExecPlan（歸檔，入版控） |
 
