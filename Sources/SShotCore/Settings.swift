@@ -60,6 +60,8 @@ public struct Settings: Equatable, Codable, Sendable {
     public var appearance = AppAppearance.system
     /// Off hides "may conflict with the macOS screenshot shortcut"; duplicates still warn (F-014).
     public var showsSystemShortcutWarnings = true
+    /// Shutter sound when a capture succeeds; off by default so an update does not suddenly make noise (F-015 DEC-3).
+    public var playsCaptureSound = false
 
     public static func defaults() -> Settings {
         let pictures = FileManager.default.urls(for: .picturesDirectory, in: .userDomainMask).first
@@ -78,7 +80,7 @@ public struct Settings: Equatable, Codable, Sendable {
 
 extension Settings {
     private enum CodingKeys: String, CodingKey { case format, saveDirectory, hotkeys, annotation, outputAction, skipAnnotation, includeWindowShadow,
-                                           appearance, showsSystemShortcutWarnings }
+                                           appearance, showsSystemShortcutWarnings, playsCaptureSound }
 
     /// Fields added after v1 are optional on decode so older saved settings keep the user's choices.
     public init(from decoder: Decoder) throws {
@@ -93,6 +95,7 @@ extension Settings {
         includeWindowShadow = (try? c.decodeIfPresent(Bool.self, forKey: .includeWindowShadow)) ?? false
         appearance = (try? c.decodeIfPresent(AppAppearance.self, forKey: .appearance)) ?? .system
         showsSystemShortcutWarnings = (try? c.decodeIfPresent(Bool.self, forKey: .showsSystemShortcutWarnings)) ?? true
+        playsCaptureSound = (try? c.decodeIfPresent(Bool.self, forKey: .playsCaptureSound)) ?? false
     }
 }
 

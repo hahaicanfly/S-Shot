@@ -151,3 +151,6 @@
 "pin.menu.close" = "關閉";
 "pin.copied" = "已複製釘選的圖片";
 "pin.accessibility" = "釘選的圖片";
+
+/* F-015 capture sound (FR-60) */
+"settings.captureSound" = "截圖時播放音效";

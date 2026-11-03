@@ -110,6 +110,7 @@ final class SettingsModel {
         latest.outputAction = settings.outputAction
         latest.skipAnnotation = settings.skipAnnotation
         latest.includeWindowShadow = settings.includeWindowShadow
+        latest.playsCaptureSound = settings.playsCaptureSound
         latest.appearance = settings.appearance
         latest.showsSystemShortcutWarnings = settings.showsSystemShortcutWarnings
         store.save(latest)
@@ -255,6 +256,7 @@ struct CaptureSettingsView: View {
                 Button(L10n.tr("settings.saveFolder.choose")) { model.chooseFolder() }
             }
             Toggle(L10n.tr("settings.windowShadow"), isOn: model.binding(\.includeWindowShadow))
+            Toggle(L10n.tr("settings.captureSound"), isOn: model.binding(\.playsCaptureSound))
         }
         .settingsPage()
     }

@@ -151,3 +151,6 @@
 "pin.menu.close" = "Close";
 "pin.copied" = "Copied the pinned image";
 "pin.accessibility" = "Pinned image";
+
+/* F-015 capture sound (FR-60) */
+"settings.captureSound" = "Play a sound when a screenshot is taken";

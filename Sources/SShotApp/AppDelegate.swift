@@ -15,6 +15,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var queue = CaptureQueue()
     private var editors: [Int: AnnotationWindowController] = [:]
     private var pins: [PinWindowController] = []
+    private let captureSound = CaptureSound()
     private let cards = CardStackController()
     private var capturing = false
     private var captureItems: [CaptureMode: NSMenuItem] = [:]
@@ -33,6 +34,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.appearance = store.load().appearance.nsAppearance
+        captureSound.prepare(enabled: store.load().playsCaptureSound)
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         statusItem.button?.image = NSImage(systemSymbolName: "camera.viewfinder", accessibilityDescription: "S-Shot")
         statusItem.menu = buildMenu()
@@ -210,6 +212,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         settingsWindow.show(store: store, recordingStore: recordingStore, launchLanguage: launchLanguage,
                             onChange: { [weak self] s in
             NSApp.appearance = s.appearance.nsAppearance
+            self?.captureSound.prepare(enabled: s.playsCaptureSound)
             HotkeyManager.shared.apply(s.hotkeys)
             self?.refreshShortcuts(s.hotkeys)
             // A capture hotkey may have freed (or taken) the recording one.
@@ -234,6 +237,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 guard let captured = try await coordinator.capture(mode: mode, delay: delay, onTick: { [weak self] n in
                     self?.showCountdown(n > 0 ? n : nil) // 0 = done: restore the icon before capturing
                 }) else { return }
+                captureSound.captured(enabled: store.load().playsCaptureSound)
                 if store.load().skipAnnotation, outputDirectly(captured) { return }
                 addCard(captured)
             } catch CaptureError.permissionDenied {
