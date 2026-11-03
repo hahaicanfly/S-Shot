@@ -34,6 +34,16 @@
 /* Selection overlay hints */
 "overlay.hint.window" = "Click a window to capture · Esc to cancel";
 "overlay.hint.adjust" = "Drag handles to adjust · Enter to capture · Esc to cancel";
+"overlay.hint.adjustSnap" = "Drag handles to adjust · Hold Option to pause snapping · Enter to capture · Esc to cancel";
+"selection.preset.menu" = "Ratio";
+"selection.preset.ratios" = "Aspect ratios";
+"selection.preset.sizes" = "Fixed size";
+"selection.preset.custom" = "Custom ratio…";
+"selection.preset.custom.title" = "Custom ratio";
+"selection.preset.custom.message" = "Enter a ratio such as 21:9.";
+"selection.preset.custom.lock" = "Keep this proportion";
+"selection.field.width" = "W";
+"selection.field.height" = "H";
 "overlay.hint.select" = "Drag to select an area · Esc to cancel";
 
 /* Output confirmation */

@@ -135,6 +135,15 @@ final class SelectionSnapTests: XCTestCase {
         XCTAssertEqual(r.maxX, 600, accuracy: 1)
     }
 
+    func testHintMentionsOptionOnlyWhileSnappingIsAvailable() {
+        var withSnap = machine()
+        draw(&withSnap, CGPoint(x: 250, y: 150), CGPoint(x: 603, y: 503))
+        XCTAssertEqual(withSnap.hint, L10n.tr("overlay.hint.adjustSnap"))
+        var without = machine(attach: false)
+        draw(&without, CGPoint(x: 250, y: 150), CGPoint(x: 603, y: 503))
+        XCTAssertEqual(without.hint, L10n.tr("overlay.hint.adjust"))
+    }
+
     func testFeatureOffIgnoresIndexes() {
         var m = machine(features: [.presets])
         m.attachEdgeIndexes(SnapFixture.indexes())

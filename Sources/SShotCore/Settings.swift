@@ -60,6 +60,10 @@ public struct Settings: Equatable, Codable, Sendable {
     public var appearance = AppAppearance.system
     /// Off hides "may conflict with the macOS screenshot shortcut"; duplicates still warn (F-014).
     public var showsSystemShortcutWarnings = true
+    /// Snap region edges to edges of the frozen screen; Option pauses it (F-017, FR-63).
+    public var snapsToEdges = true
+    /// The region preset chosen last, restored for the next screenshot; recording never uses it (F-017, FR-61).
+    public var lastSelectionPreset = SelectionPreset.freeform
 
     public static func defaults() -> Settings {
         let pictures = FileManager.default.urls(for: .picturesDirectory, in: .userDomainMask).first
@@ -78,7 +82,7 @@ public struct Settings: Equatable, Codable, Sendable {
 
 extension Settings {
     private enum CodingKeys: String, CodingKey { case format, saveDirectory, hotkeys, annotation, outputAction, skipAnnotation, includeWindowShadow,
-                                           appearance, showsSystemShortcutWarnings }
+                                           appearance, showsSystemShortcutWarnings, snapsToEdges, lastSelectionPreset }
 
     /// Fields added after v1 are optional on decode so older saved settings keep the user's choices.
     public init(from decoder: Decoder) throws {
@@ -93,6 +97,8 @@ extension Settings {
         includeWindowShadow = (try? c.decodeIfPresent(Bool.self, forKey: .includeWindowShadow)) ?? false
         appearance = (try? c.decodeIfPresent(AppAppearance.self, forKey: .appearance)) ?? .system
         showsSystemShortcutWarnings = (try? c.decodeIfPresent(Bool.self, forKey: .showsSystemShortcutWarnings)) ?? true
+        snapsToEdges = (try? c.decodeIfPresent(Bool.self, forKey: .snapsToEdges)) ?? true
+        lastSelectionPreset = ((try? c.decodeIfPresent(SelectionPreset.self, forKey: .lastSelectionPreset)) ?? .freeform).sanitized
     }
 }
 

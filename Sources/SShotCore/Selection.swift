@@ -363,7 +363,8 @@ public struct SelectionStateMachine: Sendable {
     /// Text for the overlay's hint bar.
     public var hint: String {
         if mode == .window { return L10n.tr("overlay.hint.window") }
-        return L10n.tr(isAdjusting ? "overlay.hint.adjust" : "overlay.hint.select")
+        if isAdjusting { return L10n.tr(snapper != nil && features.contains(.edgeSnap) ? "overlay.hint.adjustSnap" : "overlay.hint.adjust") }
+        return L10n.tr("overlay.hint.select")
     }
 
     /// Pointer position in global points for the magnifier, e.g. "812, 344".

@@ -47,6 +47,36 @@ final class AppPreferencesTests: XCTestCase {
         XCTAssertTrue(decoded.showsSystemShortcutWarnings)
     }
 
+    func testSelectionDefaultsAndRoundTrip() {
+        let s = Settings.defaults()
+        XCTAssertTrue(s.snapsToEdges)
+        XCTAssertEqual(s.lastSelectionPreset, .freeform)
+        let store = SettingsStore(defaults: scratchDefaults())
+        var t = s
+        t.snapsToEdges = false
+        t.lastSelectionPreset = .fixed(1920, 1080)
+        store.save(t)
+        XCTAssertEqual(store.load(), t)
+    }
+
+    /// F-017 rollback: data saved before (or by an older build without) the selection fields still loads.
+    func testSettingsSavedBeforeF017TakeTheSelectionDefaults() throws {
+        var old = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(Settings.defaults())) as? [String: Any])
+        old["snapsToEdges"] = nil
+        old["lastSelectionPreset"] = nil
+        let decoded = try JSONDecoder().decode(Settings.self, from: JSONSerialization.data(withJSONObject: old))
+        XCTAssertTrue(decoded.snapsToEdges)
+        XCTAssertEqual(decoded.lastSelectionPreset, .freeform)
+    }
+
+    func testDamagedPresetFallsBackToFreeform() throws {
+        var obj = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(Settings.defaults())) as? [String: Any])
+        obj["lastSelectionPreset"] = "garbage"
+        XCTAssertEqual(try JSONDecoder().decode(Settings.self, from: JSONSerialization.data(withJSONObject: obj)).lastSelectionPreset, .freeform)
+        obj["lastSelectionPreset"] = try JSONSerialization.jsonObject(with: JSONEncoder().encode(SelectionPreset.ratio(0, 9)))
+        XCTAssertEqual(try JSONDecoder().decode(Settings.self, from: JSONSerialization.data(withJSONObject: obj)).lastSelectionPreset, .freeform)
+    }
+
     func testCaptureWarnings() {
         var s = Settings.defaults()
         s.hotkeys = [.region: Hotkey(keyCode: 21, modifiers: [.command, .shift]),   // ⌘⇧4, the system's

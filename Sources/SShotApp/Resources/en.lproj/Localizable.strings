@@ -29,6 +29,7 @@
 "settings.saveFolder" = "Save folder";
 "settings.saveFolder.choose" = "Choose…";
 "settings.windowShadow" = "Include shadow in window captures";
+"settings.snapToEdges" = "Snap selections to on-screen edges (hold Option to pause)";
 "settings.recording" = "Recording";
 "settings.recording.cursor" = "Show pointer";
 "settings.recording.clicks" = "Highlight clicks";

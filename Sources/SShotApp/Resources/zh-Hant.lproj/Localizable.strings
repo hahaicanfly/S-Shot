@@ -29,6 +29,7 @@
 "settings.saveFolder" = "存檔資料夾";
 "settings.saveFolder.choose" = "選擇…";
 "settings.windowShadow" = "視窗截圖包含陰影";
+"settings.snapToEdges" = "選取時吸附到畫面邊緣(按住 Option 暫停)";
 "settings.recording" = "錄影";
 "settings.recording.cursor" = "顯示滑鼠游標";
 "settings.recording.clicks" = "點擊時標示";
