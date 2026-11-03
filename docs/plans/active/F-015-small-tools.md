@@ -147,7 +147,7 @@ lint: python3 scripts/execplan-lint.py docs/plans/active/F-015-small-tools.md
 isolation: sh -c 'test -d Sources/SShotRecordCore && ! grep -rlE "import (SShotRecord|SShotRecordCore)" Sources/SShotCore && ! grep -rlE "import (AppKit|AVFoundation|ScreenCaptureKit)" Sources/SShotCore Sources/SShotRecordCore'
 no-cjk-literals: sh -c '! grep -rn --include="*.swift" "\"[^\"]*[一-龥]" Sources | grep -v "^[^:]*:[0-9]*:[[:space:]]*//" | grep -v "^Sources/SShotCore/ToolbarItems.swift:" | grep .'
 no-network: sh -c '! grep -rnE "URLSession|NWConnection|NWPathMonitor|CFNetwork" Sources | grep .'
-no-nssound: sh -c '! grep -rn "NSSound" Sources | grep .'
+no-nssound: sh -c 'test -f Sources/SShotApp/CaptureSound.swift && ! grep -n "NSSound" Sources/SShotApp/CaptureSound.swift | grep .'
 uses-audioplayer: grep -rq "AVAudioPlayer" Sources/SShotApp
 uses-barcode-request: grep -rq "VNDetectBarcodesRequest" Sources/SShotCore
 uses-invert-filter: grep -rq "CIColorInvert" Sources/SShotCore
@@ -219,6 +219,7 @@ spec-has-new-frs: sh -c 'for n in 54 55 56 57 58 59 60; do grep -q "FR-$n" docs/
   - C. 固定黑色,另提供黑 / 白二選一。
 - 2026-11-03: plan-reviewer conditional pass, fixes applied(acceptance 開啟網址守門、風險與回退、步驟 9 去重)。
 - 2026-11-03: human approved,DEC-1 ~ DEC-8 全部採建議選項(A / A / 關閉 / A / A / S1 / A / 如建議)。
+- 2026-11-03: 整合 F-017 後 `no-nssound` 失敗:F-017 在寬高欄位輸入無效時用 `NSSound.beep()` 提示。FR-60 只規定截圖音效不用 `NSSound`(慢速音訊裝置會卡住),原檢查涵蓋整個 Sources 超出 FR-60;使用者核准(「縮小驗收範圍」)改為只檢查 `CaptureSound.swift`。
 - DEC-8 釘選「儲存」:沿用目前設定的格式與資料夾與檔名規則(`coordinator.save`),釘選視窗儲存後顯示與卡片相同的 HUD(含「在 Finder 中顯示」);釘選的圖不重新套用標註(釘選的就是當下成品)。
 
 ## 8. Open Questions
