@@ -23,7 +23,7 @@ final class SelectionPresetTests: XCTestCase {
 
     func testParseCustomRatio() {
         XCTAssertEqual(SelectionPreset.parseRatio("16:9"), .ratio(16, 9))
-        XCTAssertEqual(SelectionPreset.parseRatio(" 21 : 9 "), .ratio(21, 9))
+        XCTAssertEqual(SelectionPreset.parseRatio(" 21 : 9 "), .ratio(7, 3), "21:9 reduces to 7:3")
         XCTAssertEqual(SelectionPreset.parseRatio("16x9"), .ratio(16, 9))
         XCTAssertEqual(SelectionPreset.parseRatio("4×3"), .ratio(4, 3))
         XCTAssertEqual(SelectionPreset.parseRatio("1920:1080"), .ratio(16, 9), "reduced by the common divisor")

@@ -49,8 +49,33 @@ public enum SelectionHandle: CaseIterable, Sendable {
     }
 
     /// Edges and corners resize along one or both axes.
+    /// The handle across the rectangle from this one.
+    var opposite: SelectionHandle {
+        switch self {
+        case .topLeft: .bottomRight
+        case .top: .bottom
+        case .topRight: .bottomLeft
+        case .right: .left
+        case .bottomRight: .topLeft
+        case .bottom: .top
+        case .bottomLeft: .topRight
+        case .left: .right
+        }
+    }
+
     public var isCorner: Bool { [.topLeft, .topRight, .bottomRight, .bottomLeft].contains(self) }
     public var isHorizontalEdge: Bool { self == .left || self == .right }
+}
+
+/// Optional selection features (F-017). Off by default so every other caller (e.g. screen recording)
+/// keeps the plain behaviour; only the screenshot region overlay turns them on.
+public struct SelectionFeatures: OptionSet, Sendable {
+    public let rawValue: Int
+    public init(rawValue: Int) { self.rawValue = rawValue }
+    /// Ratio / fixed-size presets and the width / height fields (FR-61, FR-62).
+    public static let presets = SelectionFeatures(rawValue: 1)
+    /// Snapping to edges of the frozen image (FR-63).
+    public static let edgeSnap = SelectionFeatures(rawValue: 2)
 }
 
 public enum SelectionHit: Equatable, Sendable {
@@ -66,6 +91,9 @@ public struct SelectionStateMachine: Sendable {
     public let mode: CaptureMode
     public let displays: [DisplayInfo]
     public let windows: [WindowInfo]
+    public let features: SelectionFeatures
+    /// The active preset; always `.freeform` unless `features` has `.presets` (F-017).
+    public private(set) var preset = SelectionPreset.freeform
     public private(set) var dragRect: CGRect?
     public private(set) var hovered: WindowInfo?
     public private(set) var pointer: CGPoint?
@@ -85,8 +113,24 @@ public struct SelectionStateMachine: Sendable {
         case move(from: CGRect, start: CGPoint)
     }
 
-    public init(mode: CaptureMode, displays: [DisplayInfo], windows: [WindowInfo] = []) {
-        self.mode = mode; self.displays = displays; self.windows = windows
+    public init(mode: CaptureMode, displays: [DisplayInfo], windows: [WindowInfo] = [], features: SelectionFeatures = []) {
+        self.mode = mode; self.displays = displays; self.windows = windows; self.features = features
+    }
+
+    /// Chooses a preset (FR-61). Ignored without `.presets`. An existing adjustable region is re-fitted to it.
+    public mutating func setPreset(_ new: SelectionPreset) {
+        guard features.contains(.presets), mode == .region else { return }
+        preset = new.sanitized
+        guard isAdjusting, gesture == nil, let r = dragRect else { return }
+        if let aspect = preset.aspect {
+            dragRect = SelectionFit.refit(r, aspect: aspect, bounds: screenBounds, displays: displays)
+        }
+    }
+
+    /// The locked width / height for the current preset, nil when free.
+    private var lockedAspect: CGFloat? {
+        if case .ratio = preset { return preset.aspect }
+        return nil
     }
 
     public mutating func mouseMoved(to p: CGPoint) {
@@ -136,11 +180,28 @@ public struct SelectionStateMachine: Sendable {
         guard mode == .region, let gesture else { return }
         switch gesture {
         case .draw(let anchor):
-            dragRect = SelectionGeometry.normalizedRect(from: anchor, to: p)
+            if let aspect = lockedAspect {
+                dragRect = SelectionFit.ratioRect(anchor: anchor, toward: p, aspect: aspect, bounds: screenBounds, displays: displays)
+            } else {
+                dragRect = SelectionGeometry.normalizedRect(from: anchor, to: p)
+            }
         case .resize(let h, let from, let start):
-            dragRect = Self.resized(from, handle: h, by: CGPoint(x: p.x - start.x, y: p.y - start.y)).intersection(screenBounds)
+            let d = CGPoint(x: p.x - start.x, y: p.y - start.y)
+            if let aspect = lockedAspect {
+                if h.isCorner {
+                    let anchor = h.opposite.point(in: from)
+                    let moving = h.point(in: from)
+                    dragRect = SelectionFit.ratioRect(anchor: anchor, toward: CGPoint(x: moving.x + d.x, y: moving.y + d.y),
+                                                      aspect: aspect, bounds: screenBounds, displays: displays)
+                } else {
+                    dragRect = SelectionFit.ratioEdge(h, from: from, delta: d, aspect: aspect, bounds: screenBounds, displays: displays)
+                }
+            } else {
+                dragRect = Self.resized(from, handle: h, by: d).intersection(screenBounds)
+            }
         case .move(let from, let start):
-            dragRect = Self.kept(from.offsetBy(dx: p.x - start.x, dy: p.y - start.y), in: screenBounds)
+            let moved = Self.kept(from.offsetBy(dx: p.x - start.x, dy: p.y - start.y), in: screenBounds)
+            dragRect = preset.isFreeform ? moved : SelectionFit.movedAligned(moved, bounds: screenBounds, displays: displays)
         }
     }
 
