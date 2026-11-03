@@ -61,4 +61,18 @@ public enum QRPayload: Equatable, Sendable {
     public static func displayText(_ text: String, limit: Int = 300) -> String {
         text.count > limit ? String(text.prefix(limit)) + "…" : text
     }
+
+    /// The one address the result window may offer to open: exactly one http(s) link among `codes`.
+    public static func openableLink(in codes: [DetectedCode]) -> URL? {
+        let links = codes.compactMap { code -> URL? in
+            if case .link(let url) = classify(code.payload) { return url }
+            return nil
+        }
+        return links.count == 1 ? links[0] : nil
+    }
+
+    /// Payloads, one per line, as copied to the clipboard.
+    public static func joined(_ codes: [DetectedCode]) -> String {
+        codes.map(\.payload).joined(separator: "\n")
+    }
 }

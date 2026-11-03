@@ -130,3 +130,16 @@
 "cards.accessibility.screenshotEditing" = "截圖預覽(編輯中)";
 "cards.accessibility.recording" = "錄影預覽";
 "cards.accessibility.recordingEditing" = "錄影預覽(編輯中)";
+
+/* F-015 QR code (FR-58) */
+"qr.title.one" = "偵測到 QR Code";
+"qr.title.other" = "偵測到 %ld 個 QR Code";
+"qr.copy" = "複製";
+"qr.open" = "開啟連結…";
+"qr.copyText" = "複製辨識的文字";
+"qr.close" = "關閉";
+"qr.copied" = "已複製 QR Code 內容";
+"qr.confirm.title" = "要開啟這個連結嗎?";
+"qr.confirm.message" = "S-Shot 會把這個網址交給你的預設瀏覽器:\n\n%@";
+"qr.confirm.cancel" = "取消";
+"qr.confirm.open" = "開啟";

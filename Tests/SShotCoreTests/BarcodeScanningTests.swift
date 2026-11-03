@@ -60,4 +60,18 @@ final class BarcodeScanningTests: XCTestCase {
         XCTAssertTrue(shown.hasSuffix("…"))
         XCTAssertEqual(QRPayload.displayText("short", limit: 100), "short")
     }
+
+    func testFR58_openableLinkOnlyWhenExactlyOneLink() {
+        let link = DetectedCode(payload: "https://a.example", box: .zero)
+        let other = DetectedCode(payload: "https://b.example", box: .zero)
+        let text = DetectedCode(payload: "hello", box: .zero)
+        XCTAssertEqual(QRPayload.openableLink(in: [text, link]), URL(string: "https://a.example"))
+        XCTAssertNil(QRPayload.openableLink(in: [link, other]), "ambiguous: copy only")
+        XCTAssertNil(QRPayload.openableLink(in: [text]))
+    }
+
+    func testFR58_joinedForClipboard() {
+        let a = DetectedCode(payload: "one", box: .zero), b = DetectedCode(payload: "two", box: .zero)
+        XCTAssertEqual(QRPayload.joined([a, b]), "one\ntwo")
+    }
 }

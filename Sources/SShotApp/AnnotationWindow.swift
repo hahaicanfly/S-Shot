@@ -225,6 +225,7 @@ final class AnnotationWindowController: NSObject, NSWindowDelegate, NSTextFieldD
     private let canvas: CanvasView
     private let scrollView = NSScrollView()
     private let recognizer: TextRecognizer
+    private let scanner: BarcodeScanner = VisionBarcodeScanner()
     /// Returns true when output succeeded; on false the window stays open so the work isn't lost.
     private let onDone: ([Annotation]) -> Bool
     private var finished = false
@@ -776,20 +777,31 @@ final class AnnotationWindowController: NSObject, NSWindowDelegate, NSTextFieldD
         let recognizer = self.recognizer
         recognizing = true
         updateOptionBar()
+        let scanner = self.scanner
         Task { @MainActor in
             defer {
                 recognizing = false
                 updateOptionBar()
             }
-            do {
-                let text = OCRText.joined(try await recognizer.recognize(region))
+            async let found: [DetectedCode] = (try? await scanner.scan(region)) ?? []
+            let outcome: Result<String, Error>
+            do { outcome = .success(OCRText.joined(try await recognizer.recognize(region))) }
+            catch { outcome = .failure(error) }
+            let codes = await found
+            if !codes.isEmpty {
+                // FR-58 / DEC-4: a QR result window replaces the automatic text copy.
+                QRResultPanel.present(codes, ocrText: (try? outcome.get()) ?? "", over: self.window)
+                return
+            }
+            switch outcome {
+            case .success(let text):
                 guard !text.isEmpty else { return HUD.shared.show(L10n.tr("ocr.noText")) }
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(text, forType: .string)
                 HUD.shared.show(L10n.plural("ocr.copied", text.split(separator: "\n").count), kind: .success)
-            } catch OCRError.timedOut {
+            case .failure(OCRError.timedOut):
                 HUD.shared.show(L10n.tr("ocr.timedOut"), kind: .failure)
-            } catch {
+            case .failure(let error):
                 HUD.shared.show(L10n.tr("ocr.failed", error.localizedDescription), kind: .failure)
             }
         }
