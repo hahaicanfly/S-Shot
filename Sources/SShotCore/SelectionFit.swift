@@ -134,4 +134,40 @@ public enum SelectionFit {
             return CGRect(x: x, y: y, width: rect.width, height: rect.height)
         }
     }
+
+    // MARK: Exact pixel sizes (fixed presets and the width / height fields)
+
+    /// A rectangle whose output size is exactly `width` x `height` pixels around `centre`, kept inside
+    /// `bounds`. The point size depends on the scale (`pixels / scale`), and the scale depends on which
+    /// displays the rectangle covers, so a candidate is only accepted when it is self-consistent: at scale
+    /// `s` it covers displays whose highest scale is `s`. Candidates are tried for every display scale,
+    /// centred (clamped to the screen) or, failing that, pushed inside the display under `centre`; the one
+    /// that moves the centre least wins, ties go to the lower scale (DEC-7). A size larger than the
+    /// screen is cut to fit, keeping the proportion. Sides are at least 4 pt.
+    public static func pixelRect(width: Int, height: Int, around centre: CGPoint, bounds: CGRect,
+                                 displays: [DisplayInfo]) -> CGRect {
+        /// nil when `region` cannot hold the full size (only the whole screen may cut it down).
+        func build(_ s: CGFloat, in region: CGRect, mayCut: Bool) -> CGRect? {
+            var wp = CGFloat(max(width, 1)), hp = CGFloat(max(height, 1))
+            let k = min(1, region.width * s / wp, region.height * s / hp)
+            if k < 1 && !mayCut { return nil }
+            wp = max((wp * k + eps).rounded(.down), (SelectionGeometry.minimumSide * s).rounded(.up))
+            hp = max((hp * k + eps).rounded(.down), (SelectionGeometry.minimumSide * s).rounded(.up))
+            let pw = wp / s, ph = hp / s
+            let x = min(max(snap(centre.x - pw / 2, s), region.minX), max(region.maxX - pw, region.minX))
+            let y = min(max(snap(centre.y - ph / 2, s), region.minY), max(region.maxY - ph, region.minY))
+            return CGRect(x: x, y: y, width: pw, height: ph)
+        }
+        let home = DisplayInfo.containing(centre, in: displays)
+        let scales = Set(displays.map(\.scale)).sorted()
+        var best: (rect: CGRect, shift: CGFloat)?
+        for s in scales {
+            for (region, mayCut) in [(bounds, true), (home?.bounds ?? bounds, false)] {
+                guard let r = build(s, in: region, mayCut: mayCut), scale(of: r, in: displays) == s else { continue }
+                let shift = hypot(r.midX - centre.x, r.midY - centre.y)
+                if best == nil || shift < best!.shift - 1e-9 { best = (r, shift) }
+            }
+        }
+        return best?.rect ?? build(home?.scale ?? 1, in: bounds, mayCut: true)!
+    }
 }

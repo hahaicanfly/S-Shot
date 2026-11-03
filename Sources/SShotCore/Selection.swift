@@ -122,9 +122,52 @@ public struct SelectionStateMachine: Sendable {
         guard features.contains(.presets), mode == .region else { return }
         preset = new.sanitized
         guard isAdjusting, gesture == nil, let r = dragRect else { return }
-        if let aspect = preset.aspect {
+        if let size = preset.fixedPixelSize {
+            dragRect = SelectionFit.pixelRect(width: size.width, height: size.height, around: CGPoint(x: r.midX, y: r.midY),
+                                              bounds: screenBounds, displays: displays)
+        } else if let aspect = preset.aspect {
             dragRect = SelectionFit.refit(r, aspect: aspect, bounds: screenBounds, displays: displays)
         }
+    }
+
+    /// Output size of the region in whole pixels (what `RegionComposer` produces), nil without a region.
+    public var pixelSize: (width: Int, height: Int)? {
+        guard let r = dragRect, let scale = DisplayInfo.outputScale(for: r, in: displays) else { return nil }
+        let grid = SelectionGeometry.pixelRect(for: r, scale: scale)
+        return (Int(grid.width), Int(grid.height))
+    }
+
+    /// The width / height fields (FR-62): resizes the adjustable region around its centre to the given
+    /// output pixels. With a ratio lock the other side follows; otherwise the other side is kept.
+    /// Editing under a fixed size leaves that preset (the size is no longer fixed). Returns false when
+    /// there is no adjustable region or the values are unusable.
+    @discardableResult
+    public mutating func setPixelSize(width: Int? = nil, height: Int? = nil) -> Bool {
+        guard features.contains(.presets), mode == .region, isAdjusting, gesture == nil, let r = dragRect,
+              let current = pixelSize else { return false }
+        guard (width ?? 1) > 0, (height ?? 1) > 0 else { return false }
+        var w = width ?? current.width, h = height ?? current.height
+        if case .fixed = preset { preset = .freeform }
+        if let aspect = lockedAspect {
+            if width != nil { h = max(1, Int((CGFloat(w) / aspect + 1e-6).rounded(.down))) }
+            else if height != nil { w = max(1, Int((CGFloat(h) * aspect + 1e-6).rounded(.down))) }
+        }
+        dragRect = SelectionFit.pixelRect(width: w, height: h, around: CGPoint(x: r.midX, y: r.midY),
+                                          bounds: screenBounds, displays: displays)
+        return true
+    }
+
+    /// "Keep this proportion": locks the current region's pixel proportion as a custom ratio.
+    public mutating func lockCurrentRatio() {
+        guard features.contains(.presets), isAdjusting, let size = pixelSize,
+              let ratio = SelectionPreset.parseRatio("\(size.width):\(size.height)") else { return }
+        preset = ratio.sanitized
+    }
+
+    /// The fixed-size rectangle centred on `p`, when the preset is a fixed resolution.
+    private func placedFixedRect(around p: CGPoint) -> CGRect? {
+        guard let size = preset.fixedPixelSize else { return nil }
+        return SelectionFit.pixelRect(width: size.width, height: size.height, around: p, bounds: screenBounds, displays: displays)
     }
 
     /// The locked width / height for the current preset, nil when free.
@@ -142,7 +185,8 @@ public struct SelectionStateMachine: Sendable {
     public func hitTest(_ p: CGPoint) -> SelectionHit? {
         guard isAdjusting, let r = dragRect else { return nil }
         let half = Self.handleHitSize / 2
-        if let h = SelectionHandle.allCases.first(where: { h in
+        // A fixed size has nothing to resize.
+        if preset.fixedPixelSize == nil, let h = SelectionHandle.allCases.first(where: { h in
             let c = h.point(in: r)
             return abs(p.x - c.x) <= half && abs(p.y - c.y) <= half
         }) { return .handle(h) }
@@ -171,7 +215,7 @@ public struct SelectionStateMachine: Sendable {
             }
         }
         gesture = .draw(anchor: p)
-        dragRect = CGRect(origin: p, size: .zero)
+        dragRect = placedFixedRect(around: p) ?? CGRect(origin: p, size: .zero)
         return nil
     }
 
@@ -180,7 +224,9 @@ public struct SelectionStateMachine: Sendable {
         guard mode == .region, let gesture else { return }
         switch gesture {
         case .draw(let anchor):
-            if let aspect = lockedAspect {
+            if let fixed = placedFixedRect(around: p) {
+                dragRect = fixed // a fixed size follows the pointer; the anchor does not matter
+            } else if let aspect = lockedAspect {
                 dragRect = SelectionFit.ratioRect(anchor: anchor, toward: p, aspect: aspect, bounds: screenBounds, displays: displays)
             } else {
                 dragRect = SelectionGeometry.normalizedRect(from: anchor, to: p)
@@ -246,9 +292,7 @@ public struct SelectionStateMachine: Sendable {
 
     /// "W × H" in output pixels while dragging (FR-22).
     public var sizeLabel: String? {
-        guard let r = dragRect, let scale = DisplayInfo.outputScale(for: r, in: displays) else { return nil }
-        let grid = SelectionGeometry.pixelRect(for: r, scale: scale) // same snapping as RegionComposer
-        return "\(Int(grid.width)) × \(Int(grid.height))"
+        pixelSize.map { "\($0.width) × \($0.height)" } // same snapping as RegionComposer
     }
 
     /// Text for the overlay's hint bar.
