@@ -89,6 +89,7 @@ public enum AnnotatorToolbar {
 
     public static let undo = ToolbarItem(symbolName: "arrow.uturn.backward", zh: "撤銷", en: "Undo", shortcut: "⌘Z")
     public static let redo = ToolbarItem(symbolName: "arrow.uturn.forward", zh: "重做", en: "Redo", shortcut: "⇧⌘Z")
+    public static let invert = ToolbarItem(symbolName: "circle.lefthalf.filled", zh: "反相", en: "Invert Colors")
     public static let ocr = ToolbarItem(symbolName: "text.viewfinder", zh: "擷取文字", en: "Copy Text (OCR)")
     public static let cancel = ToolbarItem(symbolName: "xmark", zh: "取消", en: "Cancel", shortcut: "Esc")
     public static let done = ToolbarItem(symbolName: "checkmark", zh: "完成", en: "Done", shortcut: "Enter")

@@ -148,9 +148,11 @@ public final class CaptureCoordinator {
 
     /// A preview card's "Save": always writes a file, whatever the after-Done action, and leaves
     /// the clipboard alone (F-011 DEC-5). `annotations` come from an open editor when quitting (DEC-4).
-    public func save(_ captured: CapturedImage, annotations: [Annotation] = []) throws -> URL {
-        let output = annotations.isEmpty ? captured.image
-            : AnnotationRenderer.render(base: captured.image, annotations: annotations, scale: captured.scale)
+    public func save(_ captured: CapturedImage, annotations: [Annotation] = [],
+                     imageOperations: [ImageOperation] = []) throws -> URL {
+        let output = annotations.isEmpty && imageOperations.isEmpty ? captured.image
+            : AnnotationRenderer.render(base: captured.image, annotations: annotations,
+                                        imageOperations: imageOperations, scale: captured.scale)
         return try saver.save(output, settings: settings(), scale: captured.scale)
     }
 
@@ -195,6 +197,7 @@ public final class OutputSession {
     private let saver: ScreenshotSaver
     private let settings: () -> Settings
     private var lastAnnotations: [Annotation]?
+    private var lastOperations: [ImageOperation] = []
     private var copied = false
     private var savedURL: URL?
     private var saveIsCurrent = false
@@ -206,19 +209,20 @@ public final class OutputSession {
     /// Runs the steps of the configured `OutputAction` (FR-25); both are attempted and the first
     /// error is rethrown after both ran. `copy: false` skips the clipboard step (the annotator
     /// keeps the clipboard current itself via `PreviewClipboard`).
-    public func complete(annotations: [Annotation], copy: Bool = true) throws -> OutputResult {
+    public func complete(annotations: [Annotation], imageOperations: [ImageOperation] = [], copy: Bool = true) throws -> OutputResult {
         let current = settings()
         let action = current.outputAction
-        if annotations != lastAnnotations {
+        if annotations != lastAnnotations || imageOperations != lastOperations {
             copied = false
             saveIsCurrent = false
             lastAnnotations = annotations
+            lastOperations = imageOperations
         }
         let needsCopy = copy && action.copies && !copied
         let needsSave = action.saves && !saveIsCurrent
         var firstError: Error?
         if needsCopy || needsSave {
-            let output = AnnotationRenderer.render(base: image, annotations: annotations, scale: scale)
+            let output = AnnotationRenderer.render(base: image, annotations: annotations, imageOperations: imageOperations, scale: scale)
             if needsCopy {
                 do { try clipboard.copy(output, scale: scale); copied = true } catch { firstError = error }
             }
@@ -241,6 +245,7 @@ public final class PreviewClipboard {
     private let scale: CGFloat
     private let clipboard: Clipboard
     private var lastAnnotations: [Annotation]?
+    private var lastOperations: [ImageOperation] = []
     private var released = false
     /// `Clipboard.changeToken` right after this preview's last write.
     private var token: Int?
@@ -252,17 +257,19 @@ public final class PreviewClipboard {
     }
 
     /// Re-copies the rendered image when the annotations changed; a no-op after `release()`.
-    public func update(annotations: [Annotation]) throws {
-        guard !released, annotations != lastAnnotations else { return }
+    public func update(annotations: [Annotation], imageOperations: [ImageOperation] = []) throws {
+        guard !released, annotations != lastAnnotations || imageOperations != lastOperations else { return }
         do {
-            try clipboard.copy(AnnotationRenderer.render(base: image, annotations: annotations, scale: scale), scale: scale)
+            try clipboard.copy(AnnotationRenderer.render(base: image, annotations: annotations,
+                                                         imageOperations: imageOperations, scale: scale), scale: scale)
         } catch {
             status = .failed
             throw error
         }
         lastAnnotations = annotations
+        lastOperations = imageOperations
         token = clipboard.changeToken
-        status = annotations.isEmpty ? .copied : .updated
+        status = annotations.isEmpty && imageOperations.isEmpty ? .copied : .updated
     }
 
     /// True while the clipboard still holds this preview's last write — not another app's, another

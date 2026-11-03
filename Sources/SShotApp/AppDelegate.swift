@@ -407,14 +407,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let session = coordinator.makeOutputSession(image: image, scale: scale)
         // The clipboard follows this annotator while it is open; closing leaves it as it is (DEC-1).
         let preview = coordinator.makePreviewClipboard(image: image, scale: scale)
-        syncPreview(preview, [])
+        syncPreview(preview, EditState(annotations: [], imageOperations: []))
         let controller = AnnotationWindowController(image: image, scale: scale,
-                                                    preferences: store.load().annotation) { [weak self] annotations in
+                                                    preferences: store.load().annotation) { [weak self] edits in
             guard let self else { return false }
             do {
                 // The clipboard usually holds the result already; copy again only if a newer capture,
                 // another editor or another app has replaced it since (review W1).
-                let result = try session.complete(annotations: annotations, copy: !preview.ownsClipboard)
+                let result = try session.complete(annotations: edits.annotations, imageOperations: edits.imageOperations,
+                                                  copy: !preview.ownsClipboard)
                 if result.savedURL != nil || result.copied { self.didOutput(result) }
                 self.queue.remove(id)
                 return true
@@ -470,7 +471,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func saveAll() -> Bool {
         for item in queue.items {
             do {
-                let url = try coordinator.save(item.captured, annotations: editors[item.id]?.commitAnnotations() ?? [])
+                let edits = editors[item.id]?.commitEdits()
+                let url = try coordinator.save(item.captured, annotations: edits?.annotations ?? [],
+                                               imageOperations: edits?.imageOperations ?? [])
                 addRecent(url)
                 queue.remove(item.id)
                 // If a later save fails and quitting is cancelled, this editor's Done must not save again.
@@ -568,8 +571,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
-    private func syncPreview(_ preview: PreviewClipboard, _ annotations: [Annotation]) {
-        do { try preview.update(annotations: annotations) } catch {
+    private func syncPreview(_ preview: PreviewClipboard, _ edits: EditState) {
+        do { try preview.update(annotations: edits.annotations, imageOperations: edits.imageOperations) } catch {
             HUD.shared.show(L10n.tr("error.copyFailed", error.localizedDescription), kind: .failure)
         }
     }
