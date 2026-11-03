@@ -22,3 +22,4 @@
 "error.recording.displayNotFound" = "Could not find the display to record";
 "error.recording.timedOut" = "The recording did not respond";
 "error.recording.notRecording" = "Not currently recording";
+"error.save.nameTaken" = "Could not find a free file name";

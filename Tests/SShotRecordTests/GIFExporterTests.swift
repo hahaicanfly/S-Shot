@@ -86,6 +86,31 @@ final class GIFExporterTests: XCTestCase {
             XCTFail("expected cancellation")
         } catch is CancellationError {}
         XCTAssertFalse(FileManager.default.fileExists(atPath: out.path))
+        XCTAssertEqual(stagingFiles(), [])
+    }
+
+    /// F-020 FR-66: an existing file at the destination is never replaced, and nothing is left behind.
+    func testExistingDestinationIsNotOverwritten() async throws {
+        let clip = try await makeClip(seconds: 1, width: 64, height: 64)
+        let out = dir.appendingPathComponent("existing.gif")
+        try Data("precious".utf8).write(to: out)
+        do {
+            try await GIFExporter.export(clip, to: out, rate: .fps10, scale: 1) { _ in }
+            XCTFail("expected a failure")
+        } catch {}
+        XCTAssertEqual(try String(contentsOf: out, encoding: .utf8), "precious")
+        XCTAssertEqual(stagingFiles(), [])
+    }
+
+    func testFailureLeavesTheExistingDestinationAndNoStagingFile() async throws {
+        let out = dir.appendingPathComponent("existing2.gif")
+        try Data("precious".utf8).write(to: out)
+        do {
+            try await GIFExporter.export(dir.appendingPathComponent("missing.mp4"), to: out, rate: .fps10, scale: 1) { _ in }
+            XCTFail("expected a failure")
+        } catch {}
+        XCTAssertEqual(try String(contentsOf: out, encoding: .utf8), "precious")
+        XCTAssertEqual(stagingFiles(), [])
     }
 
     func testClipInfo() async throws {
@@ -98,6 +123,10 @@ final class GIFExporterTests: XCTestCase {
     }
 
     // MARK: Helpers
+
+    private func stagingFiles() -> [String] {
+        ((try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? []).filter { $0.hasSuffix(".partial") || $0.hasPrefix("S-Shot-") }
+    }
 
     private final class LastValue: @unchecked Sendable {
         private let lock = NSLock()

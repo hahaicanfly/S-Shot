@@ -39,10 +39,24 @@ public enum GIFExporter {
         }
     }
 
-    /// Writes to a temporary file and moves it to `destination` only when complete, so a cancel or
-    /// failure leaves nothing behind. `scale` divides the recorded pixels (`GIFScale.divisor`);
-    /// `loops` false writes no loop count, so it plays once. `progress` gets 0…1 from the exporting task.
+    /// Writes to a staging file next to `destination` and renames it into place only when complete, so a
+    /// cancel or failure leaves nothing behind and an existing `destination` is never replaced (FR-66).
+    /// `scale` divides the recorded pixels (`GIFScale.divisor`); `loops` false writes no loop count, so it
+    /// plays once. `progress` gets 0…1 from the exporting task.
     public static func export(_ source: URL, to destination: URL, rate: GIFFrameRate, scale: CGFloat,
+                              loops: Bool = true, progress: @escaping @Sendable (Double) -> Void) async throws {
+        let staged = AtomicFileWriter.stagingURL(in: destination.deletingLastPathComponent(), fileExtension: "gif")
+        do {
+            try await render(source, to: staged, rate: rate, scale: scale, loops: loops, progress: progress)
+            try AtomicFileWriter.commit(staged: staged, to: destination)
+        } catch {
+            try? FileManager.default.removeItem(at: staged)
+            throw error
+        }
+    }
+
+    /// Writes the GIF straight to `file`; the caller owns staging (see `AtomicFileWriter.write`).
+    public static func render(_ source: URL, to file: URL, rate: GIFFrameRate, scale: CGFloat,
                               loops: Bool = true, progress: @escaping @Sendable (Double) -> Void) async throws {
         let asset = AVURLAsset(url: source)
         let duration = try await asset.load(.duration).seconds
@@ -52,12 +66,10 @@ public enum GIFExporter {
         let times = GIFSchedule.frameTimes(duration: duration, rate: rate)
         guard !times.isEmpty else { throw Failure.noVideo }
 
-        let temp = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).gif")
-        defer { try? FileManager.default.removeItem(at: temp) }
-        guard let file = CGImageDestinationCreateWithURL(temp as CFURL, UTType.gif.identifier as CFString, times.count, nil)
+        guard let gif = CGImageDestinationCreateWithURL(file as CFURL, UTType.gif.identifier as CFString, times.count, nil)
         else { throw Failure.cannotCreateFile }
         if loops {
-            CGImageDestinationSetProperties(file, [
+            CGImageDestinationSetProperties(gif, [
                 kCGImagePropertyGIFDictionary as String: [kCGImagePropertyGIFLoopCount as String: 0],
             ] as CFDictionary)
         }
@@ -86,7 +98,7 @@ public enum GIFExporter {
             while written < times.count, times[written] < limit, let latest {
                 try Task.checkCancellation()
                 guard let pixels = latest.imageBuffer, let image = scaled(pixels, to: size) else { throw Failure.cannotFinish }
-                CGImageDestinationAddImage(file, image, frame)
+                CGImageDestinationAddImage(gif, image, frame)
                 written += 1
                 progress(Double(written) / Double(times.count))
             }
@@ -101,8 +113,7 @@ public enum GIFExporter {
         if reader.status == .failed { throw reader.error ?? Failure.cannotFinish }
         try emit(until: .infinity)
         try Task.checkCancellation()
-        guard written == times.count, CGImageDestinationFinalize(file) else { throw Failure.cannotFinish }
-        try FileManager.default.moveItem(at: temp, to: destination)
+        guard written == times.count, CGImageDestinationFinalize(gif) else { throw Failure.cannotFinish }
     }
 
     private static func scaled(_ pixels: CVPixelBuffer, to size: (width: Int, height: Int)) -> CGImage? {
