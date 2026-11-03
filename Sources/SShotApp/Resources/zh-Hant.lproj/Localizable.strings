@@ -143,3 +143,11 @@
 "qr.confirm.message" = "S-Shot 會把這個網址交給你的預設瀏覽器:\n\n%@";
 "qr.confirm.cancel" = "取消";
 "qr.confirm.open" = "開啟";
+
+/* F-015 pinned image (FR-54) */
+"pin.card.tooltip" = "釘選到螢幕";
+"pin.menu.copy" = "複製";
+"pin.menu.save" = "儲存";
+"pin.menu.close" = "關閉";
+"pin.copied" = "已複製釘選的圖片";
+"pin.accessibility" = "釘選的圖片";

@@ -263,6 +263,8 @@ final class AnnotationWindowController: NSObject, NSWindowDelegate, NSTextFieldD
     var onClose: (() -> Void)?
     /// Receives the annotations after edits, coalesced so a burst of changes renders once.
     var onAnnotationsChange: ((EditState) -> Void)?
+    /// Receives the image as it looks right now (annotations and invert applied) to pin to the screen (FR-54).
+    var onPin: ((CGImage) -> Void)?
     private var pendingChange: DispatchWorkItem?
     /// Persists the last-used tool and style (FR-8).
     var onPreferencesChange: ((AnnotationPreferences) -> Void)?
@@ -344,13 +346,14 @@ final class AnnotationWindowController: NSObject, NSWindowDelegate, NSTextFieldD
         redoButton = iconButton(AnnotatorToolbar.redo, #selector(redoAction))
         let invert = iconButton(AnnotatorToolbar.invert, #selector(invertAction))
         let ocr = iconButton(AnnotatorToolbar.ocr, #selector(ocrAction))
+        let pin = iconButton(AnnotatorToolbar.pin, #selector(pinAction))
         let cancel = textButton(AnnotatorToolbar.cancel, #selector(cancelAction))
         let done = textButton(AnnotatorToolbar.done, #selector(doneAction))
         done.bezelColor = .controlAccentColor
         done.contentTintColor = .white
         let spacer = NSView()
         spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
-        let bar = NSStackView(views: toolGroups + [undoButton, redoButton, invert, ocr, spacer, cancel, done])
+        let bar = NSStackView(views: toolGroups + [undoButton, redoButton, invert, ocr, pin, spacer, cancel, done])
         bar.spacing = Theme.Spacing.s
         bar.edgeInsets = NSEdgeInsets(top: Theme.Spacing.s, left: Theme.Spacing.m, bottom: Theme.Spacing.s, right: Theme.Spacing.m)
         bar.setCustomSpacing(Theme.Spacing.l, after: toolGroups.last!)
@@ -725,6 +728,12 @@ final class AnnotationWindowController: NSObject, NSWindowDelegate, NSTextFieldD
         syncToolbar()
     }
     // While a text field is open the document must not change under it (its index would go stale).
+    @objc private func pinAction() {
+        guard textField == nil else { return }
+        let edits = currentEdits
+        onPin?(AnnotationRenderer.render(base: canvas.base, annotations: edits.annotations,
+                                         imageOperations: edits.imageOperations, scale: canvas.scale))
+    }
     @objc private func invertAction() { if textField == nil { canvas.invertImage() } }
     @objc private func undoAction() { if textField == nil { canvas.undo() } }
     @objc private func redoAction() { if textField == nil { canvas.redo() } }

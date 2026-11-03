@@ -14,6 +14,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// Captures waiting on their preview cards, and the annotation window of each card being edited (F-011).
     private var queue = CaptureQueue()
     private var editors: [Int: AnnotationWindowController] = [:]
+    private var pins: [PinWindowController] = []
     private let cards = CardStackController()
     private var capturing = false
     private var captureItems: [CaptureMode: NSMenuItem] = [:]
@@ -45,6 +46,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         cards.onEdit = { [weak self] id in self?.editCard(id) }
         cards.onSave = { [weak self] id in self?.saveCard(id) }
         cards.onDiscard = { [weak self] id in self?.discardCard(id) }
+        cards.onPin = { [weak self] id in self?.pinCard(id) }
         cards.onSaveAll = { [weak self] in self?.saveAllCards() }
         cards.onDiscardAll = { [weak self] in self?.discardAllCards() }
         setUpRecording()
@@ -294,6 +296,36 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
+    // MARK: Pinned images (F-015)
+
+    private func pinCard(_ card: CardID) {
+        guard case .capture(let id) = card, let item = queue.item(id) else { return }
+        pin(item.captured)
+    }
+
+    private func pin(_ captured: CapturedImage) {
+        let controller = PinWindowController(captured: captured, index: pins.count, onCopy: { [weak self] image in
+            guard let self else { return }
+            do {
+                try self.coordinator.copy(image)
+                HUD.shared.show(L10n.tr("pin.copied"), kind: .success)
+            } catch {
+                HUD.shared.show(L10n.tr("error.copyFailed", error.localizedDescription), kind: .failure)
+            }
+        }, onSave: { [weak self] image in
+            guard let self else { return }
+            do {
+                let url = try self.coordinator.save(image)
+                self.didOutput(OutputResult(savedURL: url, copied: false))
+            } catch {
+                HUD.shared.show(L10n.tr("error.saveFailed", error.localizedDescription), kind: .failure)
+            }
+        })
+        controller.onClose = { [weak self] closed in self?.pins.removeAll { $0 === closed } }
+        pins.append(controller)
+        controller.show()
+    }
+
     private func editCard(_ card: CardID) {
         switch card {
         case .capture(let id): editCapture(id)
@@ -425,6 +457,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
         }
         controller.clipboardStatus = { preview.refreshStatus() }
+        controller.onPin = { [weak self] image in self?.pin(CapturedImage(image: image, scale: scale)) }
         controller.onAnnotationsChange = { [weak self, weak controller] in
             self?.syncPreview(preview, $0)
             controller?.clipboardDidChange()

@@ -143,3 +143,11 @@
 "qr.confirm.message" = "S-Shot will hand this address to your default browser:\n\n%@";
 "qr.confirm.cancel" = "Cancel";
 "qr.confirm.open" = "Open";
+
+/* F-015 pinned image (FR-54) */
+"pin.card.tooltip" = "Pin to screen";
+"pin.menu.copy" = "Copy";
+"pin.menu.save" = "Save";
+"pin.menu.close" = "Close";
+"pin.copied" = "Copied the pinned image";
+"pin.accessibility" = "Pinned image";
