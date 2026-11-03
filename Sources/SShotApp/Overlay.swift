@@ -161,6 +161,8 @@ final class OverlayController {
     }
 
     /// Esc / Enter go to the overlay again once a field is done.
+    func refresh() { redraw() }
+
     func returnFocusToOverlay() {
         guard let view = hintBar.superview as? OverlayView else { return }
         view.window?.makeFirstResponder(view)
@@ -562,8 +564,11 @@ final class HintBar: NSView, NSTextFieldDelegate {
 
     func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
         if selector == #selector(NSResponder.insertNewline(_:)) {
+            // Applied here; handing focus back ends editing, which must not apply a second time.
             apply(control)
+            reverting = true
             controller.returnFocusToOverlay()
+            reverting = false
             return true
         }
         if selector == #selector(NSResponder.cancelOperation(_:)) {
@@ -571,6 +576,7 @@ final class HintBar: NSView, NSTextFieldDelegate {
             wantsCustomField = false
             controller.returnFocusToOverlay()
             reverting = false
+            controller.refresh() // hides the custom-ratio field and restores the field values
             return true
         }
         return false
