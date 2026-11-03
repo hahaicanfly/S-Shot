@@ -22,3 +22,10 @@
 "error.recording.displayNotFound" = "找不到要錄影的螢幕";
 "error.recording.timedOut" = "錄影沒有回應";
 "error.recording.notRecording" = "目前沒有在錄影";
+"error.save.nameTaken" = "找不到可用的檔名";
+"error.trim.cannotExport" = "無法匯出剪輯後的錄影";
+"editor.trim.timeline" = "剪輯範圍";
+"editor.trim.setStart" = "設為起點";
+"editor.trim.setEnd" = "設為終點";
+"editor.trim.reset" = "重設";
+"editor.trim.summary" = "起點 %@ · 終點 %@ · 長度 %@";

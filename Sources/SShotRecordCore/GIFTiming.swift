@@ -23,6 +23,13 @@ public enum GIFSchedule {
         return (0..<count).map { Double($0 * rate.centiseconds) / 100 }
     }
 
+    /// Sample times (absolute, in the clip) of a trimmed export: the whole-clip schedule of the range's
+    /// length, shifted to the range start (F-020 FR-65). A full range gives exactly the untrimmed times.
+    public static func frameTimes(range: TrimRange, rate: GIFFrameRate) -> [Double] {
+        let times = frameTimes(duration: range.length, rate: rate)
+        return range.start == 0 ? times : times.map { range.start + $0 }
+    }
+
     /// GIF output size: 1x (points) of the recorded pixels (DEC-5), never below 1 × 1.
     public static func outputSize(pixelWidth: Int, pixelHeight: Int, scale: CGFloat) -> (width: Int, height: Int) {
         let s = scale.isFinite && scale > 0 ? scale : 1

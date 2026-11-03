@@ -33,6 +33,21 @@ final class ClipJoinerTests: XCTestCase {
         XCTAssertGreaterThan(try brightness(of: late), 0x80)
     }
 
+    /// F-020 FR-66: joining never replaces an existing file and leaves no staging file behind.
+    func testJoinDoesNotOverwriteAnExistingDestination() async throws {
+        let dark = try await makeTestClip(in: dir, frames: [(0, 0x20)], until: 1, width: 64, height: 64)
+        let bright = try await makeTestClip(in: dir, frames: [(0, 0xE0)], until: 1, width: 64, height: 64)
+        let out = dir.appendingPathComponent("existing.mp4")
+        try Data("precious".utf8).write(to: out)
+        do {
+            try await ClipJoiner.join([dark, bright], to: out)
+            XCTFail("expected a failure")
+        } catch {}
+        XCTAssertEqual(try String(contentsOf: out, encoding: .utf8), "precious")
+        let left = try FileManager.default.contentsOfDirectory(atPath: dir.path).filter { $0.hasSuffix(".partial") || $0.hasPrefix("S-Shot-") }
+        XCTAssertEqual(left, [])
+    }
+
     func testSingleSegmentIsMovedAsIs() async throws {
         let clip = try await makeTestClip(in: dir, seconds: 1, width: 64, height: 64)
         let out = dir.appendingPathComponent("single.mp4")

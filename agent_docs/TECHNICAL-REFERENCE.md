@@ -59,7 +59,10 @@ SShotCore  <──  SShotRecordCore  <──  SShotRecord  <──  SShotApp
 | `RecordingSession.swift` | `RecordingPhase`(idle → selecting → starting → recording ⇄ paused → stopping)與 `RecordingSession` 狀態機;選區中再按錄影快捷鍵無作用(DEC-14) |
 | `RecordingRegion.swift` | 選區夾到中心點所在螢幕、像素尺寸取偶數(`RecordingTarget`) |
 | `RecordingControls.swift` | `RecordingClock`(計時,扣除暫停)、`RecordingControlsLayout`(控制列位置:區域下方 → 上方 → 全螢幕底部) |
-| `GIFTiming.swift` | `GIFFrameRate`(10/20/50)、`GIFSchedule`(影格時間點、延遲 1/100 秒) |
+| `GIFTiming.swift` | `GIFFrameRate`(10/20/50)、`GIFSchedule`(影格時間點、延遲 1/100 秒;`frameTimes(range:)` 為剪輯範圍的取樣時間) |
+| `TrimRange.swift` | F-020 剪輯範圍(夾取、最短 0.2 秒、1/600 秒格線、`isFull`、`timeText`) |
+| `GIFDelayMerger.swift` | F-020 `GIFRunBuilder` / `GIFDelayMerger`:相同的連續影格合併成一格並延長延遲,總延遲守恆、單格不超過 65535 cs |
+| `StaleTempSelector.swift` | F-020 `TempFileName`(暫存檔命名單一來源)、`StaleTempSelector`:啟動清理只選嚴格符合命名、一般檔案、非符號連結、超過 1 小時者(`.appTemp`:`S-Shot-<UUID>.mp4/gif`;`.saveFolder`:`.S-Shot-<UUID>.partial`) |
 | `RecordingSettings.swift` | `RecordingSettings`(快捷鍵、游標、點擊標示、30/60 fps、紅框、GIF 預設 fps/尺寸/循環)、獨立 key `sshot.recording.v1` 的 `RecordingSettingsStore`、`RecordingHotkeyConflicts`(與截圖快捷鍵雙向重複提示) |
 | `RecordingCards.swift` | `PendingRecording` / `RecordingQueue`、`MixedCards`(截圖與錄影小卡混合排序、批次與結束確認文字) |
 | `RecordingNaming.swift` | 錄影檔名、`RecordingText`(時長與資訊列文字) |
@@ -69,10 +72,14 @@ SShotCore  <──  SShotRecordCore  <──  SShotRecord  <──  SShotApp
 | 檔案 | 內容 |
 |------|------|
 | `ScreenRecorder.swift` | 一個 `SCStream` 多個 `SCRecordingOutput` 片段(pause = 移除輸出、resume = 再加入);排除 S-Shot 自身視窗;游標/點擊/影格率;逾時保護 |
-| `ClipJoiner.swift` / `ClipMedia.swift` | 暫停片段接合成單一 MP4(跳過讀不出的片段);`GIFExporter`(`AVAssetReader` 依序解碼一次,背景、進度、可取消、LoopCount) |
+| `ClipJoiner.swift` / `ClipMedia.swift` | 暫停片段接合成單一 MP4(跳過讀不出的片段);`GIFExporter`(`AVAssetReader` 依序解碼一次,背景、進度、可取消、LoopCount;`range` 只輸出剪輯範圍,reader 從起點讀取,第一格為起點當下的畫面;相同影格合併為較長延遲,先比對來源影格再比對像素) |
+| `AtomicFileWriter.swift` | F-020 不覆蓋輸出:先寫同資料夾的隱藏暫存檔(`.S-Shot-<UUID>.partial`;系統暫存目錄則用 `S-Shot-<UUID>.<ext>`),成功後以 `renamex_np(RENAME_EXCL)` 換名,目的檔已存在即失敗;換名時被佔用最多重取名 20 次,失敗、取消都不留暫存檔 |
+| `ClipTrimmer.swift` | F-020 剪輯 MP4:整段為直接複製,否則 `AVAssetExportSession`(HighestQuality 重新編碼,時間範圍夾到實際片長),經 `AtomicFileWriter` 暫存換名 |
+| `TrimTimelineView.swift` | F-020 時間軸:兩個把手與播放頭,滑鼠拖曳、方向鍵微調(Option 為終點、Shift 為 1 秒)、輔助功能數值 |
+| `RecordingTempCleaner.swift` | F-020 啟動清理:依掃描清單列出目錄(不遞迴),只刪 `StaleTempSelector` 選出的檔案,單一失敗不影響其他 |
 | `RecordingIndicator.swift` | 區域紅框視窗(`ScreenSpace` 座標轉換) |
 | `RecordingControlBar.swift` | 可拖曳的控制列(時間、暫停/繼續、結束),不入鏡 |
-| `RecordingEditorWindow.swift` | 錄影編輯視窗:播放預覽、fps 分段按鈕、存成 GIF / MP4、進度與取消 |
+| `RecordingEditorWindow.swift` | 錄影編輯視窗:播放預覽、剪輯時間軸與「設為起點 / 終點 / 重設」(範圍只在視窗開著時存在,預覽在範圍內循環)、fps 分段按鈕、存成 GIF / MP4(兩者套用同一範圍;MP4 整段時複製原檔)、進度與取消 |
 | `L10n.swift` | 本 target 的取字 |
 
 ### 本地化架構(F-014)
@@ -121,7 +128,7 @@ TDD:先紅後綠;重構前先補特性化測試。`swift test`(三個測試 targ
 ## 5. Known Limitations
 - ad-hoc 簽章:每次重新打包,螢幕錄製權限可能需重新授權;開機自啟在未正式簽章時可能無法註冊。
 - 區域模式需先擷取所有螢幕,多螢幕時開啟覆蓋層的延遲較高(NFR-2 需手動驗證)。
-- 錄影不錄聲音、不支援視窗錄影與跨螢幕錄影、無剪輯;GIF 完成後在主執行緒搬檔(跨磁碟時可能短暫卡頓)。
+- 錄影不錄聲音、不支援視窗錄影與跨螢幕錄影、在影片上標註;剪輯只有起訖點(FR-64~65),小卡 Save 與「全部儲存」不套用範圍(DEC-1);GIF 與 MP4 輸出都在存檔資料夾內暫存後原子換名(FR-66),啟動時清除當機殘留的暫存檔(FR-67);GIF 相同影格合併(FR-68),在 30 fps 影片上選 50 fps 會得到最多 30 個不同影格、總長不變。
 - 錄影排除 S-Shot 自身視窗:找不到 App 時的備援過濾只排除開始時已存在的視窗(F-013 v3 審查 W1)。
 - 螢幕鎖定且顯示器休眠時 ScreenCaptureKit 回傳 0 個螢幕,真實錄影整合測試會略過。
 - 語言切換需重新啟動;系統提供的文字(權限對話框、系統錯誤描述)不隨 App 語言。

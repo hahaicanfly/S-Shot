@@ -220,7 +220,7 @@ final class RecordingController {
     }
 
     private static func temporaryFile() -> URL {
-        FileManager.default.temporaryDirectory.appendingPathComponent("S-Shot-\(UUID().uuidString).mp4")
+        FileManager.default.temporaryDirectory.appendingPathComponent(TempFileName.appTemp(fileExtension: "mp4"))
     }
 
     private func finish() {
@@ -305,6 +305,15 @@ final class RecordingController {
     /// The caller refreshes the stack.
     func discard(_ id: Int) { remove(id) }
 
+    /// Launch cleanup (FR-67): removes recording temp files a crash left behind, in the system temp directory
+    /// and the save folder (hidden `.partial` staging files only). Runs in the background.
+    nonisolated static func cleanStaleTempFiles(saveDirectory: URL) {
+        let targets: [(directory: URL, kind: TempDirectoryKind)] = [
+            (FileManager.default.temporaryDirectory, .appTemp), (saveDirectory, .saveFolder),
+        ]
+        Task.detached(priority: .utility) { RecordingTempCleaner.run(scanning: targets) }
+    }
+
     /// Unsaved recordings are temporary files; quitting removes them.
     func removeTemporaryFiles() {
         for item in queue.items { try? FileManager.default.removeItem(at: item.fileURL) }
@@ -319,17 +328,23 @@ final class RecordingController {
     }
 
     private func copyToSaveFolder(_ item: PendingRecording) throws -> URL {
-        let destination = try newFile(.mp4)
-        try FileManager.default.copyItem(at: item.fileURL, to: destination)
-        return destination
+        let source = item.fileURL
+        return try AtomicFileWriter.write(inFolder: try saveFolder(), fileExtension: "mp4", fileName: Self.fileNamer(.mp4)) {
+            try FileManager.default.copyItem(at: source, to: $0)
+        }
     }
 
-    /// A free `S-Shot <time>.<ext>` name in the save folder (FR-13 naming).
-    private func newFile(_ format: RecordingFormat) throws -> URL {
+    /// The save folder, created if needed.
+    private func saveFolder() throws -> URL {
         let folder = settings().saveDirectory
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let existing = Set((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? [])
-        return folder.appendingPathComponent(RecordingFileNamer.fileName(date: Date(), format: format, existing: existing))
+        return folder
+    }
+
+    /// Picks a free `S-Shot <time>.<ext>` name among the folder's files (FR-13 naming); asked again if the
+    /// name is taken by the time the finished file is renamed into place (FR-66).
+    private nonisolated static func fileNamer(_ format: RecordingFormat) -> @Sendable (Set<String>) -> String {
+        { existing in RecordingFileNamer.fileName(date: Date(), format: format, existing: existing) }
     }
 
     // MARK: Editor (DEC-2/3/9)
@@ -340,9 +355,9 @@ final class RecordingController {
         let editor = RecordingEditorWindow(clip: item.fileURL, title: L10n.tr("editor.title", item.infoText()),
                                            aspect: CGSize(width: CGFloat(item.pixelWidth) / item.scale,
                                                           height: CGFloat(item.pixelHeight) / item.scale),
-                                           initialRate: recordingSettings().gifRate)
-        editor.onSaveGIF = { [weak self] rate in self?.exportGIF(id, rate: rate) }
-        editor.onSaveMP4 = { [weak self] in self?.saveMP4Copy(id) }
+                                           duration: item.duration, initialRate: recordingSettings().gifRate)
+        editor.onSaveGIF = { [weak self] rate, range in self?.exportGIF(id, rate: rate, range: range) }
+        editor.onSaveMP4 = { [weak self] range in self?.saveMP4Copy(id, range: range) }
         editor.onCancelExport = { [weak self] in self?.exports[id]?.task.cancel() }
         editor.onClose = { [weak self] in self?.editorClosed(id) }
         editors[id] = editor
@@ -357,32 +372,57 @@ final class RecordingController {
         onCardsChange?(nil)
     }
 
-    /// DEC-9: saving from the editor keeps the card for another format.
-    private func saveMP4Copy(_ id: Int) {
+    /// DEC-9: saving from the editor keeps the card for another format. A full range copies the original;
+    /// a trimmed range is exported like a GIF, in the background with Cancel (FR-65).
+    private func saveMP4Copy(_ id: Int, range: TrimRange) {
         guard let item = queue.item(id) else { return }
-        do { onSaved?(try copyToSaveFolder(item)) } catch { onError?(L10n.tr("error.saveFailed", error.localizedDescription)) }
+        if range.isFull {
+            do { onSaved?(try copyToSaveFolder(item)) } catch { onError?(L10n.tr("error.saveFailed", error.localizedDescription)) }
+            return
+        }
+        let source = item.fileURL
+        startExport(id, format: .mp4, errorKey: "error.saveFailed") { staged, _ in
+            try await ClipTrimmer.trim(source, range: range, to: staged)
+        }
     }
 
-    /// The GIF is written to a temporary file; its name in the save folder is picked only when it is
-    /// complete, so two exports finishing in the same second never collide (review W5).
-    private func exportGIF(_ id: Int, rate: GIFFrameRate) {
-        guard exports[id] == nil, let item = queue.item(id), let editor = editors[id] else { return }
-        editor.setExportProgress(0)
+    /// The GIF is staged in the save folder and gets its name only when complete, so two exports finishing
+    /// in the same second never collide and a failure or cancel leaves nothing behind (FR-66, review W5).
+    private func exportGIF(_ id: Int, rate: GIFFrameRate, range: TrimRange) {
+        guard let item = queue.item(id) else { return }
         let options = recordingSettings()
         let (source, scale, loops) = (item.fileURL, options.gifScale.divisor(forRecordingScale: item.scale), options.gifLoops)
-        let temp = FileManager.default.temporaryDirectory.appendingPathComponent("S-Shot-\(UUID().uuidString).gif")
+        startExport(id, format: .gif, errorKey: "error.gif.failed") { staged, progress in
+            try await GIFExporter.render(source, to: staged, rate: rate, scale: scale, loops: loops, range: range, progress: progress)
+        }
+    }
+
+    /// Runs `produce` on a staging file in the save folder; the card's editor shows progress and Cancel.
+    private func startExport(_ id: Int, format: RecordingFormat, errorKey: String,
+                             produce: @escaping @Sendable (URL, @escaping @Sendable (Double) -> Void) async throws -> Void) {
+        guard exports[id] == nil, queue.item(id) != nil, let editor = editors[id] else { return }
+        editor.setExportProgress(0)
+        let folder: URL
+        do { folder = try saveFolder() } catch {
+            editor.setExportProgress(nil)
+            return onError?(L10n.tr("error.saveFailed", error.localizedDescription)) ?? ()
+        }
+        let namer = Self.fileNamer(format)
         let token = UUID()
         let task = Task.detached(priority: .userInitiated) { [weak self] in
+            var placed: URL?
             var failure: (any Error)?
             do {
-                try await GIFExporter.export(source, to: temp, rate: rate, scale: scale, loops: loops) { p in
-                    Task { @MainActor in self?.exportProgressed(id, token: token, p) }
+                placed = try await AtomicFileWriter.write(inFolder: folder, fileExtension: format.fileExtension, fileName: namer) { staged in
+                    try await produce(staged) { p in
+                        Task { @MainActor in self?.exportProgressed(id, token: token, p) }
+                    }
                 }
             } catch {
                 failure = error
             }
             let cancelled = Task.isCancelled
-            await self?.exportEnded(id, token: token, file: temp, failure: failure, cancelled: cancelled)
+            await self?.exportEnded(id, token: token, file: placed, failure: failure, cancelled: cancelled, errorKey: errorKey)
         }
         exports[id] = (token, task)
     }
@@ -392,24 +432,20 @@ final class RecordingController {
         editors[id]?.setExportProgress(value)
     }
 
-    private func exportEnded(_ id: Int, token: UUID, file: URL, failure: (any Error)?, cancelled: Bool) {
+    private func exportEnded(_ id: Int, token: UUID, file: URL?, failure: (any Error)?, cancelled: Bool, errorKey: String) {
         if exports[id]?.token == token {
             exports[id] = nil
             editors[id]?.setExportProgress(nil)
         }
         // A cancel that raced a finished export leaves nothing behind either (review W7).
-        guard !cancelled, failure == nil else {
-            try? FileManager.default.removeItem(at: file)
-            if !cancelled, let failure { onError?(L10n.tr("error.gif.failed", failure.localizedDescription)) }
+        if cancelled {
+            if let file { try? FileManager.default.removeItem(at: file) }
             return
         }
-        do {
-            let destination = try newFile(.gif)
-            try FileManager.default.moveItem(at: file, to: destination)
-            onSaved?(destination)
-        } catch {
-            try? FileManager.default.removeItem(at: file)
-            onError?(L10n.tr("error.saveFailed", error.localizedDescription))
+        if let failure {
+            let key = failure is AtomicFileWriter.Failure ? "error.saveFailed" : errorKey
+            return onError?(L10n.tr(key, failure.localizedDescription)) ?? ()
         }
+        if let file { onSaved?(file) }
     }
 }

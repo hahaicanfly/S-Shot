@@ -30,7 +30,15 @@ public enum ClipJoiner {
         }
         guard let export = AVAssetExportSession(asset: composition, presetName: AVAssetExportPresetPassthrough)
         else { throw Failure.cannotExport }
-        try await export.export(to: destination, as: .mp4)
+        // Staged next to the destination and renamed only when complete (FR-66).
+        let staged = AtomicFileWriter.stagingURL(in: destination.deletingLastPathComponent(), fileExtension: "mp4")
+        do {
+            try await export.export(to: staged, as: .mp4)
+            try AtomicFileWriter.commit(staged: staged, to: destination)
+        } catch {
+            try? FileManager.default.removeItem(at: staged)
+            throw error
+        }
     }
 
     /// The segments that hold a readable, non-empty video track, in order.
