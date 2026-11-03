@@ -61,4 +61,27 @@ final class OCRFallbackTests: XCTestCase {
         let lines = try await r.recognize(img)
         XCTAssertEqual(lines, [])
     }
+
+    private final class Counter: @unchecked Sendable {
+        private let lock = NSLock()
+        private var n = 0
+        func hit() { lock.lock(); n += 1; lock.unlock() }
+        var count: Int { lock.lock(); defer { lock.unlock() }; return n }
+    }
+    private struct Counting: TextRecognizer {
+        let counter: Counter
+        func recognize(_ image: CGImage) async throws -> [String] { counter.hit(); return ["fast"] }
+    }
+
+    func testFR59_cancellationDoesNotStartFallback() async {
+        let counter = Counter()
+        let r = FallbackTextRecognizer(primary: Fake(behavior: .hang(seconds: 5)), fallback: Counting(counter: counter), timeout: 10)
+        let img = self.img
+        let task = Task { try await r.recognize(img) }
+        try? await Task.sleep(nanoseconds: 100_000_000)
+        task.cancel()
+        do { _ = try await task.value; XCTFail("expected cancellation") }
+        catch { XCTAssertTrue(error is CancellationError, "\(error)") }
+        XCTAssertEqual(counter.count, 0, "the fast pass must not run for a cancelled caller")
+    }
 }

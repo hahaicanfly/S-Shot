@@ -99,37 +99,66 @@ public struct FallbackTextRecognizer: TextRecognizer {
         do {
             return try await Self.race(primary, image, timeout)
         } catch {
+            // A cancelled caller wants to stop, not to start the fast pass.
+            if error is CancellationError || Task.isCancelled { throw error }
             return try await Self.race(fallback, image, timeout)
         }
     }
 
     /// Returns whichever finishes first: the recognizer or the timer. The loser is cancelled but never awaited,
-    /// so a recognizer that ignores cancellation cannot hold the caller past the timeout.
+    /// so a recognizer that ignores cancellation cannot hold the caller past the timeout. Cancelling the caller
+    /// cancels both and throws `CancellationError`.
     private static func race(_ r: TextRecognizer, _ image: CGImage, _ seconds: TimeInterval) async throws -> [String] {
         let once = Once()
-        return try await withCheckedThrowingContinuation { cont in
-            once.set(cont)
-            let work = Task {
-                do { once.finish(.success(try await r.recognize(image))) } catch { once.finish(.failure(error)) }
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { cont in
+                once.set(cont)
+                let work = Task {
+                    do { once.finish(.success(try await r.recognize(image))) } catch { once.finish(.failure(error)) }
+                }
+                let timer = Task {
+                    try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+                    guard !Task.isCancelled else { return }
+                    once.finish(.failure(OCRError.timedOut))
+                }
+                once.setTasks(work: work, timer: timer)
             }
-            Task {
-                try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
-                if once.finish(.failure(OCRError.timedOut)) { work.cancel() }
-            }
+        } onCancel: {
+            once.finish(.failure(CancellationError()))
         }
     }
 
     private final class Once: @unchecked Sendable {
         private let lock = NSLock()
         private var cont: CheckedContinuation<[String], Error>?
+        private var work: Task<Void, Never>?
+        private var timer: Task<Void, Never>?
         private var done = false
-        func set(_ c: CheckedContinuation<[String], Error>) { lock.lock(); cont = c; lock.unlock() }
+        /// A result that arrived (e.g. cancellation) before the continuation existed.
+        private var early: Result<[String], Error>?
+        func set(_ c: CheckedContinuation<[String], Error>) {
+            lock.lock()
+            if let early { lock.unlock(); c.resume(with: early); return }
+            cont = c
+            lock.unlock()
+        }
+        func setTasks(work: Task<Void, Never>, timer: Task<Void, Never>) {
+            lock.lock()
+            self.work = work; self.timer = timer
+            let finished = done
+            lock.unlock()
+            if finished { work.cancel(); timer.cancel() }
+        }
+        /// The first result wins; the other task is cancelled so a finished recognition does not leave the 10 s timer sleeping.
         @discardableResult func finish(_ result: Result<[String], Error>) -> Bool {
             lock.lock()
             if done { lock.unlock(); return false }
             done = true
-            let c = cont; cont = nil
+            let c = cont, w = work, t = timer
+            cont = nil
+            if c == nil { early = result }
             lock.unlock()
+            w?.cancel(); t?.cancel()
             c?.resume(with: result)
             return true
         }

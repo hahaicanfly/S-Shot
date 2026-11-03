@@ -32,6 +32,7 @@ final class PinWindowController: NSObject, NSWindowDelegate {
     }
 
     func show() { panel.orderFrontRegardless() }
+    /// Closes the panel; `windowWillClose` then calls `onClose`, which removes this controller from `AppDelegate.pins`.
     func close() { panel.close() }
 
     fileprivate func copy() { onCopy(captured) }
