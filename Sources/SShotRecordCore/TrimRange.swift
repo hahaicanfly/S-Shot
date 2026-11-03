@@ -70,4 +70,10 @@ public struct TrimRange: Equatable, Sendable {
 
     /// A playback position limited to the range.
     public func clamp(_ time: Double) -> Double { min(max(time, start), end) }
+
+    /// `m:ss.f` with one decimal, for the start, end and length shown in the editor.
+    public static func timeText(_ seconds: Double) -> String {
+        let tenths = seconds.isFinite && seconds > 0 ? Int((seconds * 10).rounded()) : 0
+        return String(format: "%d:%02d.%d", tenths / 600, (tenths % 600) / 10, tenths % 10)
+    }
 }

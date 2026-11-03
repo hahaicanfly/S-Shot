@@ -106,4 +106,13 @@ final class TrimRangeTests: XCTestCase {
         XCTAssertEqual(r.clamp(4), 4)
         XCTAssertEqual(r.clamp(9), 6)
     }
+
+    func testTimeTextShowsTenthsOfASecond() {
+        XCTAssertEqual(TrimRange.timeText(0), "0:00.0")
+        XCTAssertEqual(TrimRange.timeText(2.5), "0:02.5")
+        XCTAssertEqual(TrimRange.timeText(65.04), "1:05.0")
+        XCTAssertEqual(TrimRange.timeText(599.96), "10:00.0")
+        XCTAssertEqual(TrimRange.timeText(-3), "0:00.0")
+        XCTAssertEqual(TrimRange.timeText(.nan), "0:00.0")
+    }
 }

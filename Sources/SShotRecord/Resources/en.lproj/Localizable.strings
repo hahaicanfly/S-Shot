@@ -24,3 +24,8 @@
 "error.recording.notRecording" = "Not currently recording";
 "error.save.nameTaken" = "Could not find a free file name";
 "error.trim.cannotExport" = "Could not export the trimmed recording";
+"editor.trim.timeline" = "Trim range";
+"editor.trim.setStart" = "Set Start";
+"editor.trim.setEnd" = "Set End";
+"editor.trim.reset" = "Reset";
+"editor.trim.summary" = "Start %@ · End %@ · Length %@";
