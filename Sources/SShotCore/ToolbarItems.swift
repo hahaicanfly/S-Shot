@@ -39,7 +39,7 @@ public struct ToolbarItem: Equatable, Sendable {
 public enum AnnotatorToolbar {
     /// Shown as separate segmented controls (F-010 A): freehand, shapes, marks, cleanup.
     public static let toolGroups: [[AnnotationTool]] = [[.pen, .highlighter], [.arrow, .rectangle, .ellipse],
-                                                        [.number, .text], [.redact, .eraser]]
+                                                        [.number, .text], [.redact, .spotlight, .eraser]]
 
     private static let toolItems: [AnnotationTool: ToolbarItem] = Dictionary(uniqueKeysWithValues: [
         (AnnotationTool.pen, "scribble.variable", "畫筆", "Pen"),
@@ -50,6 +50,7 @@ public enum AnnotatorToolbar {
         (.number, "1.circle", "編號", "Number"),
         (.text, "textformat", "文字", "Text"),
         (.redact, "checkerboard.rectangle", "遮蔽", "Redact"),
+        (.spotlight, "flashlight.on.fill", "聚光燈", "Spotlight"),
         (.eraser, "eraser", "橡皮擦", "Eraser"),
     ].map { tool, symbol, zh, en in
         (tool, ToolbarItem(symbolName: symbol, zh: zh, en: en, shortcut: AnnotatorKeymap.key(for: tool)))
@@ -130,6 +131,7 @@ public enum OptionBar {
         switch kind {
         case .text: return OptionBarState(label: label, options: [.color, .textSize], hint: nil)
         case .redact: return OptionBarState(label: label, options: [.redactEffect], hint: nil)
+        case .spotlight: return OptionBarState(label: label, options: [], hint: nil)
         case .eraser: return OptionBarState(label: label, options: [], hint: zh ? "拖過標註即可擦除" : "Drag over annotations to erase")
         default: return OptionBarState(label: label, options: [.color, .lineWidth], hint: nil)
         }

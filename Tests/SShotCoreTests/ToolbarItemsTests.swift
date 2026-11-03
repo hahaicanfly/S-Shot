@@ -15,7 +15,7 @@ final class ToolbarItemsTests: XCTestCase {
     // F-010 A: tools are grouped (freehand / shapes / marks / cleanup); the flat order follows the groups.
     func testEveryToolHasOneItemInToolbarOrder() {
         XCTAssertEqual(AnnotatorToolbar.toolGroups, [[.pen, .highlighter], [.arrow, .rectangle, .ellipse],
-                                                     [.number, .text], [.redact, .eraser]])
+                                                     [.number, .text], [.redact, .spotlight, .eraser]])
         XCTAssertEqual(AnnotatorToolbar.tools.map(\.tool), AnnotatorToolbar.toolGroups.flatMap { $0 })
         XCTAssertEqual(AnnotatorToolbar.tools.count, AnnotationTool.allCases.count)
         XCTAssertEqual(Set(AnnotatorToolbar.tools.map(\.tool)), Set(AnnotationTool.allCases))

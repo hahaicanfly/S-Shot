@@ -37,6 +37,8 @@ public struct AnnotationStyle: Equatable, Codable, Sendable {
 
 public enum AnnotationTool: String, Codable, CaseIterable, Sendable {
     case pen, arrow, rectangle, ellipse, highlighter, number, text, redact
+    /// Keeps its rectangle bright and dims the rest of the image (FR-55); all of them form one dim layer.
+    case spotlight
     /// Removes whole annotations it touches; never stored in a document.
     case eraser
 }
@@ -175,7 +177,17 @@ public enum AnnotationRenderer {
 
     /// Strokes annotations into `ctx`, whose user space must be image pixels with a top-left origin.
     public static func draw(_ annotations: [Annotation], in ctx: CGContext, scale: CGFloat = 1) {
+        var spotlightsDrawn = false
         for a in annotations {
+            if a.tool == .spotlight {
+                // FR-55: one dim layer for all spotlights, placed where the first one sits in the list.
+                guard !spotlightsDrawn else { continue }
+                spotlightsDrawn = true
+                ctx.saveGState()
+                SpotlightLayer.draw(rects: annotations.filter { $0.tool == .spotlight }.compactMap(SpotlightLayer.rect(of:)), in: ctx)
+                ctx.restoreGState()
+                continue
+            }
             ctx.saveGState()
             draw(a, in: ctx, scale: scale)
             ctx.restoreGState()
@@ -220,7 +232,7 @@ public enum AnnotationRenderer {
         case .text:
             guard case .text(let text, let size) = a.payload else { return }
             TextDrawing.drawBlock(text, topLeft: first, fontSize: size.points * scale, color: color, in: ctx)
-        case .eraser:
+        case .eraser, .spotlight:
             break
         }
     }
@@ -230,6 +242,30 @@ public enum AnnotationRenderer {
         ctx.beginPath(); ctx.move(to: first)
         points.dropFirst().forEach { ctx.addLine(to: $0) }
         ctx.strokePath()
+    }
+}
+
+/// The dim layer of spotlight annotations (FR-55).
+public enum SpotlightLayer {
+    /// How dark the area outside every spotlight becomes.
+    public static let dimAlpha: CGFloat = 0.55
+
+    static func rect(of a: Annotation) -> CGRect? {
+        guard let first = a.points.first, let last = a.points.last else { return nil }
+        return SelectionGeometry.normalizedRect(from: first, to: last)
+    }
+
+    /// Dims the whole context except the union of `rects`. Even-odd clipping would re-dim where rectangles
+    /// overlap, so the dim is drawn in a transparency layer and the rectangles are cleared out of it.
+    static func draw(rects: [CGRect], in ctx: CGContext) {
+        guard !rects.isEmpty else { return }
+        let bounds = ctx.boundingBoxOfClipPath
+        ctx.beginTransparencyLayer(auxiliaryInfo: nil)
+        ctx.setFillColor(CGColor(srgbRed: 0, green: 0, blue: 0, alpha: dimAlpha))
+        ctx.fill(bounds)
+        ctx.setBlendMode(.clear)
+        for r in rects { ctx.fill(r) }
+        ctx.endTransparencyLayer()
     }
 }
 

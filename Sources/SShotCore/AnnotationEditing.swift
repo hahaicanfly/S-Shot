@@ -59,7 +59,7 @@ public enum AnnotationGeometry {
             let d = hypot((p.x - r.midX) / rx, (p.y - r.midY) / ry)
             guard d > 0 else { return false }
             return abs(d - 1) * hypot(p.x - r.midX, p.y - r.midY) / d <= tol
-        case .redact, .number, .text:
+        case .redact, .spotlight, .number, .text:
             return frame(of: a, scale: scale).insetBy(dx: -scale, dy: -scale).contains(p)
         case .arrow:
             return distance(from: p, toSegment: first, last) <= tol
@@ -80,7 +80,7 @@ public enum AnnotationGeometry {
     public static func frame(of a: Annotation, scale: CGFloat) -> CGRect {
         guard let first = a.points.first, let last = a.points.last else { return .null }
         switch a.tool {
-        case .rectangle, .ellipse, .redact:
+        case .rectangle, .ellipse, .redact, .spotlight:
             return SelectionGeometry.normalizedRect(from: first, to: last)
         case .number:
             let r = NumberMarker.radius(lineWidth: a.style.lineWidth, scale: scale)
@@ -100,7 +100,7 @@ public enum AnnotationGeometry {
     public static func handles(of a: Annotation) -> [HandlePoint] {
         guard let first = a.points.first, let last = a.points.last else { return [] }
         switch a.tool {
-        case .rectangle, .ellipse, .redact:
+        case .rectangle, .ellipse, .redact, .spotlight:
             let r = SelectionGeometry.normalizedRect(from: first, to: last)
             return corners(of: r).enumerated().map { HandlePoint(handle: .corner($0), point: $1) }
         case .arrow:
@@ -142,9 +142,9 @@ public enum AnnotationGeometry {
     public static func restyled(_ a: Annotation, _ change: StyleChange) -> Annotation? {
         var out = a
         switch (change, a.tool, a.payload) {
-        case (.color(let c), let tool, _) where tool != .redact:
+        case (.color(let c), let tool, _) where tool != .redact && tool != .spotlight:
             out.style.color = c
-        case (.lineWidth(let w), let tool, _) where tool != .redact && tool != .text:
+        case (.lineWidth(let w), let tool, _) where tool != .redact && tool != .spotlight && tool != .text:
             out.style.lineWidth = w
         case (.textSize(let s), .text, .text(let text, _)):
             out.payload = .text(text, s)

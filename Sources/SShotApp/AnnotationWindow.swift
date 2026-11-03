@@ -130,14 +130,26 @@ final class CanvasView: NSView {
         }
     }
 
+    private func drawSpotlightOutline(_ a: Annotation, in ctx: CGContext) {
+        guard let first = a.points.first, let last = a.points.last else { return }
+        ctx.saveGState()
+        ctx.setStrokeColor(CGColor(gray: 1, alpha: 1))
+        ctx.setLineWidth(2 * scale)
+        ctx.setLineDash(phase: 0, lengths: [6 * scale, 4 * scale])
+        ctx.stroke(SelectionGeometry.normalizedRect(from: first, to: last))
+        ctx.restoreGState()
+    }
+
     override func draw(_ dirtyRect: NSRect) {
         committed.draw(in: bounds, from: .zero, operation: .copy, fraction: 1, respectFlipped: true, hints: nil)
         guard let ctx = NSGraphicsContext.current?.cgContext else { return }
         // View is flipped (top-left origin); scale view points to image pixels for live previews.
         ctx.saveGState()
         ctx.scaleBy(x: bounds.width / CGFloat(base.width), y: bounds.height / CGFloat(base.height))
-        if let current = session.current { AnnotationRenderer.draw([current], in: ctx, scale: scale) }
-        if let preview = session.editPreview { AnnotationRenderer.draw([preview], in: ctx, scale: scale) }
+        // A spotlight under the pointer is previewed as an outline: its dim layer is drawn once, with the committed ones.
+        for live in [session.current, session.editPreview].compactMap({ $0 }) {
+            if live.tool == .spotlight { drawSpotlightOutline(live, in: ctx) } else { AnnotationRenderer.draw([live], in: ctx, scale: scale) }
+        }
         drawSelection(in: ctx)
         if let selection = session.selection {
             ctx.setFillColor(Theme.brand.withAlphaComponent(0.15).cgColor)
