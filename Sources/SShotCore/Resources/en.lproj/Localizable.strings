@@ -34,9 +34,12 @@
 /* Selection overlay hints */
 "overlay.hint.window" = "Click a window to capture · Esc to cancel";
 "overlay.hint.adjust" = "Drag handles to adjust · Enter to capture · Esc to cancel";
+"overlay.hint.adjustSnap" = "Drag handles to adjust · Hold Option to pause snapping · Enter to capture · Esc to cancel";
 "overlay.hint.select" = "Drag to select an area · Esc to cancel";
 
 /* Output confirmation */
 "output.copiedAndSaved" = "Copied and saved";
 "output.saved" = "Saved";
 "output.copied" = "Copied to clipboard";
+
+"selection.preset.freeform" = "Freeform";

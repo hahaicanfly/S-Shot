@@ -36,7 +36,17 @@ final class SCKEngine: CaptureEngine, Sendable {
             let displays = await MainActor.run { Self.displays() }
             let images = try await captureDisplays(displays)
             await frozen.store(displays, images)
-            let result = await OverlayController.run(mode: .region, displays: displays, frozen: images)
+            // F-017: presets and edge snapping belong to screenshots only; recording opens its own overlay without them.
+            let settings = SettingsStore().load()
+            let features: SelectionFeatures = settings.snapsToEdges ? [.presets, .edgeSnap] : [.presets]
+            let result = await OverlayController.run(
+                mode: .region, displays: displays, frozen: images, features: features, preset: settings.lastSelectionPreset,
+                onPresetChange: { preset in
+                    let store = SettingsStore()
+                    var latest = store.load()
+                    latest.lastSelectionPreset = preset
+                    store.save(latest)
+                })
             guard case .region(let rect) = result else { _ = await frozen.take(); return nil }
             return .region(rect)
         case .window:

@@ -10,20 +10,29 @@ final class OverlayController {
     private let frozen: [UInt32: CGImage]
     private var windows: [OverlayWindow] = []
     /// Shown on the display under the pointer (F-010 C).
-    private lazy var hintBar = HintBar(target: self, action: #selector(confirmAction))
+    private lazy var hintBar = HintBar(controller: self)
     private var continuation: CheckedContinuation<SelectionResult, Never>?
+    /// Builds the edge indexes after the overlay is up; cancelled when the overlay closes (F-017).
+    private var snapTask: Task<Void, Never>?
+    private let onPresetChange: ((SelectionPreset) -> Void)?
 
-    private init(machine: SelectionStateMachine, frozen: [UInt32: CGImage]) {
+    private init(machine: SelectionStateMachine, frozen: [UInt32: CGImage], onPresetChange: ((SelectionPreset) -> Void)?) {
         self.machine = machine
         self.frozen = frozen
+        self.onPresetChange = onPresetChange
     }
 
     /// Shows overlays on every display and returns the user's choice.
     /// `frozen` holds per-display captures to show instead of the live screen (region mode).
+    /// `features` turns on presets and edge snapping (F-017); screen recording passes none, so its
+    /// selection never shows preset controls, applies a remembered preset or snaps.
     static func run(mode: CaptureMode, displays: [DisplayInfo], frozen: [UInt32: CGImage] = [:],
-                    windows: [WindowInfo] = []) async -> SelectionResult {
-        let controller = OverlayController(machine: SelectionStateMachine(mode: mode, displays: displays, windows: windows),
-                                           frozen: frozen)
+                    windows: [WindowInfo] = [], features: SelectionFeatures = [],
+                    preset: SelectionPreset = .freeform,
+                    onPresetChange: ((SelectionPreset) -> Void)? = nil) async -> SelectionResult {
+        var machine = SelectionStateMachine(mode: mode, displays: displays, windows: windows, features: features)
+        machine.setPreset(preset)
+        let controller = OverlayController(machine: machine, frozen: frozen, onPresetChange: onPresetChange)
         return await withCheckedContinuation { cont in
             controller.continuation = cont
             controller.present()
@@ -57,6 +66,28 @@ final class OverlayController {
         keyWindow.makeFirstResponder(keyView)
         NSCursor.crosshair.set()
         placeHintBar(in: keyView)
+        startEdgeIndexes()
+    }
+
+    /// Off the main thread, after the overlay is on screen, so NFR-2 never waits for it. Until it is
+    /// done (or when it is cancelled) there is simply no snapping.
+    private func startEdgeIndexes() {
+        guard machine.features.contains(.edgeSnap), !frozen.isEmpty else { return }
+        let images = frozen
+        snapTask = Task.detached(priority: .userInitiated) { [weak self] in
+            var indexes: [UInt32: EdgeIndex] = [:]
+            for (id, image) in images {
+                guard !Task.isCancelled else { return }
+                guard let index = EdgeIndex(image: image, isCancelled: { Task.isCancelled }) else { continue }
+                indexes[id] = index
+            }
+            guard !Task.isCancelled else { return }
+            await MainActor.run { [indexes] in
+                guard let self else { return }
+                self.machine.attachEdgeIndexes(indexes)
+                self.redraw()
+            }
+        }
     }
 
     // MARK: Event forwarding (global points)
@@ -64,18 +95,29 @@ final class OverlayController {
     var state: SelectionStateMachine { machine }
     func frozenImage(for id: UInt32) -> CGImage? { frozen[id] }
 
+    /// Option held = no snapping (FR-63). Read from the live modifier state so it also holds for events
+    /// that carry no flags of their own.
+    private func syncModifiers(_ flags: NSEvent.ModifierFlags = NSEvent.modifierFlags) {
+        machine.bypassSnap = flags.contains(.option)
+    }
+    func flagsChanged(_ flags: NSEvent.ModifierFlags) { syncModifiers(flags); redraw() }
+
     func moved(_ p: CGPoint) {
+        syncModifiers()
         machine.mouseMoved(to: p)
         cursor(for: machine.hitTest(p)).set()
         redraw()
     }
     func down(_ p: CGPoint, clickCount: Int) {
+        syncModifiers()
+        endFieldEditing()
         if let r = machine.mouseDown(at: p, clickCount: clickCount) { return finish(r) }
         redraw()
         if case .inside = machine.hitTest(p) { NSCursor.closedHand.set() }
     }
-    func dragged(_ p: CGPoint) { machine.mouseDragged(to: p); redraw() }
+    func dragged(_ p: CGPoint) { syncModifiers(); machine.mouseDragged(to: p); redraw() }
     func up(_ p: CGPoint) {
+        syncModifiers()
         if let r = machine.mouseUp(at: p) { return finish(r) }
         cursor(for: machine.hitTest(p)).set()
         redraw()
@@ -87,7 +129,45 @@ final class OverlayController {
     }
     func rightDown() { finish(machine.rightMouseDown()) }
 
-    @objc private func confirmAction() { if let r = machine.confirm() { finish(r) } }
+    @objc func confirmAction() { if let r = machine.confirm() { finish(r) } }
+
+    // MARK: Hint bar actions (F-017)
+
+    func choosePreset(_ preset: SelectionPreset) {
+        machine.setPreset(preset)
+        onPresetChange?(machine.preset)
+        redraw()
+        returnFocusToOverlay()
+    }
+
+    /// "21:9" typed into the custom ratio field; false (and no change) when it is not a ratio.
+    func chooseCustomRatio(_ text: String) -> Bool {
+        guard let preset = SelectionPreset.parseRatio(text) else { return false }
+        choosePreset(preset)
+        return true
+    }
+
+    func enterSize(width: Int?, height: Int?) -> Bool {
+        let ok = machine.setPixelSize(width: width, height: height)
+        if ok { redraw() }
+        return ok
+    }
+
+    func lockCurrentRatio() {
+        machine.lockCurrentRatio()
+        onPresetChange?(machine.preset)
+        redraw()
+        returnFocusToOverlay()
+    }
+
+    /// Esc / Enter go to the overlay again once a field is done.
+    func refresh() { redraw() }
+
+    func returnFocusToOverlay() {
+        guard let view = hintBar.superview as? OverlayView else { return }
+        view.window?.makeFirstResponder(view)
+    }
+    private func endFieldEditing() { if hintBar.isEditing { returnFocusToOverlay() } }
 
     private func redraw() {
         windows.forEach { $0.contentView?.needsDisplay = true }
@@ -102,7 +182,7 @@ final class OverlayController {
     /// Top centre of `view`'s display, or bottom centre when that would cover the selection.
     private func placeHintBar(in view: OverlayView) {
         if hintBar.superview !== view { view.addSubview(hintBar) }
-        hintBar.update(text: machine.hint, showsConfirm: machine.isAdjusting)
+        hintBar.update(machine)
         let size = hintBar.fittingSize
         // Keep clear of the menu bar and the Dock (view is flipped: y grows downwards).
         let screen = view.window?.screen
@@ -127,6 +207,8 @@ final class OverlayController {
     private func finish(_ result: SelectionResult) {
         guard let continuation else { return }
         self.continuation = nil
+        snapTask?.cancel()
+        snapTask = nil
         hintBar.removeFromSuperview()
         windows.forEach { $0.orderOut(nil); $0.contentView = nil } // views hold the controller strongly
         windows.removeAll()
@@ -187,6 +269,7 @@ final class OverlayView: NSView {
     override func keyDown(with event: NSEvent) {
         if !controller.key(event.keyCode) { super.keyDown(with: event) }
     }
+    override func flagsChanged(with event: NSEvent) { controller.flagsChanged(event.modifierFlags) }
     override func mouseMoved(with event: NSEvent) { controller.moved(global(event)) }
     override func mouseDown(with event: NSEvent) { controller.down(global(event), clickCount: event.clickCount) }
     override func mouseDragged(with event: NSEvent) { controller.dragged(global(event)) }
@@ -216,11 +299,29 @@ final class OverlayView: NSView {
             let inner = NSBezierPath(rect: r.insetBy(dx: 0.75, dy: 0.75)); inner.lineWidth = 1.5; inner.stroke()
             if state.mode == .window { Theme.brand.withAlphaComponent(0.15).setFill(); NSBezierPath(rect: r).fill() }
         }
-        if state.isAdjusting, let r = state.dragRect { drawHandles(around: local(r)) }
+        if state.isAdjusting, let r = state.dragRect, state.preset.fixedPixelSize == nil { drawHandles(around: local(r)) }
+        drawSnapGuides(state)
         if let r = highlight, let label = state.sizeLabel { drawLabel(label, below: r) }
         if state.mode == .region, let frozen, let p = state.pointer, display.bounds.contains(p) {
             drawMagnifier(frozen, at: CGPoint(x: p.x - display.bounds.minX, y: p.y - display.bounds.minY), info: state.pointerLabel)
         }
+    }
+
+    /// Thin lines at the edges the selection snapped to, only while dragging (FR-63).
+    private func drawSnapGuides(_ state: SelectionStateMachine) {
+        guard state.snapGuideX != nil || state.snapGuideY != nil else { return }
+        NSColor.systemPink.withAlphaComponent(0.9).setStroke()
+        let path = NSBezierPath()
+        path.lineWidth = 1
+        if let x = state.snapGuideX {
+            let lx = x - display.bounds.minX
+            path.move(to: CGPoint(x: lx, y: bounds.minY)); path.line(to: CGPoint(x: lx, y: bounds.maxY))
+        }
+        if let y = state.snapGuideY {
+            let ly = y - display.bounds.minY
+            path.move(to: CGPoint(x: bounds.minX, y: ly)); path.line(to: CGPoint(x: bounds.maxX, y: ly))
+        }
+        path.stroke()
     }
 
     /// Eight 8pt grips (grabbed within `SelectionStateMachine.handleHitSize`).
@@ -324,38 +425,179 @@ private extension NSColor {
     }
 }
 
-/// The overlay's hint text plus, while adjusting, the "Capture" button (F-010 C).
+/// The overlay's hint text plus the "Capture" button; in screenshot region mode also the ratio menu and
+/// the width / height fields (F-017, FR-61, FR-62).
 @MainActor
-final class HintBar: NSView {
+final class HintBar: NSView, NSTextFieldDelegate {
+    private unowned let controller: OverlayController
     private let label = NSTextField(labelWithString: "")
     private let button: FirstMouseButton
+    private let presetMenu = FirstMousePopUp(frame: .zero, pullsDown: false)
+    private let widthField = FirstMouseTextField()
+    private let heightField = FirstMouseTextField()
+    private let ratioField = FirstMouseTextField()
+    private let lockButton: FirstMouseButton
+    private let times = NSTextField(labelWithString: "×")
+    private let controls = NSStackView()
+    private var shownPreset: SelectionPreset?
+    private var wantsCustomField = false
+    private var reverting = false
 
-    init(target: AnyObject, action: Selector) {
+    private static let presets: [SelectionPreset] = SelectionPreset.builtInRatios + SelectionPreset.builtInFixed
+
+    init(controller: OverlayController) {
+        self.controller = controller
         button = FirstMouseButton(title: L10n.tr("overlay.capture"), image: NSImage(systemSymbolName: "checkmark", accessibilityDescription: nil)!,
-                                  target: target, action: action)
+                                  target: controller, action: #selector(OverlayController.confirmAction))
+        lockButton = FirstMouseButton(title: L10n.tr("selection.preset.custom.lock"),
+                                      image: NSImage(systemSymbolName: "lock", accessibilityDescription: nil)!, target: nil, action: nil)
         super.init(frame: .zero)
         label.font = .systemFont(ofSize: 13, weight: .medium)
         label.textColor = .white
+        label.lineBreakMode = .byTruncatingTail
         button.imagePosition = .imageLeading
         button.bezelStyle = .rounded
         button.bezelColor = .controlAccentColor
         button.contentTintColor = .white
         button.controlSize = .small
-        let stack = NSStackView(views: [label, button])
-        stack.spacing = Theme.Spacing.m
-        stack.edgeInsets = NSEdgeInsets(top: Theme.Spacing.s, left: Theme.Spacing.l, bottom: Theme.Spacing.s, right: Theme.Spacing.m)
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(stack)
+        lockButton.imagePosition = .imageLeading
+        lockButton.bezelStyle = .rounded
+        lockButton.controlSize = .small
+        lockButton.target = self
+        lockButton.action = #selector(lockTapped)
+        presetMenu.controlSize = .small
+        presetMenu.autoenablesItems = false
+        presetMenu.target = self
+        presetMenu.action = #selector(presetPicked(_:))
+        times.font = .systemFont(ofSize: 12)
+        times.textColor = .white
+        for f in [widthField, heightField, ratioField] {
+            f.controlSize = .small
+            f.font = .monospacedDigitSystemFont(ofSize: 12, weight: .regular)
+            f.alignment = .center
+            f.delegate = self
+            f.translatesAutoresizingMaskIntoConstraints = false
+            f.widthAnchor.constraint(equalToConstant: f === ratioField ? 56 : 58).isActive = true
+        }
+        widthField.placeholderString = L10n.tr("selection.field.width")
+        heightField.placeholderString = L10n.tr("selection.field.height")
+        ratioField.placeholderString = "21:9"
+        ratioField.isHidden = true
+        controls.setViews([presetMenu, ratioField, widthField, times, heightField, lockButton, button], in: .leading)
+        controls.spacing = Theme.Spacing.s
+        let rows = NSStackView(views: [label, controls])
+        rows.orientation = .vertical
+        rows.alignment = .centerX
+        rows.spacing = Theme.Spacing.s
+        rows.edgeInsets = NSEdgeInsets(top: Theme.Spacing.s, left: Theme.Spacing.l, bottom: Theme.Spacing.s, right: Theme.Spacing.m)
+        rows.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(rows)
         NSLayoutConstraint.activate([
-            stack.leadingAnchor.constraint(equalTo: leadingAnchor), stack.trailingAnchor.constraint(equalTo: trailingAnchor),
-            stack.topAnchor.constraint(equalTo: topAnchor), stack.bottomAnchor.constraint(equalTo: bottomAnchor),
+            rows.leadingAnchor.constraint(equalTo: leadingAnchor), rows.trailingAnchor.constraint(equalTo: trailingAnchor),
+            rows.topAnchor.constraint(equalTo: topAnchor), rows.bottomAnchor.constraint(equalTo: bottomAnchor),
         ])
     }
     required init?(coder: NSCoder) { fatalError() }
 
-    func update(text: String, showsConfirm: Bool) {
-        label.stringValue = text
-        button.isHidden = !showsConfirm
+    /// True while a field has the keyboard.
+    var isEditing: Bool { [widthField, heightField, ratioField].contains { $0.currentEditor() != nil } }
+
+    func update(_ state: SelectionStateMachine) {
+        label.stringValue = state.hint
+        button.isHidden = !state.isAdjusting
+        let hasPresets = state.features.contains(.presets) && state.mode == .region
+        presetMenu.isHidden = !hasPresets
+        let fieldsVisible = hasPresets && state.isAdjusting
+        for v in [widthField, times, heightField, lockButton] { v.isHidden = !fieldsVisible }
+        ratioField.isHidden = !(hasPresets && wantsCustomField)
+        lockButton.isHidden = !fieldsVisible || state.preset.fixedPixelSize != nil
+        guard hasPresets else { return }
+        if shownPreset != state.preset { rebuildMenu(selecting: state.preset); shownPreset = state.preset }
+        if fieldsVisible, !isEditing, let size = state.pixelSize {
+            widthField.stringValue = String(size.width)
+            heightField.stringValue = String(size.height)
+        }
+    }
+
+    private func rebuildMenu(selecting current: SelectionPreset) {
+        let menu = NSMenu()
+        func add(_ title: String, _ tag: Int) {
+            let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+            item.tag = tag
+            menu.addItem(item)
+        }
+        add(SelectionPreset.freeform.displayName, 0)
+        menu.addItem(.separator())
+        menu.addItem(NSMenuItem.sectionHeader(title: L10n.tr("selection.preset.ratios")))
+        for (i, p) in Self.presets.enumerated() where p.fixedPixelSize == nil { add(p.displayName, i + 1) }
+        menu.addItem(NSMenuItem.sectionHeader(title: L10n.tr("selection.preset.sizes")))
+        for (i, p) in Self.presets.enumerated() where p.fixedPixelSize != nil { add(p.displayName, i + 1) }
+        menu.addItem(.separator())
+        add(L10n.tr("selection.preset.custom"), -1)
+        if current != .freeform, !Self.presets.contains(current) {
+            add(current.displayName, 1000) // a custom ratio in use
+        }
+        presetMenu.menu = menu
+        presetMenu.selectItem(withTag: current == .freeform ? 0 : (Self.presets.firstIndex(of: current).map { $0 + 1 } ?? 1000))
+    }
+
+    @objc private func presetPicked(_ sender: NSPopUpButton) {
+        let tag = sender.selectedItem?.tag ?? 0
+        switch tag {
+        case 0: wantsCustomField = false; controller.choosePreset(.freeform)
+        case -1:
+            wantsCustomField = true
+            ratioField.isHidden = false
+            ratioField.stringValue = ""
+            window?.makeFirstResponder(ratioField)
+            shownPreset = nil // restore the menu's title to the active preset
+        case 1000: break
+        default:
+            wantsCustomField = false
+            controller.choosePreset(Self.presets[tag - 1])
+        }
+    }
+
+    @objc private func lockTapped() { controller.lockCurrentRatio() }
+
+    // MARK: Field editing (Enter applies, Esc reverts, both give the keys back to the overlay)
+
+    func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+        if selector == #selector(NSResponder.insertNewline(_:)) {
+            // Applied here; handing focus back ends editing, which must not apply a second time.
+            apply(control)
+            reverting = true
+            controller.returnFocusToOverlay()
+            reverting = false
+            return true
+        }
+        if selector == #selector(NSResponder.cancelOperation(_:)) {
+            reverting = true
+            wantsCustomField = false
+            controller.returnFocusToOverlay()
+            reverting = false
+            controller.refresh() // hides the custom-ratio field and restores the field values
+            return true
+        }
+        return false
+    }
+
+    func controlTextDidEndEditing(_ obj: Notification) {
+        guard !reverting, let f = obj.object as? NSControl else { return }
+        apply(f) // Tab or a click elsewhere also applies
+    }
+
+    private func apply(_ control: NSControl) {
+        guard let field = control as? NSTextField else { return }
+        if field === ratioField {
+            let text = field.stringValue.trimmingCharacters(in: .whitespaces)
+            if !text.isEmpty, !controller.chooseCustomRatio(text) { NSSound.beep() }
+            wantsCustomField = false
+            return
+        }
+        guard let value = Int(field.stringValue.trimmingCharacters(in: .whitespaces)) else { NSSound.beep(); return }
+        let isWidth = field === widthField
+        if !controller.enterSize(width: isWidth ? value : nil, height: isWidth ? nil : value) { NSSound.beep() }
     }
 
     override func draw(_ dirtyRect: NSRect) {
@@ -371,4 +613,19 @@ final class HintBar: NSView {
 /// Overlay windows are often not key; the first click must still press the button.
 final class FirstMouseButton: NSButton {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+}
+
+final class FirstMousePopUp: NSPopUpButton {
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+}
+
+final class FirstMouseTextField: NSTextField {
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        isEditable = true
+        isBezeled = true
+        bezelStyle = .roundedBezel
+    }
+    required init?(coder: NSCoder) { fatalError() }
 }

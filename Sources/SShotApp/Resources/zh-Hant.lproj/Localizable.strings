@@ -29,6 +29,7 @@
 "settings.saveFolder" = "存檔資料夾";
 "settings.saveFolder.choose" = "選擇…";
 "settings.windowShadow" = "視窗截圖包含陰影";
+"settings.snapToEdges" = "選取時吸附到畫面邊緣(按住 Option 暫停)";
 "settings.recording" = "錄影";
 "settings.recording.cursor" = "顯示滑鼠游標";
 "settings.recording.clicks" = "點擊時標示";
@@ -129,3 +130,11 @@
 "cards.accessibility.screenshotEditing" = "截圖預覽(編輯中)";
 "cards.accessibility.recording" = "錄影預覽";
 "cards.accessibility.recordingEditing" = "錄影預覽(編輯中)";
+
+/* Selection presets in the region overlay (F-017) */
+"selection.preset.ratios" = "長寬比";
+"selection.preset.sizes" = "固定解析度";
+"selection.preset.custom" = "自訂比例…";
+"selection.preset.custom.lock" = "鎖定目前比例";
+"selection.field.width" = "寬";
+"selection.field.height" = "高";

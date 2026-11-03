@@ -33,9 +33,12 @@
 /* Selection overlay hints */
 "overlay.hint.window" = "點選要截取的視窗・Esc 取消";
 "overlay.hint.adjust" = "拖曳把手調整・Enter 截取・Esc 取消";
+"overlay.hint.adjustSnap" = "拖曳把手調整・按住 Option 暫停吸附・Enter 截取・Esc 取消";
 "overlay.hint.select" = "拖曳選取範圍・Esc 取消";
 
 /* Output confirmation */
 "output.copiedAndSaved" = "已複製並儲存";
 "output.saved" = "已儲存";
 "output.copied" = "已複製到剪貼簿";
+
+"selection.preset.freeform" = "自由";

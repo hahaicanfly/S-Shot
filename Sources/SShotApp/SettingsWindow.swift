@@ -112,6 +112,7 @@ final class SettingsModel {
         latest.includeWindowShadow = settings.includeWindowShadow
         latest.appearance = settings.appearance
         latest.showsSystemShortcutWarnings = settings.showsSystemShortcutWarnings
+        latest.snapsToEdges = settings.snapsToEdges
         store.save(latest)
         onChange(latest)
     }
@@ -255,6 +256,7 @@ struct CaptureSettingsView: View {
                 Button(L10n.tr("settings.saveFolder.choose")) { model.chooseFolder() }
             }
             Toggle(L10n.tr("settings.windowShadow"), isOn: model.binding(\.includeWindowShadow))
+            Toggle(L10n.tr("settings.snapToEdges"), isOn: model.binding(\.snapsToEdges))
         }
         .settingsPage()
     }
