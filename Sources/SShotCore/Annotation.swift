@@ -80,15 +80,24 @@ public struct Annotation: Equatable, Sendable {
 }
 
 /// Snapshot history (F-009 DEC-1): every step stores the whole list, so add, move, resize,
-/// restyle and delete all undo the same way.
+/// restyle and delete all undo the same way. F-015 adds whole-image operations (invert) to the same
+/// snapshot, so annotations and image changes share one undo / redo timeline.
 public struct AnnotationDocument: Sendable {
     public private(set) var annotations: [Annotation] = []
-    private var undoStack: [[Annotation]] = []
-    private var redoStack: [[Annotation]] = []
+    /// Whole-image operations applied to the base image before any annotation is drawn (FR-57), oldest first.
+    public private(set) var imageOperations: [ImageOperation] = []
+    private struct Snapshot: Sendable {
+        var annotations: [Annotation]
+        var imageOperations: [ImageOperation]
+    }
+    private var undoStack: [Snapshot] = []
+    private var redoStack: [Snapshot] = []
     public init() {}
 
     public var canUndo: Bool { !undoStack.isEmpty }
     public var canRedo: Bool { !redoStack.isEmpty }
+
+    private var current: Snapshot { Snapshot(annotations: annotations, imageOperations: imageOperations) }
 
     public mutating func add(_ a: Annotation) {
         commit(annotations + [a])
@@ -112,19 +121,29 @@ public struct AnnotationDocument: Sendable {
         guard !drop.isEmpty else { return }
         commit(annotations.enumerated().filter { !drop.contains($0.offset) }.map(\.element))
     }
+    /// Applies a whole-image operation as one undoable step (FR-57). Applying `invert` twice cancels out
+    /// (the pair is dropped from the list), so equal results compare equal.
+    public mutating func apply(_ op: ImageOperation) {
+        undoStack.append(current)
+        redoStack.removeAll()
+        imageOperations.append(op)
+        imageOperations = ImageOperation.simplified(imageOperations)
+    }
     public mutating func undo() {
         guard let previous = undoStack.popLast() else { return }
-        redoStack.append(annotations)
-        annotations = previous
+        redoStack.append(current)
+        annotations = previous.annotations
+        imageOperations = previous.imageOperations
     }
     public mutating func redo() {
         guard let next = redoStack.popLast() else { return }
-        undoStack.append(annotations)
-        annotations = next
+        undoStack.append(current)
+        annotations = next.annotations
+        imageOperations = next.imageOperations
     }
 
     private mutating func commit(_ next: [Annotation]) {
-        undoStack.append(annotations)
+        undoStack.append(current)
         annotations = next
         redoStack.removeAll()
     }
@@ -158,7 +177,9 @@ public enum ArrowGeometry {
 public enum AnnotationRenderer {
     /// Draws annotations over `base` at the base's native pixel size (no image scaling).
     /// Line widths are in points; `scale` (backing scale factor) converts them to pixels.
-    public static func render(base: CGImage, annotations: [Annotation], scale: CGFloat = 1) -> CGImage {
+    public static func render(base original: CGImage, annotations: [Annotation], imageOperations: [ImageOperation] = [],
+                              scale: CGFloat = 1) -> CGImage {
+        let base = ImageOperations.apply(imageOperations, to: original)
         let w = base.width, h = base.height
         guard let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0,
                                   space: CGColorSpace(name: CGColorSpace.sRGB)!,
