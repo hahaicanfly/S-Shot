@@ -192,10 +192,12 @@ public final class RecordingEditorWindow: NSObject, NSWindowDelegate {
     @objc private func cancelPressed() { onCancelExport?() }
 }
 
-// Entry points for tests: the same paths the timeline and buttons take.
+#if DEBUG
+// Entry points for tests: the same paths the timeline and buttons take. Not part of release builds.
 extension RecordingEditorWindow {
     func simulateTrim(start: Double, end: Double) { timeline.onRangeChange?(range.settingEnd(end).settingStart(start)) }
     func simulateSaveMP4() { mp4Pressed() }
     func simulateSaveGIF() { gifPressed() }
     func simulateReset() { resetPressed() }
 }
+#endif

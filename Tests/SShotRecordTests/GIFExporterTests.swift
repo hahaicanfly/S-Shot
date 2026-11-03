@@ -31,7 +31,14 @@ final class GIFExporterTests: XCTestCase {
             let frame = try XCTUnwrap(CGImageSourceCopyPropertiesAtIndex(source, 1, nil) as? [String: Any])
             let gif = try XCTUnwrap(frame[kCGImagePropertyGIFDictionary as String] as? [String: Any])
             let delay = try XCTUnwrap(gif[kCGImagePropertyGIFUnclampedDelayTime as String] as? Double)
-            if rate.rawValue <= 30 { XCTAssertEqual(delay, rate.delay, accuracy: 0.001, "\(rate)") }
+            // Folded frames last a whole number of sampling steps; unfolded ones (rate <= 30 fps) one step exactly.
+            let steps = (try gifFrames(out)).map { ($0.delay * 100 / Double(rate.centiseconds)).rounded() }
+            XCTAssertTrue(try gifFrames(out).allSatisfy { abs($0.delay * 100 / Double(rate.centiseconds) - ($0.delay * 100 / Double(rate.centiseconds)).rounded()) < 1e-6 }, "\(rate)")
+            XCTAssertEqual(steps.reduce(0, +), Double(rate.rawValue), "\(rate)")
+            if rate.rawValue <= 30 {
+                XCTAssertEqual(delay, rate.delay, accuracy: 0.001, "\(rate)")
+                XCTAssertTrue(steps.allSatisfy { $0 == 1 }, "\(rate)")
+            }
             XCTAssertEqual(frame[kCGImagePropertyPixelWidth as String] as? Int, 160, "1x output (DEC-5)")
 
             let file = try XCTUnwrap(CGImageSourceCopyProperties(source, nil) as? [String: Any])
