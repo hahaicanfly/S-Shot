@@ -110,6 +110,7 @@
 "ocr.copied.one" = "已複製 %ld 行文字到剪貼簿";
 "ocr.copied.other" = "已複製 %ld 行文字到剪貼簿";
 "ocr.failed" = "文字辨識失敗:%@";
+"ocr.timedOut" = "文字辨識逾時";
 
 /* Preview cards */
 "cards.badge.editing" = "✎ 編輯中";
@@ -138,3 +139,27 @@
 "selection.preset.custom.lock" = "鎖定目前比例";
 "selection.field.width" = "寬";
 "selection.field.height" = "高";
+
+/* F-015 QR code (FR-58) */
+"qr.title.one" = "偵測到 QR Code";
+"qr.title.other" = "偵測到 %ld 個 QR Code";
+"qr.copy" = "複製";
+"qr.open" = "開啟連結…";
+"qr.copyText" = "複製辨識的文字";
+"qr.close" = "關閉";
+"qr.copied" = "已複製 QR Code 內容";
+"qr.confirm.title" = "要開啟這個連結嗎?";
+"qr.confirm.message" = "S-Shot 會把這個網址交給你的預設瀏覽器:\n\n%@";
+"qr.confirm.cancel" = "取消";
+"qr.confirm.open" = "開啟";
+
+/* F-015 pinned image (FR-54) */
+"pin.card.tooltip" = "釘選到螢幕";
+"pin.menu.copy" = "複製";
+"pin.menu.save" = "儲存";
+"pin.menu.close" = "關閉";
+"pin.copied" = "已複製釘選的圖片";
+"pin.accessibility" = "釘選的圖片";
+
+/* F-015 capture sound (FR-60) */
+"settings.captureSound" = "截圖時播放音效";

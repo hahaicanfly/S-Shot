@@ -14,6 +14,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// Captures waiting on their preview cards, and the annotation window of each card being edited (F-011).
     private var queue = CaptureQueue()
     private var editors: [Int: AnnotationWindowController] = [:]
+    private var pins: [PinWindowController] = []
+    private let captureSound = CaptureSound()
     private let cards = CardStackController()
     private var capturing = false
     private var captureItems: [CaptureMode: NSMenuItem] = [:]
@@ -32,6 +34,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.appearance = store.load().appearance.nsAppearance
+        captureSound.prepare(enabled: store.load().playsCaptureSound)
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         statusItem.button?.image = NSImage(systemSymbolName: "camera.viewfinder", accessibilityDescription: "S-Shot")
         statusItem.menu = buildMenu()
@@ -45,6 +48,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         cards.onEdit = { [weak self] id in self?.editCard(id) }
         cards.onSave = { [weak self] id in self?.saveCard(id) }
         cards.onDiscard = { [weak self] id in self?.discardCard(id) }
+        cards.onPin = { [weak self] id in self?.pinCard(id) }
         cards.onSaveAll = { [weak self] in self?.saveAllCards() }
         cards.onDiscardAll = { [weak self] in self?.discardAllCards() }
         setUpRecording()
@@ -209,6 +213,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         settingsWindow.show(store: store, recordingStore: recordingStore, launchLanguage: launchLanguage,
                             onChange: { [weak self] s in
             NSApp.appearance = s.appearance.nsAppearance
+            self?.captureSound.prepare(enabled: s.playsCaptureSound)
             HotkeyManager.shared.apply(s.hotkeys)
             self?.refreshShortcuts(s.hotkeys)
             // A capture hotkey may have freed (or taken) the recording one.
@@ -233,6 +238,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 guard let captured = try await coordinator.capture(mode: mode, delay: delay, onTick: { [weak self] n in
                     self?.showCountdown(n > 0 ? n : nil) // 0 = done: restore the icon before capturing
                 }) else { return }
+                captureSound.captured(enabled: store.load().playsCaptureSound)
                 if store.load().skipAnnotation, outputDirectly(captured) { return }
                 addCard(captured)
             } catch CaptureError.permissionDenied {
@@ -293,6 +299,36 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             thumbnails[item.id] = thumb ?? image // never retry a failed thumbnail (review W2)
             refreshCards()
         }
+    }
+
+    // MARK: Pinned images (F-015)
+
+    private func pinCard(_ card: CardID) {
+        guard case .capture(let id) = card, let item = queue.item(id) else { return }
+        pin(item.captured)
+    }
+
+    private func pin(_ captured: CapturedImage) {
+        let controller = PinWindowController(captured: captured, index: pins.count, onCopy: { [weak self] image in
+            guard let self else { return }
+            do {
+                try self.coordinator.copy(image)
+                HUD.shared.show(L10n.tr("pin.copied"), kind: .success)
+            } catch {
+                HUD.shared.show(L10n.tr("error.copyFailed", error.localizedDescription), kind: .failure)
+            }
+        }, onSave: { [weak self] image in
+            guard let self else { return }
+            do {
+                let url = try self.coordinator.save(image)
+                self.didOutput(OutputResult(savedURL: url, copied: false))
+            } catch {
+                HUD.shared.show(L10n.tr("error.saveFailed", error.localizedDescription), kind: .failure)
+            }
+        })
+        controller.onClose = { [weak self] closed in self?.pins.removeAll { $0 === closed } }
+        pins.append(controller)
+        controller.show()
     }
 
     private func editCard(_ card: CardID) {
@@ -408,14 +444,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let session = coordinator.makeOutputSession(image: image, scale: scale)
         // The clipboard follows this annotator while it is open; closing leaves it as it is (DEC-1).
         let preview = coordinator.makePreviewClipboard(image: image, scale: scale)
-        syncPreview(preview, [])
+        syncPreview(preview, EditState(annotations: [], imageOperations: []))
         let controller = AnnotationWindowController(image: image, scale: scale,
-                                                    preferences: store.load().annotation) { [weak self] annotations in
+                                                    preferences: store.load().annotation) { [weak self] edits in
             guard let self else { return false }
             do {
                 // The clipboard usually holds the result already; copy again only if a newer capture,
                 // another editor or another app has replaced it since (review W1).
-                let result = try session.complete(annotations: annotations, copy: !preview.ownsClipboard)
+                let result = try session.complete(annotations: edits.annotations, imageOperations: edits.imageOperations,
+                                                  copy: !preview.ownsClipboard)
                 if result.savedURL != nil || result.copied { self.didOutput(result) }
                 self.queue.remove(id)
                 return true
@@ -425,6 +462,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
         }
         controller.clipboardStatus = { preview.refreshStatus() }
+        controller.onPin = { [weak self] image in self?.pin(CapturedImage(image: image, scale: scale)) }
         controller.onAnnotationsChange = { [weak self, weak controller] in
             self?.syncPreview(preview, $0)
             controller?.clipboardDidChange()
@@ -471,7 +509,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func saveAll() -> Bool {
         for item in queue.items {
             do {
-                let url = try coordinator.save(item.captured, annotations: editors[item.id]?.commitAnnotations() ?? [])
+                let edits = editors[item.id]?.commitEdits()
+                let url = try coordinator.save(item.captured, annotations: edits?.annotations ?? [],
+                                               imageOperations: edits?.imageOperations ?? [])
                 addRecent(url)
                 queue.remove(item.id)
                 // If a later save fails and quitting is cancelled, this editor's Done must not save again.
@@ -569,8 +609,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
-    private func syncPreview(_ preview: PreviewClipboard, _ annotations: [Annotation]) {
-        do { try preview.update(annotations: annotations) } catch {
+    private func syncPreview(_ preview: PreviewClipboard, _ edits: EditState) {
+        do { try preview.update(annotations: edits.annotations, imageOperations: edits.imageOperations) } catch {
             HUD.shared.show(L10n.tr("error.copyFailed", error.localizedDescription), kind: .failure)
         }
     }

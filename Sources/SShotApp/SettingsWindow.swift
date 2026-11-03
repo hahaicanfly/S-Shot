@@ -110,6 +110,7 @@ final class SettingsModel {
         latest.outputAction = settings.outputAction
         latest.skipAnnotation = settings.skipAnnotation
         latest.includeWindowShadow = settings.includeWindowShadow
+        latest.playsCaptureSound = settings.playsCaptureSound
         latest.appearance = settings.appearance
         latest.showsSystemShortcutWarnings = settings.showsSystemShortcutWarnings
         latest.snapsToEdges = settings.snapsToEdges
@@ -257,6 +258,7 @@ struct CaptureSettingsView: View {
             }
             Toggle(L10n.tr("settings.windowShadow"), isOn: model.binding(\.includeWindowShadow))
             Toggle(L10n.tr("settings.snapToEdges"), isOn: model.binding(\.snapsToEdges))
+            Toggle(L10n.tr("settings.captureSound"), isOn: model.binding(\.playsCaptureSound))
         }
         .settingsPage()
     }

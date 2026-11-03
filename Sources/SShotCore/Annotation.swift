@@ -37,12 +37,14 @@ public struct AnnotationStyle: Equatable, Codable, Sendable {
 
 public enum AnnotationTool: String, Codable, CaseIterable, Sendable {
     case pen, arrow, rectangle, ellipse, highlighter, number, text, redact
+    /// Keeps its rectangle bright and dims the rest of the image (FR-55); all of them form one dim layer.
+    case spotlight
     /// Removes whole annotations it touches; never stored in a document.
     case eraser
 }
 
 /// How a redaction hides what is underneath (FR-18).
-public enum RedactEffect: String, Codable, CaseIterable, Sendable { case mosaic, blur }
+public enum RedactEffect: String, Codable, CaseIterable, Sendable { case mosaic, blur, solid }
 
 /// Text annotation sizes in points (FR-17).
 public enum TextSize: String, Codable, CaseIterable, Sendable {
@@ -78,15 +80,24 @@ public struct Annotation: Equatable, Sendable {
 }
 
 /// Snapshot history (F-009 DEC-1): every step stores the whole list, so add, move, resize,
-/// restyle and delete all undo the same way.
+/// restyle and delete all undo the same way. F-015 adds whole-image operations (invert) to the same
+/// snapshot, so annotations and image changes share one undo / redo timeline.
 public struct AnnotationDocument: Sendable {
     public private(set) var annotations: [Annotation] = []
-    private var undoStack: [[Annotation]] = []
-    private var redoStack: [[Annotation]] = []
+    /// Whole-image operations applied to the base image before any annotation is drawn (FR-57), oldest first.
+    public private(set) var imageOperations: [ImageOperation] = []
+    private struct Snapshot: Sendable {
+        var annotations: [Annotation]
+        var imageOperations: [ImageOperation]
+    }
+    private var undoStack: [Snapshot] = []
+    private var redoStack: [Snapshot] = []
     public init() {}
 
     public var canUndo: Bool { !undoStack.isEmpty }
     public var canRedo: Bool { !redoStack.isEmpty }
+
+    private var current: Snapshot { Snapshot(annotations: annotations, imageOperations: imageOperations) }
 
     public mutating func add(_ a: Annotation) {
         commit(annotations + [a])
@@ -110,19 +121,29 @@ public struct AnnotationDocument: Sendable {
         guard !drop.isEmpty else { return }
         commit(annotations.enumerated().filter { !drop.contains($0.offset) }.map(\.element))
     }
+    /// Applies a whole-image operation as one undoable step (FR-57). Applying `invert` twice cancels out
+    /// (the pair is dropped from the list), so equal results compare equal.
+    public mutating func apply(_ op: ImageOperation) {
+        undoStack.append(current)
+        redoStack.removeAll()
+        imageOperations.append(op)
+        imageOperations = ImageOperation.simplified(imageOperations)
+    }
     public mutating func undo() {
         guard let previous = undoStack.popLast() else { return }
-        redoStack.append(annotations)
-        annotations = previous
+        redoStack.append(current)
+        annotations = previous.annotations
+        imageOperations = previous.imageOperations
     }
     public mutating func redo() {
         guard let next = redoStack.popLast() else { return }
-        undoStack.append(annotations)
-        annotations = next
+        undoStack.append(current)
+        annotations = next.annotations
+        imageOperations = next.imageOperations
     }
 
     private mutating func commit(_ next: [Annotation]) {
-        undoStack.append(annotations)
+        undoStack.append(current)
         annotations = next
         redoStack.removeAll()
     }
@@ -156,7 +177,9 @@ public enum ArrowGeometry {
 public enum AnnotationRenderer {
     /// Draws annotations over `base` at the base's native pixel size (no image scaling).
     /// Line widths are in points; `scale` (backing scale factor) converts them to pixels.
-    public static func render(base: CGImage, annotations: [Annotation], scale: CGFloat = 1) -> CGImage {
+    public static func render(base original: CGImage, annotations: [Annotation], imageOperations: [ImageOperation] = [],
+                              scale: CGFloat = 1) -> CGImage {
+        let base = ImageOperations.apply(imageOperations, to: original)
         let w = base.width, h = base.height
         guard let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0,
                                   space: CGColorSpace(name: CGColorSpace.sRGB)!,
@@ -175,7 +198,17 @@ public enum AnnotationRenderer {
 
     /// Strokes annotations into `ctx`, whose user space must be image pixels with a top-left origin.
     public static func draw(_ annotations: [Annotation], in ctx: CGContext, scale: CGFloat = 1) {
+        var spotlightsDrawn = false
         for a in annotations {
+            if a.tool == .spotlight {
+                // FR-55: one dim layer for all spotlights, placed where the first one sits in the list.
+                guard !spotlightsDrawn else { continue }
+                spotlightsDrawn = true
+                ctx.saveGState()
+                SpotlightLayer.draw(rects: annotations.filter { $0.tool == .spotlight }.compactMap(SpotlightLayer.rect(of:)), in: ctx)
+                ctx.restoreGState()
+                continue
+            }
             ctx.saveGState()
             draw(a, in: ctx, scale: scale)
             ctx.restoreGState()
@@ -220,7 +253,7 @@ public enum AnnotationRenderer {
         case .text:
             guard case .text(let text, let size) = a.payload else { return }
             TextDrawing.drawBlock(text, topLeft: first, fontSize: size.points * scale, color: color, in: ctx)
-        case .eraser:
+        case .eraser, .spotlight:
             break
         }
     }
@@ -233,6 +266,30 @@ public enum AnnotationRenderer {
     }
 }
 
+/// The dim layer of spotlight annotations (FR-55).
+public enum SpotlightLayer {
+    /// How dark the area outside every spotlight becomes.
+    public static let dimAlpha: CGFloat = 0.55
+
+    static func rect(of a: Annotation) -> CGRect? {
+        guard let first = a.points.first, let last = a.points.last else { return nil }
+        return SelectionGeometry.normalizedRect(from: first, to: last)
+    }
+
+    /// Dims the whole context except the union of `rects`. Even-odd clipping would re-dim where rectangles
+    /// overlap, so the dim is drawn in a transparency layer and the rectangles are cleared out of it.
+    static func draw(rects: [CGRect], in ctx: CGContext) {
+        guard !rects.isEmpty else { return }
+        let bounds = ctx.boundingBoxOfClipPath
+        ctx.beginTransparencyLayer(auxiliaryInfo: nil)
+        ctx.setFillColor(CGColor(srgbRed: 0, green: 0, blue: 0, alpha: dimAlpha))
+        ctx.fill(bounds)
+        ctx.setBlendMode(.clear)
+        for r in rects { ctx.fill(r) }
+        ctx.endTransparencyLayer()
+    }
+}
+
 /// Mosaic / blur over a rectangle of what has been drawn so far (FR-18).
 public enum Redaction {
     public static func mosaicBlock(scale: CGFloat) -> CGFloat { 12 * scale }
@@ -241,12 +298,21 @@ public enum Redaction {
     /// Needs a bitmap context (it reads back the pixels). Contexts that cannot be read back,
     /// such as a live view, get a dashed outline as a placeholder instead.
     static func apply(_ effect: RedactEffect, to rect: CGRect, in ctx: CGContext, scale: CGFloat) {
+        if effect == .solid { // FR-56: opaque black, needs no read-back
+            ctx.saveGState()
+            ctx.setBlendMode(.normal)
+            ctx.setFillColor(CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 1))
+            ctx.fill(rect.integral)
+            ctx.restoreGState()
+            return
+        }
         guard let source = ctx.makeImage() else { return outline(rect, in: ctx, scale: scale) }
         let area = rect.integral.intersection(CGRect(x: 0, y: 0, width: source.width, height: source.height))
         guard !area.isEmpty, let crop = source.cropping(to: area) else { return }
         let hidden: CGImage? = switch effect {
         case .mosaic: pixelate(crop, block: mosaicBlock(scale: scale))
         case .blur: blur(crop, sigma: blurSigma(scale: scale))
+        case .solid: nil
         }
         guard let hidden else { return }
         // User space is flipped (top-left origin); flip locally so the image is drawn upright.

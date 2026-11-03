@@ -11,7 +11,7 @@ public enum AnnotatorCommand: Equatable, Sendable {
 public enum AnnotatorKeymap {
     private static let tools: [String: AnnotationTool] = [
         "p": .pen, "a": .arrow, "r": .rectangle, "e": .ellipse,
-        "h": .highlighter, "t": .text, "m": .redact, "n": .number, "x": .eraser,
+        "h": .highlighter, "t": .text, "m": .redact, "n": .number, "x": .eraser, "s": .spotlight,
     ]
     private static let escapeKeyCode: UInt16 = 53
     /// Backspace and forward delete.
@@ -328,7 +328,7 @@ public struct DrawingSession: Sendable {
         case .pen, .highlighter: return true
         case .number, .text: return true // a single point by design (manual #42: moves were dropped)
         case .eraser: return false
-        case .redact: return SelectionGeometry.isValid(SelectionGeometry.normalizedRect(from: first, to: last))
+        case .redact, .spotlight: return SelectionGeometry.isValid(SelectionGeometry.normalizedRect(from: first, to: last))
         default: return first != last
         }
     }

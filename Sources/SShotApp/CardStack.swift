@@ -32,6 +32,7 @@ final class CardStackController {
     var onEdit: ((CardID) -> Void)?
     var onSave: ((CardID) -> Void)?
     var onDiscard: ((CardID) -> Void)?
+    var onPin: ((CardID) -> Void)?
     var onSaveAll: (() -> Void)?
     var onDiscardAll: (() -> Void)?
 
@@ -123,6 +124,7 @@ final class CardStackController {
         view.onEdit = { [weak self] in self?.onEdit?(id) }
         view.onSave = { [weak self] in self?.onSave?(id) }
         view.onDiscard = { [weak self] in self?.onDiscard?(id) }
+        view.onPin = { [weak self] in self?.onPin?(id) }
         views[id] = view
         content.addSubview(view)
         return view
@@ -256,6 +258,7 @@ final class CardView: NSView {
     var onEdit: (() -> Void)?
     var onSave: (() -> Void)?
     var onDiscard: (() -> Void)?
+    var onPin: (() -> Void)?
     var model: CardModel? { didSet { refresh() } }
     /// Collapsed stacks only let the front card react to the pointer.
     var isInteractive = true { didSet { if !isInteractive { setHover(false) } } }
@@ -269,10 +272,13 @@ final class CardView: NSView {
     private let editButton = FirstMouseButton(title: "Edit", target: nil, action: nil)
     private let saveButton = FirstMouseButton(title: "Save", target: nil, action: nil)
     private let closeButton = FirstMouseButton(title: "", target: nil, action: nil)
+    private let pinButton = FirstMouseButton(title: "", target: nil, action: nil)
     private let editingBadge = NSTextField(labelWithString: L10n.tr("cards.badge.editing"))
     private let durationBadge = NSTextField(labelWithString: "")
     private let infoLabel = NSTextField(labelWithString: "")
     private var hovering = false
+    /// Only screenshots can be pinned (FR-54); recordings have no still image.
+    private var pinsAvailable = true { didSet { updateHoverControls() } }
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -313,6 +319,13 @@ final class CardView: NSView {
         editButton.setAccessibilityLabel(L10n.tr("cards.accessibility.edit"))
         saveButton.setAccessibilityLabel(L10n.tr("cards.accessibility.save"))
         closeButton.isHidden = true
+        pinButton.target = self; pinButton.action = #selector(pin)
+        pinButton.image = NSImage(systemSymbolName: "pin.circle.fill", accessibilityDescription: L10n.tr("pin.card.tooltip"))
+        pinButton.isBordered = false
+        pinButton.contentTintColor = .white
+        pinButton.toolTip = L10n.tr("pin.card.tooltip")
+        pinButton.setAccessibilityLabel(L10n.tr("pin.card.tooltip"))
+        pinButton.isHidden = true
 
         editingBadge.font = .systemFont(ofSize: 11, weight: .semibold)
         editingBadge.textColor = .white
@@ -340,6 +353,7 @@ final class CardView: NSView {
         dim.addSubview(editButton)
         dim.addSubview(saveButton)
         addSubview(closeButton)
+        addSubview(pinButton)
     }
     required init?(coder: NSCoder) { fatalError() }
 
@@ -362,6 +376,7 @@ final class CardView: NSView {
         saveButton.frame = CGRect(x: editButton.frame.maxX + Theme.Spacing.s, y: midY - s.height / 2,
                                   width: s.width, height: s.height)
         closeButton.frame = CGRect(x: Theme.Spacing.xs, y: bounds.height - 22 - Theme.Spacing.xs, width: 22, height: 22)
+        pinButton.frame = CGRect(x: bounds.width - 22 - Theme.Spacing.xs, y: bounds.height - 22 - Theme.Spacing.xs, width: 22, height: 22)
         let b = editingBadge.fittingSize
         editingBadge.frame = CGRect(x: (bounds.width - b.width - 12) / 2, y: info + Theme.Spacing.s, width: b.width + 12, height: b.height + 2)
         let d = durationBadge.fittingSize
@@ -385,6 +400,8 @@ final class CardView: NSView {
         closeButton.toolTip = L10n.tr(isShot ? "cards.tooltip.discard.screenshot" : "cards.tooltip.discard.recording")
         saveButton.isEnabled = !model.isEditing
         closeButton.isEnabled = !model.isEditing
+        pinButton.isEnabled = !model.isEditing
+        pinsAvailable = isShot
         setAccessibilityLabel(L10n.tr(isShot ? (model.isEditing ? "cards.accessibility.screenshotEditing" : "cards.accessibility.screenshot")
                                              : (model.isEditing ? "cards.accessibility.recordingEditing" : "cards.accessibility.recording")))
         needsLayout = true
@@ -405,12 +422,18 @@ final class CardView: NSView {
         guard on != hovering else { return }
         hovering = on
         dim.isHidden = !on
-        closeButton.isHidden = !on
+        updateHoverControls()
+    }
+
+    private func updateHoverControls() {
+        closeButton.isHidden = !hovering
+        pinButton.isHidden = !hovering || !pinsAvailable
     }
 
     @objc private func edit() { onEdit?() }
     @objc private func save() { onSave?() }
     @objc private func discard() { onDiscard?() }
+    @objc private func pin() { onPin?() }
 }
 
 /// "全部儲存 (N)" / "全部捨棄" above the expanded list (F-012); titles and state come from `BatchBar`.

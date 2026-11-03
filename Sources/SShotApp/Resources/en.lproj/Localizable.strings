@@ -110,6 +110,7 @@
 "ocr.copied.one" = "Copied %ld line of text to the clipboard";
 "ocr.copied.other" = "Copied %ld lines of text to the clipboard";
 "ocr.failed" = "Text recognition failed: %@";
+"ocr.timedOut" = "Text recognition timed out";
 
 /* Preview cards */
 "cards.badge.editing" = "✎ Editing";
@@ -138,3 +139,27 @@
 "selection.preset.custom.lock" = "Keep this proportion";
 "selection.field.width" = "W";
 "selection.field.height" = "H";
+
+/* F-015 QR code (FR-58) */
+"qr.title.one" = "QR code detected";
+"qr.title.other" = "%ld QR codes detected";
+"qr.copy" = "Copy";
+"qr.open" = "Open link…";
+"qr.copyText" = "Copy recognized text";
+"qr.close" = "Close";
+"qr.copied" = "Copied the QR code content";
+"qr.confirm.title" = "Open this link?";
+"qr.confirm.message" = "S-Shot will hand this address to your default browser:\n\n%@";
+"qr.confirm.cancel" = "Cancel";
+"qr.confirm.open" = "Open";
+
+/* F-015 pinned image (FR-54) */
+"pin.card.tooltip" = "Pin to screen";
+"pin.menu.copy" = "Copy";
+"pin.menu.save" = "Save";
+"pin.menu.close" = "Close";
+"pin.copied" = "Copied the pinned image";
+"pin.accessibility" = "Pinned image";
+
+/* F-015 capture sound (FR-60) */
+"settings.captureSound" = "Play a sound when a screenshot is taken";

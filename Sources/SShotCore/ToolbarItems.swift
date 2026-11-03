@@ -39,7 +39,7 @@ public struct ToolbarItem: Equatable, Sendable {
 public enum AnnotatorToolbar {
     /// Shown as separate segmented controls (F-010 A): freehand, shapes, marks, cleanup.
     public static let toolGroups: [[AnnotationTool]] = [[.pen, .highlighter], [.arrow, .rectangle, .ellipse],
-                                                        [.number, .text], [.redact, .eraser]]
+                                                        [.number, .text], [.redact, .spotlight, .eraser]]
 
     private static let toolItems: [AnnotationTool: ToolbarItem] = Dictionary(uniqueKeysWithValues: [
         (AnnotationTool.pen, "scribble.variable", "畫筆", "Pen"),
@@ -50,6 +50,7 @@ public enum AnnotatorToolbar {
         (.number, "1.circle", "編號", "Number"),
         (.text, "textformat", "文字", "Text"),
         (.redact, "checkerboard.rectangle", "遮蔽", "Redact"),
+        (.spotlight, "flashlight.on.fill", "聚光燈", "Spotlight"),
         (.eraser, "eraser", "橡皮擦", "Eraser"),
     ].map { tool, symbol, zh, en in
         (tool, ToolbarItem(symbolName: symbol, zh: zh, en: en, shortcut: AnnotatorKeymap.key(for: tool)))
@@ -78,6 +79,7 @@ public enum AnnotatorToolbar {
     public static let redactEffects: [(effect: RedactEffect, item: ToolbarItem)] = [
         (.mosaic, ToolbarItem(symbolName: "square.grid.3x3.fill", zh: "馬賽克", en: "Mosaic")), // distinct from the redact tool
         (.blur, ToolbarItem(symbolName: "drop.halffull", zh: "模糊", en: "Blur")),
+        (.solid, ToolbarItem(symbolName: "rectangle.fill", zh: "純色", en: "Solid")),
     ]
 
     /// Spoken names of the icon-only popups themselves (their items carry their own names).
@@ -87,6 +89,8 @@ public enum AnnotatorToolbar {
 
     public static let undo = ToolbarItem(symbolName: "arrow.uturn.backward", zh: "撤銷", en: "Undo", shortcut: "⌘Z")
     public static let redo = ToolbarItem(symbolName: "arrow.uturn.forward", zh: "重做", en: "Redo", shortcut: "⇧⌘Z")
+    public static let invert = ToolbarItem(symbolName: "circle.lefthalf.filled", zh: "反相", en: "Invert Colors")
+    public static let pin = ToolbarItem(symbolName: "pin", zh: "釘選到螢幕", en: "Pin to Screen")
     public static let ocr = ToolbarItem(symbolName: "text.viewfinder", zh: "擷取文字", en: "Copy Text (OCR)")
     public static let cancel = ToolbarItem(symbolName: "xmark", zh: "取消", en: "Cancel", shortcut: "Esc")
     public static let done = ToolbarItem(symbolName: "checkmark", zh: "完成", en: "Done", shortcut: "Enter")
@@ -129,6 +133,7 @@ public enum OptionBar {
         switch kind {
         case .text: return OptionBarState(label: label, options: [.color, .textSize], hint: nil)
         case .redact: return OptionBarState(label: label, options: [.redactEffect], hint: nil)
+        case .spotlight: return OptionBarState(label: label, options: [], hint: nil)
         case .eraser: return OptionBarState(label: label, options: [], hint: zh ? "拖過標註即可擦除" : "Drag over annotations to erase")
         default: return OptionBarState(label: label, options: [.color, .lineWidth], hint: nil)
         }

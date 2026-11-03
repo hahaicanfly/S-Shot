@@ -1,6 +1,12 @@
 import AppKit
 import SShotCore
 
+/// What an editor has produced so far: annotations plus whole-image operations such as invert (FR-57).
+struct EditState {
+    var annotations: [Annotation]
+    var imageOperations: [ImageOperation]
+}
+
 /// Annotation canvas. Gesture decisions live in `DrawingSession` (SShotCore); this view converts
 /// coordinates, forwards mouse events and draws (FR-7, 8, 9, 16–18, 21, 29).
 final class CanvasView: NSView {
@@ -25,6 +31,17 @@ final class CanvasView: NSView {
     var hiddenIndex: Int? { didSet { if hiddenIndex != oldValue { refreshCommitted() } } }
     /// Base + committed annotations, re-rendered only when the document changes (not on every drag event).
     private var committed: NSImage
+    private var invertedCache: (operations: [ImageOperation], image: CGImage)?
+
+    /// The captured image with the document's whole-image operations applied (FR-57); cached until they change.
+    var displayBase: CGImage {
+        let ops = document.imageOperations
+        if ops.isEmpty { return base }
+        if let cache = invertedCache, cache.operations == ops { return cache.image }
+        let image = ImageOperations.apply(ops, to: base)
+        invertedCache = (ops, image)
+        return image
+    }
 
     init(image: CGImage, scale: CGFloat, preferences: AnnotationPreferences) {
         base = image
@@ -43,7 +60,7 @@ final class CanvasView: NSView {
     private func refreshCommitted() {
         let shown = document.annotations.enumerated()
             .filter { $0.offset != hiddenIndex && !session.erasing.contains($0.offset) }.map(\.element)
-        committed = NSImage(cgImage: AnnotationRenderer.render(base: base, annotations: shown, scale: scale), size: bounds.size)
+        committed = NSImage(cgImage: AnnotationRenderer.render(base: displayBase, annotations: shown, scale: scale), size: bounds.size)
         needsDisplay = true
     }
 
@@ -67,6 +84,8 @@ final class CanvasView: NSView {
     }
 
     /// Undo/redo outside a gesture: the selection index may now name another annotation.
+    /// Inverts every colour of the captured image; one undo step (FR-57).
+    func invertImage() { session.documentDidChange(); hiddenIndex = nil; document.apply(.invert); onSelectionChange?() }
     func undo() { session.documentDidChange(); hiddenIndex = nil; document.undo(); onSelectionChange?() }
     func redo() { session.documentDidChange(); hiddenIndex = nil; document.redo(); onSelectionChange?() }
 
@@ -130,14 +149,26 @@ final class CanvasView: NSView {
         }
     }
 
+    private func drawSpotlightOutline(_ a: Annotation, in ctx: CGContext) {
+        guard let first = a.points.first, let last = a.points.last else { return }
+        ctx.saveGState()
+        ctx.setStrokeColor(CGColor(gray: 1, alpha: 1))
+        ctx.setLineWidth(2 * scale)
+        ctx.setLineDash(phase: 0, lengths: [6 * scale, 4 * scale])
+        ctx.stroke(SelectionGeometry.normalizedRect(from: first, to: last))
+        ctx.restoreGState()
+    }
+
     override func draw(_ dirtyRect: NSRect) {
         committed.draw(in: bounds, from: .zero, operation: .copy, fraction: 1, respectFlipped: true, hints: nil)
         guard let ctx = NSGraphicsContext.current?.cgContext else { return }
         // View is flipped (top-left origin); scale view points to image pixels for live previews.
         ctx.saveGState()
         ctx.scaleBy(x: bounds.width / CGFloat(base.width), y: bounds.height / CGFloat(base.height))
-        if let current = session.current { AnnotationRenderer.draw([current], in: ctx, scale: scale) }
-        if let preview = session.editPreview { AnnotationRenderer.draw([preview], in: ctx, scale: scale) }
+        // A spotlight under the pointer is previewed as an outline: its dim layer is drawn once, with the committed ones.
+        for live in [session.current, session.editPreview].compactMap({ $0 }) {
+            if live.tool == .spotlight { drawSpotlightOutline(live, in: ctx) } else { AnnotationRenderer.draw([live], in: ctx, scale: scale) }
+        }
         drawSelection(in: ctx)
         if let selection = session.selection {
             ctx.setFillColor(Theme.brand.withAlphaComponent(0.15).cgColor)
@@ -225,12 +256,15 @@ final class AnnotationWindowController: NSObject, NSWindowDelegate, NSTextFieldD
     private let canvas: CanvasView
     private let scrollView = NSScrollView()
     private let recognizer: TextRecognizer
+    private let scanner: BarcodeScanner = VisionBarcodeScanner()
     /// Returns true when output succeeded; on false the window stays open so the work isn't lost.
-    private let onDone: ([Annotation]) -> Bool
+    private let onDone: (EditState) -> Bool
     private var finished = false
     var onClose: (() -> Void)?
     /// Receives the annotations after edits, coalesced so a burst of changes renders once.
-    var onAnnotationsChange: (([Annotation]) -> Void)?
+    var onAnnotationsChange: ((EditState) -> Void)?
+    /// Receives the image as it looks right now (annotations and invert applied) to pin to the screen (FR-54).
+    var onPin: ((CGImage) -> Void)?
     private var pendingChange: DispatchWorkItem?
     /// Persists the last-used tool and style (FR-8).
     var onPreferencesChange: ((AnnotationPreferences) -> Void)?
@@ -260,7 +294,7 @@ final class AnnotationWindowController: NSObject, NSWindowDelegate, NSTextFieldD
     private var editingTextIndex: Int?
 
     init(image: CGImage, scale: CGFloat, preferences: AnnotationPreferences,
-         recognizer: TextRecognizer = VisionTextRecognizer(), onDone: @escaping ([Annotation]) -> Bool) {
+         recognizer: TextRecognizer = FallbackTextRecognizer.standard(), onDone: @escaping (EditState) -> Bool) {
         self.onDone = onDone
         self.recognizer = recognizer
         canvas = CanvasView(image: image, scale: scale, preferences: preferences)
@@ -310,19 +344,22 @@ final class AnnotationWindowController: NSObject, NSWindowDelegate, NSTextFieldD
         }
         undoButton = iconButton(AnnotatorToolbar.undo, #selector(undoAction))
         redoButton = iconButton(AnnotatorToolbar.redo, #selector(redoAction))
+        let invert = iconButton(AnnotatorToolbar.invert, #selector(invertAction))
         let ocr = iconButton(AnnotatorToolbar.ocr, #selector(ocrAction))
+        let pin = iconButton(AnnotatorToolbar.pin, #selector(pinAction))
         let cancel = textButton(AnnotatorToolbar.cancel, #selector(cancelAction))
         let done = textButton(AnnotatorToolbar.done, #selector(doneAction))
         done.bezelColor = .controlAccentColor
         done.contentTintColor = .white
         let spacer = NSView()
         spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
-        let bar = NSStackView(views: toolGroups + [undoButton, redoButton, ocr, spacer, cancel, done])
+        let bar = NSStackView(views: toolGroups + [undoButton, redoButton, invert, ocr, pin, spacer, cancel, done])
         bar.spacing = Theme.Spacing.s
         bar.edgeInsets = NSEdgeInsets(top: Theme.Spacing.s, left: Theme.Spacing.m, bottom: Theme.Spacing.s, right: Theme.Spacing.m)
         bar.setCustomSpacing(Theme.Spacing.l, after: toolGroups.last!)
         bar.setCustomSpacing(Theme.Spacing.xs, after: undoButton)
         bar.setCustomSpacing(Theme.Spacing.l, after: redoButton)
+        bar.setCustomSpacing(Theme.Spacing.xs, after: invert)
 
         widthPopup = popup(AnnotatorToolbar.lineWidthGroup, AnnotatorToolbar.lineWidths.map { ($0.item, Self.lineImage(width: $0.width)) },
                            #selector(widthChanged(_:)))
@@ -584,9 +621,13 @@ final class AnnotationWindowController: NSObject, NSWindowDelegate, NSTextFieldD
     }
 
     /// What is drawn right now, including text still being typed, for "save all and quit" (F-011 DEC-4).
-    func commitAnnotations() -> [Annotation] {
+    func commitEdits() -> EditState {
         endText(commit: true)
-        return canvas.document.annotations
+        return currentEdits
+    }
+
+    private var currentEdits: EditState {
+        EditState(annotations: canvas.document.annotations, imageOperations: canvas.document.imageOperations)
     }
 
     /// Closes without output, like Cancel (used once "save all" has saved this card).
@@ -687,6 +728,13 @@ final class AnnotationWindowController: NSObject, NSWindowDelegate, NSTextFieldD
         syncToolbar()
     }
     // While a text field is open the document must not change under it (its index would go stale).
+    @objc private func pinAction() {
+        guard textField == nil else { return }
+        let edits = currentEdits
+        onPin?(AnnotationRenderer.render(base: canvas.base, annotations: edits.annotations,
+                                         imageOperations: edits.imageOperations, scale: canvas.scale))
+    }
+    @objc private func invertAction() { if textField == nil { canvas.invertImage() } }
     @objc private func undoAction() { if textField == nil { canvas.undo() } }
     @objc private func redoAction() { if textField == nil { canvas.redo() } }
     @objc private func cancelAction() { finish(done: false) }
@@ -772,22 +820,35 @@ final class AnnotationWindowController: NSObject, NSWindowDelegate, NSTextFieldD
 
     private func recognizeText(in rect: CGRect?) {
         if rect != nil { NSCursor.pop() }
-        let region = OCRText.region(of: canvas.base, selection: rect)
+        let region = OCRText.region(of: canvas.displayBase, selection: rect)
         let recognizer = self.recognizer
         recognizing = true
         updateOptionBar()
+        let scanner = self.scanner
         Task { @MainActor in
             defer {
                 recognizing = false
                 updateOptionBar()
             }
-            do {
-                let text = OCRText.joined(try await recognizer.recognize(region))
+            async let found: [DetectedCode] = (try? await scanner.scan(region)) ?? []
+            let outcome: Result<String, Error>
+            do { outcome = .success(OCRText.joined(try await recognizer.recognize(region))) }
+            catch { outcome = .failure(error) }
+            let codes = await found
+            if !codes.isEmpty {
+                // FR-58 / DEC-4: a QR result window replaces the automatic text copy.
+                QRResultPanel.present(codes, ocrText: (try? outcome.get()) ?? "", over: self.window)
+                return
+            }
+            switch outcome {
+            case .success(let text):
                 guard !text.isEmpty else { return HUD.shared.show(L10n.tr("ocr.noText")) }
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(text, forType: .string)
                 HUD.shared.show(L10n.plural("ocr.copied", text.split(separator: "\n").count), kind: .success)
-            } catch {
+            case .failure(OCRError.timedOut):
+                HUD.shared.show(L10n.tr("ocr.timedOut"), kind: .failure)
+            case .failure(let error):
                 HUD.shared.show(L10n.tr("ocr.failed", error.localizedDescription), kind: .failure)
             }
         }
@@ -797,7 +858,7 @@ final class AnnotationWindowController: NSObject, NSWindowDelegate, NSTextFieldD
         pendingChange?.cancel()
         let work = DispatchWorkItem { [weak self] in
             guard let self, !self.finished else { return }
-            self.onAnnotationsChange?(self.canvas.document.annotations)
+            self.onAnnotationsChange?(self.currentEdits)
         }
         pendingChange = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.25, execute: work)
@@ -809,7 +870,7 @@ final class AnnotationWindowController: NSObject, NSWindowDelegate, NSTextFieldD
         guard !finished else { return }
         endText(commit: true)
         finished = true
-        if done, !onDone(canvas.document.annotations) {
+        if done, !onDone(currentEdits) {
             finished = false
             return
         }

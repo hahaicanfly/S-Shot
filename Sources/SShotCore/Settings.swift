@@ -64,6 +64,8 @@ public struct Settings: Equatable, Codable, Sendable {
     public var snapsToEdges = true
     /// The region preset chosen last, restored for the next screenshot; recording never uses it (F-017, FR-61).
     public var lastSelectionPreset = SelectionPreset.freeform
+    /// Shutter sound when a capture succeeds; off by default so an update does not suddenly make noise (F-015 DEC-3).
+    public var playsCaptureSound = false
 
     public static func defaults() -> Settings {
         let pictures = FileManager.default.urls(for: .picturesDirectory, in: .userDomainMask).first
@@ -82,7 +84,8 @@ public struct Settings: Equatable, Codable, Sendable {
 
 extension Settings {
     private enum CodingKeys: String, CodingKey { case format, saveDirectory, hotkeys, annotation, outputAction, skipAnnotation, includeWindowShadow,
-                                           appearance, showsSystemShortcutWarnings, snapsToEdges, lastSelectionPreset }
+                                           appearance, showsSystemShortcutWarnings, snapsToEdges, lastSelectionPreset,
+                                           playsCaptureSound }
 
     /// Fields added after v1 are optional on decode so older saved settings keep the user's choices.
     public init(from decoder: Decoder) throws {
@@ -99,6 +102,7 @@ extension Settings {
         showsSystemShortcutWarnings = (try? c.decodeIfPresent(Bool.self, forKey: .showsSystemShortcutWarnings)) ?? true
         snapsToEdges = (try? c.decodeIfPresent(Bool.self, forKey: .snapsToEdges)) ?? true
         lastSelectionPreset = ((try? c.decodeIfPresent(SelectionPreset.self, forKey: .lastSelectionPreset)) ?? .freeform).sanitized
+        playsCaptureSound = (try? c.decodeIfPresent(Bool.self, forKey: .playsCaptureSound)) ?? false
     }
 }
 
