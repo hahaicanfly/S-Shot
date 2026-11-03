@@ -34,13 +34,6 @@
 "overlay.hint.window" = "點選要截取的視窗・Esc 取消";
 "overlay.hint.adjust" = "拖曳把手調整・Enter 截取・Esc 取消";
 "overlay.hint.adjustSnap" = "拖曳把手調整・按住 Option 暫停吸附・Enter 截取・Esc 取消";
-"selection.preset.menu" = "比例";
-"selection.preset.ratios" = "長寬比";
-"selection.preset.sizes" = "固定解析度";
-"selection.preset.custom" = "自訂比例…";
-"selection.preset.custom.lock" = "鎖定目前比例";
-"selection.field.width" = "寬";
-"selection.field.height" = "高";
 "overlay.hint.select" = "拖曳選取範圍・Esc 取消";
 
 /* Output confirmation */

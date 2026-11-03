@@ -130,3 +130,11 @@
 "cards.accessibility.screenshotEditing" = "Screenshot preview (editing)";
 "cards.accessibility.recording" = "Recording preview";
 "cards.accessibility.recordingEditing" = "Recording preview (editing)";
+
+/* Selection presets in the region overlay (F-017) */
+"selection.preset.ratios" = "Aspect ratios";
+"selection.preset.sizes" = "Fixed size";
+"selection.preset.custom" = "Custom ratio…";
+"selection.preset.custom.lock" = "Keep this proportion";
+"selection.field.width" = "W";
+"selection.field.height" = "H";
