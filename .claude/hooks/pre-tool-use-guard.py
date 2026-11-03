@@ -30,6 +30,7 @@ Exit codes:
 from __future__ import annotations
 
 import json
+import os
 import re
 import sys
 
@@ -296,15 +297,20 @@ _GIT_BRANCH_CUT_RE = re.compile(
 )
 
 
-def check_git_commit_on_master(command: str) -> tuple[str, str] | None:
-    """Block `git commit` when the target repo's current branch is master/main."""
+def check_git_commit_on_master(command: str, cwd: str | None = None) -> tuple[str, str] | None:
+    """Block `git commit` when the target repo's current branch is master/main.
+
+    The target is `git -C <path>` if given (relative to `cwd`), else the payload's
+    `cwd`: a subagent in its own git worktree commits there, not in the main
+    checkout, so asking REPO_ROOT misreports the main checkout's branch.
+    """
     if not _GIT_COMMIT_RE.search(command):
         return None
     target_path = None
     m = _GIT_C_PATH_RE.search(command)
     if m:
-        target_path = m.group(1)
-    branch = current_branch(cwd=target_path) if target_path else current_branch()
+        target_path = os.path.join(cwd, m.group(1)) if cwd else m.group(1)
+    branch = current_branch(cwd=target_path or cwd)
     if branch and is_protected_branch(branch):
         location = f" (target: {target_path})" if target_path else ""
         return (
@@ -352,7 +358,7 @@ def main() -> int:
             return 2
 
     # 2) dynamic: git commit on master/main
-    hit = check_git_commit_on_master(scannable)
+    hit = check_git_commit_on_master(scannable, cwd=payload.get("cwd") or None)
     if hit:
         code, reason = hit
         log_event(
