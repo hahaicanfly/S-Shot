@@ -1,11 +1,11 @@
 # S-Shot — 技術百科
 
-> AI agent 技術百科(`TECHNICAL-REFERENCE.md` 的繁體中文對照版,結構相同,兩檔同步更新)。架構大改後同步更新。最後更新:2026-10-29(F-014 / Spec v1.5)。
+> AI agent 技術百科(`TECHNICAL-REFERENCE.md` 的繁體中文對照版,結構相同,兩檔同步更新)。架構大改後同步更新。最後更新:2026-11-03(F-015 / F-017 / F-020 / Spec v1.6)。
 
 ## 1. 專案概覽
 **核心使命**: macOS 選單列截圖與錄影 App —— 區域(可跨螢幕)/全螢幕/視窗截圖、延時截圖、標註(畫筆、箭頭、矩形、橢圓、螢光筆、編號、文字、馬賽克/模糊)、OCR,完成後依設定複製到剪貼簿及/或存檔;區域/全螢幕錄影(MP4,可暫停)並可轉 GIF;介面支援繁體中文 / English 與淺色 / 深色。最低 macOS 15。
-**規格**: `docs/specs/SPEC-sshot.md` v1.5(FR-/NFR- 編號為測試追溯依據)。
-**目前版本**: 1.0.0 bundle 版本(功能對應 Spec v1.5;ExecPlan F-006 → F-007 → F-008 → F-010 → F-011 → F-012 → F-013 → F-014;bundle 版本尚未隨 F-010~F-014 調整)
+**規格**: `docs/specs/SPEC-sshot.md` v1.6(FR-/NFR- 編號為測試追溯依據)。
+**目前版本**: 1.0.0 bundle 版本(功能對應 Spec v1.6;ExecPlan F-006 → F-007 → F-008 → F-010 → F-011 → F-012 → F-013 → F-014 → F-015 / F-017 / F-020;bundle 版本尚未隨 F-010~F-014 調整)
 
 ## 2. 技術棧
 | 層次 | 技術 | 備註 |
@@ -39,6 +39,9 @@ SShotCore  <──  SShotRecordCore  <──  SShotRecord  <──  SShotApp
 |------|------|
 | `GeometryAndNaming.swift` | 選取矩形、點→像素、裁切、像素尺寸、視窗所屬螢幕;檔名與 (n) 衝突 |
 | `Selection.swift` | `DisplayInfo` / `WindowInfo`(全域座標:左上原點、points);`SelectionStateMachine`(覆蓋層拖曳/Esc/視窗 hover/尺寸標示;F-010 調整狀態:`SelectionHandle`、`hitTest`、移動/縮放並限制在螢幕聯集、`confirm`、提示文字、座標標籤);`PixelColor`(像素 → sRGB HEX);`RegionComposer`(跨螢幕合成,混合縮放取最高) |
+| `SelectionPresets.swift` | F-017(FR-61):`SelectionPreset`(自由 / 比例 / 固定解析度,`Codable`)、內建清單、自訂比例解析(`W:H`,以最大公因數化簡)、`sanitized` |
+| `SelectionFit.swift` | F-017:比例鎖定與固定尺寸的幾何,結果一律落在輸出像素格線上(NFR-4)。縮放先由矩形涵蓋的顯示器決定、再取整,縮放只增不減(DEC-7);固定像素尺寸以「自洽候選」挑選(縮放 s 下的矩形所涵蓋顯示器最高縮放須等於 s),移動最少者優先 |
+| `EdgeSnap.swift` | F-017(FR-63):`EdgeIndex`(凍結畫面的邊緣強度索引:兩個 `UInt8` 陣列,以 64 列為單位轉 RGBA、列區塊之間檢查取消;5K 約 29 MB、release 約 30 ms);`EdgeSnapper`(把各螢幕索引對到全域座標,半徑 6 pt)。`SelectionStateMachine.attachEdgeIndexes` 收到後才吸附,`bypassSnap`(Option)暫停;`SelectionFeatures`(`.presets`、`.edgeSnap`)預設為空,螢幕錄影的選取不啟用 |
 | `Settings.swift` | `Settings`(格式、資料夾、快捷鍵、完成後動作、跳過標註、視窗陰影、標註偏好;F-014 起 `appearance`、`showsSystemShortcutWarnings`);舊版 JSON 相容解碼(缺欄位取預設);衝突快捷鍵偵測(`HotkeyConflicts.warning` 依開關決定是否回傳系統衝突提示);`AppAppearance`(跟隨系統/淺色/深色)、`AppLanguage`(跟隨系統/zh-Hant/en ↔ App 自己的 `AppleLanguages`) |
 | `L10n.swift` | F-014:`L10n.tr(key, args…)` 從本 target 的 `Bundle.module` 取字;`L10n.plural(key, count)` 依 `<key>.one` / `<key>.other` 成對 key 選字(`%ld` 為數量);`L10n.bundle(language:)` 供測試直接查某語言的表 |
 | `HotkeyRegistry.swift` | 快捷鍵註冊簿記、失敗回報、suspend/resume;`HotkeyBackend` 協定 |
@@ -97,7 +100,7 @@ SShotCore  <──  SShotRecordCore  <──  SShotRecord  <──  SShotApp
 | 檔案 | 內容 |
 |------|------|
 | `SCKEngine.swift` | `CaptureEngine` 實作:區域模式先凍結所有螢幕再顯示覆蓋層;全螢幕/視窗擷取(排除 `CaptureExclusions` 的視窗,即卡片面板);`SystemClipboard` |
-| `Overlay.swift` | 每個螢幕一個覆蓋視窗,事件以全域座標送入 `SelectionStateMachine`;凍結畫面、尺寸標示、放大鏡 + 座標/色碼、調整把手與游標、`HintBar`(提示 + 「截取」鈕,跟隨游標所在螢幕) |
+| `Overlay.swift` | 每個螢幕一個覆蓋視窗,事件以全域座標送入 `SelectionStateMachine`;凍結畫面、尺寸標示、放大鏡 + 座標/色碼、調整把手與游標、`HintBar`(提示 + 「截取」鈕,跟隨游標所在螢幕;F-017:截圖區域模式另有「比例」選單、寬 / 高欄位、「鎖定目前比例」鈕;吸附線;邊緣索引於覆蓋層出現後以背景工作建立) |
 | `HotkeyManager.swift` | `CarbonHotkeyBackend` + 把觸發轉給 AppDelegate |
 | `AnnotationWindow.swift` | 畫布(縮放的 NSScrollView,外框陰影)、分組工具列 + 情境選項列(`SwatchButton`、系統取色器)、底部狀態列(剪貼簿狀態每秒輪詢、縮放)、文字輸入框、OCR 呼叫 |
 | `SettingsWindow.swift` | `SettingsTabsController`(工具列分頁;F-014 起視窗固定大小 = 所有分頁最大 fittingSize、標題「設定」、切換分頁不改大小)+ 四個 SwiftUI 分頁(一般 / 截圖 / 錄影 / 快捷鍵)共用 `@Observable SettingsModel`(只合併自己編輯的欄位存回)、快捷鍵錄製、開機自啟、外觀與語言選擇(`LanguagePreference` 寫 `AppleLanguages`)、系統衝突提示開關 |

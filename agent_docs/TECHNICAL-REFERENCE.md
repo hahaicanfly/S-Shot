@@ -1,11 +1,11 @@
 # S-Shot — Technical Reference
 
-> AI agent 技術百科。架構大改後同步更新。最後更新:2026-10-29(F-014 / Spec v1.5)。
+> AI agent 技術百科。架構大改後同步更新。最後更新:2026-11-03(F-015 / F-017 / F-020 / Spec v1.6)。
 
 ## 1. Project Overview
 **Core mission**: macOS 選單列截圖與錄影 App —— 區域(可跨螢幕)/全螢幕/視窗截圖、延時截圖、標註(畫筆、箭頭、矩形、橢圓、螢光筆、編號、文字、馬賽克/模糊)、OCR,完成後依設定複製到剪貼簿及/或存檔;區域/全螢幕錄影(MP4,可暫停)並可轉 GIF;介面支援繁體中文 / English 與淺色 / 深色。最低 macOS 15。
-**Spec**: `docs/specs/SPEC-sshot.md` v1.5(FR-/NFR- 編號為測試追溯依據)。
-**Current version**: 1.0.0 bundle 版本(功能對應 Spec v1.5;ExecPlan F-006 → F-007 → F-008 → F-010 → F-011 → F-012 → F-013 → F-014;bundle 版本尚未隨 F-010~F-014 調整)
+**Spec**: `docs/specs/SPEC-sshot.md` v1.6(FR-/NFR- 編號為測試追溯依據)。
+**Current version**: 1.0.0 bundle 版本(功能對應 Spec v1.6;ExecPlan F-006 → F-007 → F-008 → F-010 → F-011 → F-012 → F-013 → F-014 → F-015 / F-017 / F-020;bundle 版本尚未隨 F-010~F-014 調整)
 
 ## 2. Tech Stack
 | Layer | Technology | Notes |
