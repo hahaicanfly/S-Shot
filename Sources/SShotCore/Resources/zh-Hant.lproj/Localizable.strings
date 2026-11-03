@@ -39,3 +39,5 @@
 "output.copiedAndSaved" = "已複製並儲存";
 "output.saved" = "已儲存";
 "output.copied" = "已複製到剪貼簿";
+
+"selection.preset.freeform" = "自由";

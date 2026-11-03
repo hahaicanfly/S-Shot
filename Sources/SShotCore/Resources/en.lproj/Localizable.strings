@@ -40,3 +40,5 @@
 "output.copiedAndSaved" = "Copied and saved";
 "output.saved" = "Saved";
 "output.copied" = "Copied to clipboard";
+
+"selection.preset.freeform" = "Freeform";
