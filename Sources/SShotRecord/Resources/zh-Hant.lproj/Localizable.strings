@@ -23,3 +23,4 @@
 "error.recording.timedOut" = "錄影沒有回應";
 "error.recording.notRecording" = "目前沒有在錄影";
 "error.save.nameTaken" = "找不到可用的檔名";
+"error.trim.cannotExport" = "無法匯出剪輯後的錄影";
