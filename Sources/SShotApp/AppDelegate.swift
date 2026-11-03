@@ -48,6 +48,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         cards.onSaveAll = { [weak self] in self?.saveAllCards() }
         cards.onDiscardAll = { [weak self] in self?.discardAllCards() }
         setUpRecording()
+        RecordingController.cleanStaleTempFiles(saveDirectory: store.load().saveDirectory)
     }
 
     private func buildMenu() -> NSMenu {

@@ -305,6 +305,15 @@ final class RecordingController {
     /// The caller refreshes the stack.
     func discard(_ id: Int) { remove(id) }
 
+    /// Launch cleanup (FR-67): removes recording temp files a crash left behind, in the system temp directory
+    /// and the save folder (hidden `.partial` staging files only). Runs in the background.
+    nonisolated static func cleanStaleTempFiles(saveDirectory: URL) {
+        let targets: [(directory: URL, kind: TempDirectoryKind)] = [
+            (FileManager.default.temporaryDirectory, .appTemp), (saveDirectory, .saveFolder),
+        ]
+        Task.detached(priority: .utility) { RecordingTempCleaner.run(scanning: targets) }
+    }
+
     /// Unsaved recordings are temporary files; quitting removes them.
     func removeTemporaryFiles() {
         for item in queue.items { try? FileManager.default.removeItem(at: item.fileURL) }
