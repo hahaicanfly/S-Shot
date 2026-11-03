@@ -42,7 +42,7 @@ public enum AnnotationTool: String, Codable, CaseIterable, Sendable {
 }
 
 /// How a redaction hides what is underneath (FR-18).
-public enum RedactEffect: String, Codable, CaseIterable, Sendable { case mosaic, blur }
+public enum RedactEffect: String, Codable, CaseIterable, Sendable { case mosaic, blur, solid }
 
 /// Text annotation sizes in points (FR-17).
 public enum TextSize: String, Codable, CaseIterable, Sendable {
@@ -241,12 +241,21 @@ public enum Redaction {
     /// Needs a bitmap context (it reads back the pixels). Contexts that cannot be read back,
     /// such as a live view, get a dashed outline as a placeholder instead.
     static func apply(_ effect: RedactEffect, to rect: CGRect, in ctx: CGContext, scale: CGFloat) {
+        if effect == .solid { // FR-56: opaque black, needs no read-back
+            ctx.saveGState()
+            ctx.setBlendMode(.normal)
+            ctx.setFillColor(CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 1))
+            ctx.fill(rect.integral)
+            ctx.restoreGState()
+            return
+        }
         guard let source = ctx.makeImage() else { return outline(rect, in: ctx, scale: scale) }
         let area = rect.integral.intersection(CGRect(x: 0, y: 0, width: source.width, height: source.height))
         guard !area.isEmpty, let crop = source.cropping(to: area) else { return }
         let hidden: CGImage? = switch effect {
         case .mosaic: pixelate(crop, block: mosaicBlock(scale: scale))
         case .blur: blur(crop, sigma: blurSigma(scale: scale))
+        case .solid: nil
         }
         guard let hidden else { return }
         // User space is flipped (top-left origin); flip locally so the image is drawn upright.

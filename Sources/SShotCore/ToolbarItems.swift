@@ -78,6 +78,7 @@ public enum AnnotatorToolbar {
     public static let redactEffects: [(effect: RedactEffect, item: ToolbarItem)] = [
         (.mosaic, ToolbarItem(symbolName: "square.grid.3x3.fill", zh: "馬賽克", en: "Mosaic")), // distinct from the redact tool
         (.blur, ToolbarItem(symbolName: "drop.halffull", zh: "模糊", en: "Blur")),
+        (.solid, ToolbarItem(symbolName: "rectangle.fill", zh: "純色", en: "Solid")),
     ]
 
     /// Spoken names of the icon-only popups themselves (their items carry their own names).
