@@ -44,12 +44,16 @@ SShotCore  <──  SShotRecordCore  <──  SShotRecord  <──  SShotApp
 | `HotkeyRegistry.swift` | 快捷鍵註冊簿記、失敗回報、suspend/resume;`HotkeyBackend` 協定 |
 | `Coordinator.swift` | `CaptureEngine`(select → capture)、`Countdown`、`CaptureCoordinator`、`OutputSession`(重試只補做失敗步驟)、`ScreenshotSaver`;`PreviewClipboard`(標註中即時同步剪貼簿,`status`/`refreshStatus` 依 `Clipboard.ownsContents` 判斷是否被取代;F-011 起 `release()` 不清除);`CaptureCoordinator.copy`(截圖即複製)/ `save`(卡片 Save,一律存檔,可帶標註) |
 | `CaptureCards.swift` | F-011:`CaptureQueue`(待處理截圖,新到舊、id 不重用、編輯中狀態、截圖時間)、`CardStackLayout`(卡片尺寸、縮圖框、收合/展開版面、面板位置、懸停延遲)、`ImageThumbnail`、`QuitPrompt`;F-012:`PendingCapture.infoText`、`CaptureQueue.batchIDs`(略過編輯中)、`BatchBar`(標題列按鈕文字/停用)、`DiscardConfirmation`(3 秒二次確認)、`BatchSaveSummary`(全部儲存 HUD 內容)、展開版面含 28pt 標題列與每張 18pt 資訊列 |
-| `Annotation.swift` | 標註模型與 payload、快照式撤銷/重做(add/replace/remove)、`AnnotationRenderer`、`Redaction`(馬賽克/模糊)、`TextDrawing`、`ImageEncoder` |
+| `Annotation.swift` | 標註模型與 payload、快照式撤銷/重做(add/replace/remove)、`AnnotationRenderer`、`Redaction`(馬賽克/模糊/純色,F-015)、`SpotlightLayer`(F-015:所有聚光燈合成一層暗化遮罩,以 transparency layer + `.clear` 取聯集)、`TextDrawing`、`ImageEncoder` |
 | `Annotator.swift` | `AnnotatorKeymap`、`Zoom`、`DrawingSession`(畫布手勢 → 標註 / 文字放置 / OCR 框選;FR-29 選取、移動、縮放、刪除、改樣式、文字重編;FR-30 橡皮擦路徑取樣) |
 | `AnnotationEditing.swift` | `AnnotationGeometry`(FR-29):命中測試、選取框、控制點、位移、縮放、`StyleChange` 套用 |
 | `ToolbarItems.swift` | `AnnotatorToolbar`(FR-31):工具列順序、SF Symbol、中英名稱、快捷鍵(工具鍵取自 `AnnotatorKeymap.key(for:)`);`ToolbarLanguage` 保留 zh/en 成對文字(不進語系檔,DEC-7),F-014 起語言依 `Bundle.module.preferredLocalizations`(與實際取字語言一致);F-010 `toolGroups` 分組、`OptionBar`(情境選項列的標籤/選項/提示,含 OCR 模式) |
 | `StatusPresentation.swift` | F-010 呈現模型:`AnnotatorStatus`(標題)、`ClipboardStatus`、`HUDKind`/`HUDContent`、`Hotkey.displayString`/`menuKeyEquivalent`、`CaptureMenu`(選單項目、延時秒數) |
-| `TextRecognition.swift` | `TextRecognizer` 協定、`VisionTextRecognizer`、`OCRText`(區域、閱讀順序、合併) |
+| `TextRecognition.swift` | `TextRecognizer` 協定、`VisionTextRecognizer`、`OCRText`(區域、閱讀順序、合併) |；F-015:`OCRLanguages`(系統語言在前、英文最後)、`FallbackTextRecognizer`(accurate → fast,各 10 秒逾時,不等待不合作的辨識)、`OCRError.timedOut`
+| `BarcodeScanning.swift` | F-015:`BarcodeScanner` 協定、`VisionBarcodeScanner`(只偵測 QR,本機);`QRPayload`(只有 `http` / `https` 且有 host 才是 `.link`,其餘僅能複製;閱讀順序、顯示截斷、`openableLink`) |
+| `ImageOperations.swift` | F-015:`ImageOperation`(目前只有 `invert`)與 `ImageOperations.apply`(CIColorInvert,關閉色彩管理);操作存在 `AnnotationDocument` 快照內,與標註共用撤銷時間軸;輸出路徑(`OutputSession`、`PreviewClipboard`、`Coordinator.save`)皆帶 `imageOperations` |
+| `PinGeometry.swift` | F-015:釘選視窗初始大小(原點數大小、超過螢幕 80% 縮小)、縮放範圍 10% ~ 800%、以錨點縮放的 frame、捏合 / 滾輪 / 步進係數 |
+| `CaptureSoundPolicy.swift` | F-015:`CaptureEvent` 與 `shouldPlay`(只有截圖成功會播放);`Settings.playsCaptureSound` 預設關閉 |
 | `PermissionWatcher.swift` | 授權輪詢(可注入時鐘) |
 | `RecentCaptures.swift` | 最近 5 筆截圖與儲存 |
 
@@ -93,6 +97,9 @@ SShotCore  <──  SShotRecordCore  <──  SShotRecord  <──  SShotApp
 | `RecordingFlow.swift` | F-013:`RecordingController`(⌥⇧5 / 選單 開始、暫停、繼續、結束;序列化佇列;結束時接合片段;失敗時各片段保留為小卡) |
 | `L10n.swift` | 本 target 的取字 |
 | `CardStack.swift` | F-011:`CardStackController`(非啟用浮動面板、收合堆疊/展開捲動列、懸停延遲)、`CardView`(縮圖、Edit/Save/✕、編輯中;F-012 展開時資訊列)、`CaptureExclusions`;F-012:`BatchHeaderView`(固定在捲動列上方,不隨列表捲動)與二次確認計時 |
+| `PinWindow.swift` | F-015:`PinWindowController`(App 持有的無邊框 `.floating` NSPanel,跨桌面 / 全螢幕輔助;捏合、⌥/⌘+滾輪、⌘+ ⌘- ⌘0、右鍵複製 / 儲存 / 關閉、Esc / 雙擊關閉);入口為卡片圖釘與標註視窗工具列 |
+| `QRResultPanel.swift` | F-015:QR 結果視窗(複製、複製辨識文字、開啟連結…);開啟前再確認,全 App 唯一的外部網址開啟點(權限設定連結除外) |
+| `CaptureSound.swift` | F-015:專用序列佇列上的預熱 `AVAudioPlayer`(不用 `NSSound`);音檔 `capture-shutter.wav` 由 `scripts/gen-capture-sound.py` 合成 |
 | `HUD.swift` | 非啟用浮動提示(`HUDContent`:圖示、存檔縮圖、淡入淡出) |
 | `Theme.swift` | 間距 4/8/12/16、面板圓角、品牌藍(僅用於 S-Shot 自繪的選取框/把手);控制項跟隨系統強調色 |
 | `AppDelegate.swift` | F-011 佇列流程(截圖 → 佇列 + 複製 + 卡片;每張卡片各自的標註視窗;Edit/Save/✕;F-012 全部儲存/全部捨棄;結束確認與全部儲存;`addRecent` 共用;F-013 錄影接線、截圖與錄影混合卡片;F-014 啟動時套用外觀、`relaunch()`)、選單列(SF Symbol、快捷鍵顯示)、延時選單(頂部秒數選擇)與倒數、權限流程與一鍵重開、最近截圖選單、輸出流程 |

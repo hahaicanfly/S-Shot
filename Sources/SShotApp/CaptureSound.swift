@@ -1,7 +1,7 @@
 import AVFoundation
 import SShotCore
 
-/// The shutter sound (FR-60). Everything audio happens on one background queue: NSSound can freeze the app
+/// The shutter sound (FR-60). Everything audio happens on one background queue: the AppKit convenience sound class can freeze the app
 /// when the output device is slow to wake (Bluetooth, HDMI), so the main thread never touches the player.
 final class CaptureSound: @unchecked Sendable {
     private let queue = DispatchQueue(label: "app.sshot.capture-sound", qos: .userInitiated)
