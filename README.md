@@ -11,7 +11,7 @@ This repository applies the template to **S-Shot**, a macOS menu-bar screenshot 
 
 - **Screenshots**: region (can span displays), full screen, window; delayed capture (3 / 5 / 10 s); every capture becomes a preview card in the bottom-right corner, with batch save / discard.
 - **Annotation**: pen, arrow, rectangle, ellipse, highlighter, numbered markers, text, mask (mosaic / blur), eraser, text recognition (OCR, on-device).
-- **Screen recording**: region or full screen to MP4 (no audio), pause / resume with an on-screen control bar that is not recorded, and convert to GIF (10 / 20 / 50 fps) from the recording editor.
+- **Screen recording**: region or full screen to MP4 (no audio), pause / resume with an on-screen control bar that is not recorded, trim the start and end, and convert to GIF (10 / 20 / 50 fps) or MP4 from the recording editor.
 - **Settings**: a fixed-size window with General / Capture / Recording / Shortcuts tabs; appearance (System / Light / Dark, applied immediately); language (System / 繁體中文 / English, applied after a restart); a switch for macOS shortcut-conflict warnings.
 - **System requirements**: macOS 15 or later, Screen Recording permission on first use. Build with `swift build` / `scripts/build-app.sh` (Swift Package Manager; Command Line Tools are enough).
 
