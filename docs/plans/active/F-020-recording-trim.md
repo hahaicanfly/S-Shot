@@ -60,7 +60,7 @@ Scope Baseline v1 附帶的 Spec 變更:SPEC §5 Non-Goals「影片剪輯與在�
 
 ## 4. Step-by-step Plan
 1. [x] 使用者核准本 ExecPlan(含 DEC-1~7 裁決);更新 `state/feature-list.json` 新增 F-020;確認 baseline `swift build && swift test` 全綠並記錄測試數量
-2. [ ] Spec 與基準:SPEC §5 Non-Goal 改為只剩「在影片上標註」、§3.6 新增 FR-64~68、FR-41 / FR-46 小幅修訂、§6 測試策略補行(不動標頭版本行);完成 §2 三項技術探測(scratch 小專案,結果寫入 §6)→ commit `docs(spec): add recording trim FR-64 to FR-68`
+2. [x] Spec 與基準:SPEC §5 Non-Goal 改為只剩「在影片上標註」、§3.6 新增 FR-64~68、FR-41 / FR-46 小幅修訂、§6 測試策略補行(不動標頭版本行);完成 §2 三項技術探測(scratch 小專案,結果寫入 §6)→ commit `docs(spec): add recording trim FR-64 to FR-68`
 3. [ ] TDD `SShotRecordCore`:`TrimRange`(起點 / 終點 / 片長;夾取到 0…片長、最短長度、起點不得超過終點減最短長度、NaN / 無限大 / 片長過短的退回整段、小數秒吸附到 1/600 秒格線、`isFull` 判斷);測試涵蓋三個 macshot 陷阱(小數秒、貼近 0、超過片尾)→ `Sources/SShotRecordCore/TrimRange.swift`、`Tests/SShotRecordCoreTests/TrimRangeTests.swift` → commit
 4. [ ] TDD `SShotRecordCore` GIF 時間表:`GIFSchedule.frameTimes(range:rate:)`(範圍長度內的取樣時間加上起點偏移,整數百分之一秒避免漂移,總格數與未剪輯時的公式一致);`GIFDelayMerger`(輸入每個取樣點「是否與前一格相同」,輸出實際要寫的影格與其累計延遲百分之一秒;性質測試:延遲總和恆等於格數 × rate.centiseconds,延遲不超過 GIF 上限 65535 cs)→ `GIFTiming.swift`(擴充)、`Sources/SShotRecordCore/GIFDelayMerger.swift`、`Tests/SShotRecordCoreTests/GIFTimingTests.swift`(新增案例,既有案例不改)、`GIFDelayMergerTests.swift` → commit
 5. [ ] TDD `SShotRecordCore` 啟動清理選檔:`StaleTempSelector.select(entries:kind:now:minAge:)`,輸入 (名稱, 是否一般檔案, 是否符號連結, 修改時間) 與目錄種類 `kind`:`.appTemp`(系統暫存目錄)只接受 `S-Shot-<UUID>.(mp4|gif)`;`.saveFolder`(僅 DEC-4 選 B 時掃描)只接受 `.S-Shot-<UUID>.partial`。只回傳符合該種類命名、一般檔案、非符號連結、且超過保留時間(DEC-7)的名稱;測試涵蓋:未知檔名、資料夾、符號連結、剛好等於保留時間、UUID 格式不符、大小寫、含空白與中文檔名一律不選 → `Sources/SShotRecordCore/StaleTempSelector.swift`、`Tests/SShotRecordCoreTests/StaleTempSelectorTests.swift` → commit
@@ -126,6 +126,7 @@ no-unrequested-deps: sh -c 'git diff master -- Package.swift | grep -c "^[+-].*\
 - DEC-7 啟動清理的保留時間?選項:A) 1 小時;B) 24 小時;C) 啟動就刪全部符合命名者。建議 A:本次啟動前不會有自己的錄影在進行,但可能有另一個 S-Shot 實例或剛結束的匯出;1 小時足以避開並讓當機殘留在下次啟動清掉。
 - 2026-11-03: plan-reviewer conditional pass, fixes applied (ClipFixtures finding was a reviewer error).
 - 2026-11-03: human approved, recommended DECs: DEC-1 A、DEC-2 A、DEC-3 A+B、DEC-4 B、DEC-5 B(除非探測顯示 passthrough 乾淨)、DEC-6 0.2 秒、DEC-7 1 小時。
+- 探測結果(2026-11-03,scratch 小專案,合成 64x64 H.264 3 秒 30 fps、關鍵影格間隔 90、每秒換一個灰階):(1) `CGImageDestination` 宣告 count=10 實際只加 5 格,Finalize 成功且檔內正好 5 格,所以影格合併不需要兩段式(Q2 解除),count 傳上限即可;(2) passthrough 剪輯 1.5 秒起(非關鍵影格):長度 1.0、首格灰階 130(原 120,編碼誤差),在 AVFoundation 內看起來乾淨,但仰賴 edit list,其他播放器未驗證,依 DEC-5 保守選擇仍重新編碼;(3) `AVAssetReader.timeRange` 起點 1.5 / 1.52:第一個樣本 pts 等於起點(1.52 時回傳的是當下顯示的影格並把 pts 夾到起點),影格數相同,所以不需要後備方案;步驟 7 另加 VFR 測試(起點落在長時間靜止的影格中間)確認,失敗才改用後備。
 - 計畫內已定案(不需裁決):新 FR 編號 FR-64~68;GIF 影格時間表沿用整數百分之一秒;剪輯點內部以 1/600 秒格線表示;預覽範圍播放只影響視窗,不改片段檔案。
 
 ## 8. Open Questions
