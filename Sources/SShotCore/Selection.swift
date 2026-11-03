@@ -100,6 +100,14 @@ public struct SelectionStateMachine: Sendable {
     /// True once a region has been drawn and not yet confirmed.
     public private(set) var isAdjusting = false
     private var gesture: Gesture?
+    private var snapper: EdgeSnapper?
+    /// True while the user holds Option: no snapping (FR-63). Changing it re-applies the current drag.
+    public var bypassSnap = false {
+        didSet { if oldValue != bypassSnap, gesture != nil, let p = pointer { mouseDragged(to: p) } }
+    }
+    /// Global x / y the active edge snapped to, for the overlay's guide lines; nil when not snapped.
+    public private(set) var snapGuideX: CGFloat?
+    public private(set) var snapGuideY: CGFloat?
     /// The adjustable region before the current gesture, restored when the gesture yields nothing usable.
     private var previous: CGRect?
     private static let escapeKeyCode: UInt16 = 53
@@ -129,6 +137,33 @@ public struct SelectionStateMachine: Sendable {
             dragRect = SelectionFit.refit(r, aspect: aspect, bounds: screenBounds, displays: displays)
         }
     }
+
+    /// Gives the machine the frozen images' edge indexes (built off the main thread); snapping starts now.
+    public mutating func attachEdgeIndexes(_ indexes: [UInt32: EdgeIndex]) {
+        guard features.contains(.edgeSnap), mode == .region else { return }
+        let s = EdgeSnapper(displays: displays, indexes: indexes)
+        snapper = s.isEmpty ? nil : s
+    }
+
+    public var isSnappingAvailable: Bool { snapper != nil }
+
+    private var activeSnapper: EdgeSnapper? { bypassSnap || !features.contains(.edgeSnap) ? nil : snapper }
+
+    /// `p` with the axes in `axes` moved onto a nearby edge. `spanX` / `spanY` are the stretches the
+    /// selection covers on each axis, so only edges running along that side count.
+    private mutating func snapped(_ p: CGPoint, movesX: Bool, movesY: Bool, spanX: ClosedRange<CGFloat>,
+                                  spanY: ClosedRange<CGFloat>) -> CGPoint {
+        guard let sn = activeSnapper else { return p }
+        var q = p
+        if movesX, let x = sn.snapX(p.x, spanY: spanY) { q.x = x; snapGuideX = x }
+        if movesY {
+            let sx = movesX ? min(spanX.lowerBound, q.x)...max(spanX.upperBound, q.x) : spanX
+            if let y = sn.snapY(p.y, spanX: sx) { q.y = y; snapGuideY = y }
+        }
+        return q
+    }
+
+    private static func range(_ a: CGFloat, _ b: CGFloat) -> ClosedRange<CGFloat> { min(a, b)...max(a, b) }
 
     /// Output size of the region in whole pixels (what `RegionComposer` produces), nil without a region.
     public var pixelSize: (width: Int, height: Int)? {
@@ -222,17 +257,30 @@ public struct SelectionStateMachine: Sendable {
     public mutating func mouseDragged(to p: CGPoint) {
         pointer = p
         guard mode == .region, let gesture else { return }
+        snapGuideX = nil; snapGuideY = nil
         switch gesture {
         case .draw(let anchor):
             if let fixed = placedFixedRect(around: p) {
                 dragRect = fixed // a fixed size follows the pointer; the anchor does not matter
-            } else if let aspect = lockedAspect {
-                dragRect = SelectionFit.ratioRect(anchor: anchor, toward: p, aspect: aspect, bounds: screenBounds, displays: displays)
             } else {
-                dragRect = SelectionGeometry.normalizedRect(from: anchor, to: p)
+                let q = snapped(p, movesX: true, movesY: true, spanX: Self.range(anchor.x, p.x), spanY: Self.range(anchor.y, p.y))
+                if let aspect = lockedAspect {
+                    dragRect = SelectionFit.ratioRect(anchor: anchor, toward: q, aspect: aspect, bounds: screenBounds, displays: displays)
+                } else {
+                    dragRect = SelectionGeometry.normalizedRect(from: anchor, to: q)
+                }
             }
         case .resize(let h, let from, let start):
-            let d = CGPoint(x: p.x - start.x, y: p.y - start.y)
+            var d = CGPoint(x: p.x - start.x, y: p.y - start.y)
+            if activeSnapper != nil {
+                let grip = h.point(in: from)
+                let movesX = h != .top && h != .bottom, movesY = h != .left && h != .right
+                let opposite = h.opposite.point(in: from)
+                let q = snapped(CGPoint(x: grip.x + d.x, y: grip.y + d.y), movesX: movesX, movesY: movesY,
+                                spanX: h.isCorner || h.isHorizontalEdge ? Self.range(opposite.x, grip.x) : from.minX...from.maxX,
+                                spanY: h.isCorner || !h.isHorizontalEdge ? Self.range(opposite.y, grip.y) : from.minY...from.maxY)
+                d = CGPoint(x: movesX ? q.x - grip.x : d.x, y: movesY ? q.y - grip.y : d.y)
+            }
             if let aspect = lockedAspect {
                 if h.isCorner {
                     let anchor = h.opposite.point(in: from)
@@ -246,9 +294,25 @@ public struct SelectionStateMachine: Sendable {
                 dragRect = Self.resized(from, handle: h, by: d).intersection(screenBounds)
             }
         case .move(let from, let start):
-            let moved = Self.kept(from.offsetBy(dx: p.x - start.x, dy: p.y - start.y), in: screenBounds)
+            var shift = CGPoint(x: p.x - start.x, y: p.y - start.y)
+            if let sn = activeSnapper {
+                shift = movedShift(from, by: shift, with: sn)
+            }
+            let moved = Self.kept(from.offsetBy(dx: shift.x, dy: shift.y), in: screenBounds)
             dragRect = preset.isFreeform ? moved : SelectionFit.movedAligned(moved, bounds: screenBounds, displays: displays)
         }
+    }
+
+    /// Moves the whole rectangle so the nearest of its left / right and top / bottom edges lands on an edge.
+    private mutating func movedShift(_ from: CGRect, by shift: CGPoint, with sn: EdgeSnapper) -> CGPoint {
+        let r = from.offsetBy(dx: shift.x, dy: shift.y)
+        var out = shift
+        let spanY = r.minY...r.maxY, spanX = r.minX...r.maxX
+        let xs = [r.minX, r.maxX].compactMap { x in sn.snapX(x, spanY: spanY).map { (adjust: $0 - x, edge: $0) } }
+        if let best = xs.min(by: { abs($0.adjust) < abs($1.adjust) }) { out.x += best.adjust; snapGuideX = best.edge }
+        let ys = [r.minY, r.maxY].compactMap { y in sn.snapY(y, spanX: spanX).map { (adjust: $0 - y, edge: $0) } }
+        if let best = ys.min(by: { abs($0.adjust) < abs($1.adjust) }) { out.y += best.adjust; snapGuideY = best.edge }
+        return out
     }
 
     /// nil when no drag was in progress (e.g. the mouse went down before the overlay appeared),
@@ -257,6 +321,7 @@ public struct SelectionStateMachine: Sendable {
         guard mode == .region, let gesture else { return nil }
         mouseDragged(to: p)
         self.gesture = nil
+        snapGuideX = nil; snapGuideY = nil
         let valid = dragRect.map(SelectionGeometry.isValid) ?? false
         switch gesture {
         case .draw:

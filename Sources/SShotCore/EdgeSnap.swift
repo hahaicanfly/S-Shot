@@ -130,3 +130,45 @@ public final class EdgeIndex: @unchecked Sendable {
         return bestBoundary
     }
 }
+
+/// Maps the per-display indexes to global point coordinates (F-017, FR-63).
+public struct EdgeSnapper: Sendable {
+    /// How far (in points) an edge reaches for a boundary.
+    public static let radiusPoints: CGFloat = 6
+    private let items: [(display: DisplayInfo, index: EdgeIndex)]
+
+    public init(displays: [DisplayInfo], indexes: [UInt32: EdgeIndex]) {
+        items = displays.compactMap { d in indexes[d.id].map { (d, $0) } }
+    }
+
+    public var isEmpty: Bool { items.isEmpty }
+
+    private func item(x: CGFloat, y: CGFloat) -> (display: DisplayInfo, index: EdgeIndex)? {
+        items.first { $0.display.bounds.minX <= x && x <= $0.display.bounds.maxX
+            && $0.display.bounds.minY <= y && y <= $0.display.bounds.maxY }
+    }
+
+    /// The global x of the strongest vertical edge near `x` along `spanY` (global points), or nil.
+    public func snapX(_ x: CGFloat, spanY: ClosedRange<CGFloat>) -> CGFloat? {
+        guard let (d, index) = item(x: x, y: (spanY.lowerBound + spanY.upperBound) / 2) else { return nil }
+        let s = d.scale
+        let y0 = Int(((spanY.lowerBound - d.bounds.minY) * s).rounded(.down))
+        let y1 = Int(((spanY.upperBound - d.bounds.minY) * s).rounded(.up))
+        guard y1 > y0,
+              let b = index.snapColumn(near: Int(((x - d.bounds.minX) * s).rounded()), span: y0..<y1,
+                                       radius: Int((Self.radiusPoints * s).rounded(.up))) else { return nil }
+        return d.bounds.minX + CGFloat(b) / s
+    }
+
+    /// The global y of the strongest horizontal edge near `y` along `spanX`, or nil.
+    public func snapY(_ y: CGFloat, spanX: ClosedRange<CGFloat>) -> CGFloat? {
+        guard let (d, index) = item(x: (spanX.lowerBound + spanX.upperBound) / 2, y: y) else { return nil }
+        let s = d.scale
+        let x0 = Int(((spanX.lowerBound - d.bounds.minX) * s).rounded(.down))
+        let x1 = Int(((spanX.upperBound - d.bounds.minX) * s).rounded(.up))
+        guard x1 > x0,
+              let b = index.snapRow(near: Int(((y - d.bounds.minY) * s).rounded()), span: x0..<x1,
+                                    radius: Int((Self.radiusPoints * s).rounded(.up))) else { return nil }
+        return d.bounds.minY + CGFloat(b) / s
+    }
+}
