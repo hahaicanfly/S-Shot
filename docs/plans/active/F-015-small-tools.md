@@ -2,7 +2,7 @@
 
 | Field | Value |
 |------|-----|
-| Status | planned |
+| Status | in_progress |
 | Owner Agent | tech-lead |
 | Branch | feat/f015-small-tools(從 master daa664e 切出,verify-branch-base PASS) |
 | Created | 2026-11-03 |
@@ -77,7 +77,7 @@ Scope Baseline v1: target user=S-Shot 使用者(截圖後需要標註、辨識�
 - Spec 只以「新增 FR + 測試策略行」修改對應 §3 小節;**不改 Spec 標頭與版本行**(合併時由 lead 統一)。
 
 ## 4. Step-by-step Plan
-1. [ ] 使用者核准本 ExecPlan(含線框與 DEC-1 ~ DEC-6 的回答)→ 跑 `swift build && swift test` 記錄基準測試數;feature-list 新增 F-015
+1. [x] 使用者核准本 ExecPlan(含線框與 DEC-1 ~ DEC-6 的回答)→ 跑 `swift build && swift test` 記錄基準測試數;feature-list 新增 F-015
 2. [ ] FR-59 OCR 逾時與備援(`SShotCore`,先寫測試):
    - `OCRLanguages.order(preferred:supported:)`:把系統語言(`Locale.preferredLanguages`,正規化成 Vision 識別碼,如 `zh-TW`→`zh-Hant`)排在 `en-US` 之前,去重,只留 Vision 支援者,永遠保底含 `zh-Hant` 與 `en-US`;
    - `FallbackTextRecognizer`(包兩個 `TextRecognizer`:主要、備援;`timeout` 預設 10 秒、可注入):主要逾時或丟錯 → 改跑備援(同樣套用逾時);兩者都失敗才丟 `OCRError.timedOut` / 原錯誤;主要成功但回空陣列視為成功(不重試);
@@ -96,9 +96,9 @@ Scope Baseline v1: target user=S-Shot 使用者(截圖後需要標註、辨識�
 5. [ ] FR-56 純色遮蔽(`SShotCore`,先寫測試):`RedactEffect` 新增 `.solid`(`Codable` raw string,舊資料不受影響);`Redaction.apply` 對 `.solid` 以不透明黑色填滿矩形;`AnnotationEdit.redactEffect(.solid)` 作用於選取的遮蔽並產生可撤銷的一步;工具列 `redactEffects` 加第三項(圖示 `rectangle.fill`);`AnnotationWindow` 確認改效果後 `committed` 圖層重繪。
    - 檔案:`Sources/SShotCore/Annotation.swift`、`Sources/SShotCore/AnnotationEditing.swift`(僅在必要時)、`Sources/SShotCore/ToolbarItems.swift`、`Sources/SShotApp/AnnotationWindow.swift`、兩份 `Localizable.strings`(若有 tooltip key)
    - 測試:`testFR56_solidFillsRectOpaque`(像素取樣:框內為純黑、框外不變)、`testFR56_solidIgnoresStyleColor`(DEC 備註:固定黑色)、`testFR56_changingSelectedRedactEffectProducesNewAnnotation`、`testFR56_changeEffectIsUndoable`、`testFR56_oldMosaicBlurDecodeUnchanged`、`testFR56_toolbarListsThreeEffects` → commit
-6. [ ] FR-55 聚光燈核心(`SShotCore`,先寫測試):`AnnotationTool` 新增 `.spotlight`(拖曳矩形,沿用 `.redact` 的矩形手勢、有效性檢查、移動 / 縮放把手、橡皮擦命中);`AnnotationRenderer.draw` 遇到聚光燈時,所有聚光燈矩形合成**一層**暗化遮罩,畫在第一個聚光燈在清單中的位置(其後的標註畫在遮罩之上、之前的被暗化),暗化不透明度 0.55 黑;以 transparency layer + `.clear` 清出聯集(§2 陷阱 1);顏色與線寬對聚光燈不適用(同 `.redact` 規則)。
+6. [ ] FR-55 聚光燈核心(`SShotCore`,先寫測試):`AnnotationTool` 新增 `.spotlight`(拖曳矩形,沿用 `.redact` 的矩形手勢、有效性檢查、移動 / 縮放把手、橡皮擦命中);`AnnotationRenderer.draw` 遇到聚光燈時,所有聚光燈矩形合成**一層**暗化遮罩,畫在第一個聚光燈在清單中的位置(其後的標註畫在遮罩之上、之前的被暗化),暗化不透明度 0.55 黑;以 transparency layer + `.clear` 清出聯集(§2 陷阱 1);顏色與線寬對聚光燈不適用(同 `.redact` 規則)。**必須同步處理的 `.redact` 特例位置**(實作前逐一 grep 確認):`AnnotationEditing.swift` 62(命中)、83(矩形類把手 / 邊界)、103(角把手)、145、147(顏色 / 線寬編輯對 redact 無效);`Annotator.swift` 168(手勢建立)、331(有效性檢查);`ToolbarItems.swift` 131(工具對應的選項列 / 停用狀態)。
    - 檔案:`Sources/SShotCore/Annotation.swift`、`Sources/SShotCore/AnnotationEditing.swift`、`Sources/SShotCore/Annotator.swift`、新增 `Tests/SShotCoreTests/SpotlightTests.swift`
-   - 測試:`testFR55_insideRectKeepsOriginalPixels`、`testFR55_outsideRectIsDimmed`、`testFR55_overlappingRectsStayBright`(重疊區不變暗)、`testFR55_twoSpotlightsDimOnlyOnce`(兩個分離矩形外的像素亮度 = 單一聚光燈的亮度,不是更暗)、`testFR55_exportMatchesCanvasRender`(`AnnotationRenderer.render` 輸出尺寸與取樣)、`testFR55_dragMakesSpotlightAnnotation`、`testFR55_tinyDragIgnored`、`testFR55_hitTestInsideSelectsSpotlight`、`testFR55_undoRemovesSpotlight` → commit
+   - 測試:`testFR55_insideRectKeepsOriginalPixels`、`testFR55_outsideRectIsDimmed`、`testFR55_overlappingRectsStayBright`(重疊區不變暗)、`testFR55_twoSpotlightsDimOnlyOnce`(兩個分離矩形外的像素亮度 = 單一聚光燈的亮度,不是更暗)、`testFR55_exportMatchesCanvasRender`(`AnnotationRenderer.render` 輸出尺寸與取樣)、`testFR55_dragMakesSpotlightAnnotation`、`testFR55_tinyDragIgnored`、`testFR55_hitTestInsideSelectsSpotlight`、`testFR55_undoRemovesSpotlight`、`testFR55_spotlightThenRedactOrdering`(先聚光燈再遮蔽:遮蔽讀到已暗化的內容;先遮蔽再聚光燈:遮蔽區被暗化;兩種順序輸出不同且各自穩定)→ commit
 7. [ ] FR-55 聚光燈 UI:`AnnotatorToolbar.toolGroups` 第四組改為 `[.redact, .spotlight, .eraser]`(DEC-2),圖示 `rays` 或 `light.max`(實作時以 `NSImage(systemSymbolName:)` 確認存在,不存在退回文字);快捷鍵 `S`(`AnnotatorKeymap` 新增,並更新「快捷鍵不得重複」測試);選項列顯示沿用遮蔽的「不適用顏色 / 線寬」狀態。
    - 檔案:`Sources/SShotCore/ToolbarItems.swift`、`Sources/SShotCore/Annotator.swift`(keymap)、`Sources/SShotApp/AnnotationWindow.swift`、`Tests/SShotCoreTests/ToolbarItemsTests.swift`、`Tests/SShotCoreTests/AnnotatorTests.swift`(追加)、兩份 `Localizable.strings`(若有)
    - 測試:`testFR55_toolbarContainsSpotlightWithShortcutS`、`testFR55_shortcutsStillUnique`;手動 #F15-4 ~ #F15-5 → commit
@@ -107,11 +107,11 @@ Scope Baseline v1: target user=S-Shot 使用者(截圖後需要標註、辨識�
    - `AnnotationDocument` 的快照從 `[Annotation]` 改為 `struct Snapshot { annotations; imageOperations }`,新增 `mutating func apply(_ op: ImageOperation)` 與 `imageOperations`,undo / redo 一律還原整個快照 → 標註與底圖操作在同一條時間軸;既有 API(`add`、`replace`、`remove`、`undo`、`redo`、`annotations`、`nextNumber`)簽名與行為不變;
    - `AnnotationRenderer.render(base:annotations:imageOperations:scale:)`:先套用操作再畫標註(`imageOperations` 預設空陣列,既有呼叫端不用改)。
    - 檔案:`Sources/SShotCore/Annotation.swift`、新增 `Sources/SShotCore/ImageOperations.swift`、新增 `Tests/SShotCoreTests/ImageOperationsTests.swift`;既有 `AnnotationToolsTests` 不改
-   - 測試:`testFR57_invertFlipsRGBKeepsAlpha`、`testFR57_invertTwiceRestoresPixels`(逐像素相等)、`testFR57_invertKeepsSize`、`testFR57_undoRevertsInvert`、`testFR57_redoReappliesInvert`、`testFR57_undoOrderInterleavesAnnotationsAndInvert`(加標註 → 反相 → 加標註,三次 undo 順序正確)、`testFR57_newEditClearsRedo`、`testFR57_annotationsNotInverted`(紅色箭頭在反相後仍是紅色)、`testFR57_redactionSeesInvertedBase`、`testFR57_existingDocumentAPIUnchanged`(既有行為回歸)→ commit
-9. [ ] FR-57 反相 UI 與輸出路徑(`SShotApp`):工具列新增「反相」按鈕(位置見 DEC-6,預設撤銷 / 重做之後、OCR 之前;圖示 `circle.lefthalf.filled`);`AnnotationCanvas` 以「原始 `base` + `document.imageOperations`」計算顯示用底圖(快取,操作變動時才重算);OCR 與聚光燈 / 遮蔽預覽都使用顯示用底圖;完成回呼改為回傳「標註 + 影像操作」(例如 `EditResult`),AppDelegate 在 `session.complete` 前以 `ImageOperations.apply` 取得實際輸出影像(`makeOutputSession` 改為在完成時用該影像建立,或新增接受影像的完成路徑——實作時先讀 `Coordinator.makeOutputSession` / `PreviewClipboard` 確認最小改動);`syncPreview`(剪貼簿同步)與編輯中卡片的「儲存」(`saveAll`、`commitAnnotations`)同步使用反相後影像;取消視窗時反相一併丟棄(與標註一致)。
+   - 測試:`testFR57_invertFlipsRGBKeepsAlpha`、`testFR57_invertTwiceRestoresPixels`(逐像素相等)、`testFR57_invertKeepsSize`、`testFR57_invertWithAlphaBelowOne`(alpha < 1 的像素:RGB 反相、alpha 不變、twice 還原,注意預乘)、`testFR57_undoRevertsInvert`、`testFR57_redoReappliesInvert`、`testFR57_undoOrderInterleavesAnnotationsAndInvert`(加標註 → 反相 → 加標註,三次 undo 順序正確)、`testFR57_newEditClearsRedo`、`testFR57_annotationsNotInverted`(紅色箭頭在反相後仍是紅色)、`testFR57_redactionSeesInvertedBase`、`testFR57_existingDocumentAPIUnchanged`(既有行為回歸)→ commit
+9. [ ] FR-57 反相 UI 與輸出路徑(`SShotApp`):工具列新增「反相」按鈕(位置見 DEC-6,預設撤銷 / 重做之後、OCR 之前;圖示 `circle.lefthalf.filled`);`AnnotationCanvas` 以「原始 `base` + `document.imageOperations`」計算顯示用底圖(快取,操作變動時才重算);OCR 與聚光燈 / 遮蔽預覽都使用顯示用底圖;完成回呼改為回傳「標註 + 影像操作」(例如 `EditResult`),AppDelegate 在 `session.complete` 前以 `ImageOperations.apply` 取得實際輸出影像(`makeOutputSession` 改為在完成時用該影像建立,或新增接受影像的完成路徑——實作時先讀 `Coordinator.makeOutputSession` / `PreviewClipboard` 確認最小改動);`syncPreview`(剪貼簿同步)與編輯中卡片的「儲存」(`saveAll`、`commitAnnotations`)同步使用反相後影像;取消視窗時反相一併丟棄(與標註一致)。**去重與捷徑修正**:`OutputSession.complete` 與 `PreviewClipboard.update` 目前以「標註是否相同」判斷是否重複輸出 / 重複寫剪貼簿,必須改為比較 `(annotations, imageOperations)`;`Coordinator.save`(約 152 行)的 `annotations.isEmpty ? captured.image : …` 捷徑改為「標註與影像操作都為空才直接用原圖」,否則只反相未加標註時會存出未反相的原圖。
    - 先 `grep -n "commitAnnotations\|onAnnotationsChange\|makeOutputSession\|makePreviewClipboard" Sources/SShotApp/*.swift` 列出全部呼叫點,逐一改。
-   - 檔案:`Sources/SShotApp/AnnotationWindow.swift`、`Sources/SShotApp/AppDelegate.swift`、`Sources/SShotCore/Coordinator.swift`(必要時)、`Sources/SShotCore/ToolbarItems.swift`、兩份 `Localizable.strings`
-   - 測試:`CoordinatorTests` 追加 `testFR57_outputUsesInvertedImage`(以 fake 檔案系統驗證輸出像素);手動 #F15-6 ~ #F15-8 → commit
+   - 檔案:`Sources/SShotApp/AnnotationWindow.swift`、`Sources/SShotApp/AppDelegate.swift`、`Sources/SShotCore/Coordinator.swift`(必改)、`Sources/SShotCore/ToolbarItems.swift`、兩份 `Localizable.strings`
+   - 測試:`CoordinatorTests` 追加 `testFR57_outputUsesInvertedImage`(以 fake 檔案系統驗證輸出像素)、`testFR57_invertOnlyChangeStillOutputs`(只反相、無標註,完成與儲存仍輸出反相後影像,不被去重或 `isEmpty` 捷徑吞掉)、`testFR57_previewClipboardUpdatesOnInvertOnly`(只反相時剪貼簿預覽更新)、`testFR57_invertTwiceOutputsOriginalAndDedups`;手動 #F15-6 ~ #F15-8 → commit
 10. [ ] FR-54 釘選核心(`SShotCore`,先寫測試):`PinGeometry`:初始尺寸(影像點數大小,放不下所在螢幕可視範圍時等比縮到 ≤ 80%)、縮放範圍(10% ~ 800%,夾限)、以游標 / 視窗中心為錨點縮放後的新 frame(錨點在螢幕上位置不動)、縮放步進(⌘+ / ⌘- 為 ×1.25 / ÷1.25)。
     - 檔案:新增 `Sources/SShotCore/PinGeometry.swift`、`Tests/SShotCoreTests/PinGeometryTests.swift`
     - 測試:`testFR54_initialSizeFitsScreen`、`testFR54_smallImageKeepsNativePointSize`、`testFR54_zoomClampedToRange`、`testFR54_zoomKeepsAnchorFixed`、`testFR54_stepZoomFactors` → commit
@@ -120,12 +120,24 @@ Scope Baseline v1: target user=S-Shot 使用者(截圖後需要標註、辨識�
     - 測試:單元測試在步驟 10;手動 #F15-9 ~ #F15-12(含:標註視窗關閉後釘選仍在、多螢幕、全螢幕 App 上方)→ commit
 12. [ ] FR-60 截圖音效:
     - `SShotCore`(先寫測試):`Settings.playsCaptureSound`(optional decode,舊資料取 DEC-3 的預設值)、`CaptureSoundPolicy.shouldPlay(for event: CaptureEvent, enabled: Bool)`,`CaptureEvent` 只列 `captured`、`copied`、`pinned`、`saved`,**只有 `captured` 回傳 true**;
-    - `SShotApp`:新增 `CaptureSound`(專用序列佇列;啟動時與開關打開時預熱:建立並 `prepareToPlay()` 的 `AVAudioPlayer`;播放時在該佇列 `currentTime = 0; play()`;資源缺失或初始化失敗時靜默略過並記一行不含機密的 log);在 `AppDelegate.startCapture` 於 `coordinator.capture` 回傳非 nil 後呼叫一次(`outputDirectly` 與 `addCard` 兩條路徑共用該位置,所以複製、釘選、儲存、卡片動作都不會重播);設定「截圖」分頁加勾選框;音檔來源見 DEC-5。不使用 `NSSound`。
+    - `SShotApp`:新增 `CaptureSound`(專用序列佇列;啟動時與開關打開時預熱:建立並 `prepareToPlay()` 的 `AVAudioPlayer`;播放時在該佇列 `currentTime = 0; play()`;資源缺失或初始化失敗時靜默略過並記一行不含機密的 log);在 `AppDelegate.startCapture` 於 `coordinator.capture` 回傳非 nil 後只加**一行** `captureSound.playIfEnabled()`(F-017 / F-020 也可能改 AppDelegate,把衝突面降到最小;判斷與播放邏輯全在 `CaptureSound.swift`)(`outputDirectly` 與 `addCard` 兩條路徑共用該位置,所以複製、釘選、儲存、卡片動作都不會重播);設定「截圖」分頁加勾選框;音檔來源見 DEC-5。不使用 `NSSound`。
     - 檔案:`Sources/SShotCore/Settings.swift`、新增 `Sources/SShotCore/CaptureSoundPolicy.swift`、`Sources/SShotApp/SCKEngine.swift`(不動擷取邏輯;只在需要時掛 hook,首選在 `AppDelegate.startCapture`)、新增 `Sources/SShotApp/CaptureSound.swift`、`Sources/SShotApp/SettingsWindow.swift`、`Sources/SShotApp/AppDelegate.swift`、`Sources/SShotApp/Resources/`(音檔,依 DEC-5)、`scripts/gen-capture-sound.py`(若採自製音檔)、兩份 `Localizable.strings`(`sound.*`)
     - 測試:`testFR60_onlyCapturePlays`、`testFR60_disabledNeverPlays`、`testFR60_settingsOldDataDefaults`、`testFR60_settingsRoundTrip`;`AppPreferencesTests` 追加設定回歸;手動 #F15-13 ~ #F15-14 → commit
 13. [ ] 整合收尾:`swift build && swift test`、`scripts/build-app.sh`(確認音檔隨資源包進 `Contents/Resources`)、§5 機械檢查全跑;Spec 新增 FR-54 ~ FR-60 與測試策略行;`MANUAL-CHECKLIST.md` 追加項目;`TECHNICAL-REFERENCE.md` 補釘選視窗、影像操作歷史、QR 流程與音效;README 功能清單追加一行 → commit
 14. [ ] fresh-context code-reviewer 審查(重點:反相與 undo 時間軸的回歸、聚光燈重疊、QR 開啟確認不可繞過、音效不在主執行緒阻塞、釘選視窗生命週期與記憶體);Blocker 修完複驗
 15. [ ] 使用者實機確認(MANUAL-CHECKLIST #F15-1 ~ #F15-14);合併方式由使用者決定,Spec 標頭 / 版本行由 lead 合併時統一
+
+### 風險與回退
+快照結構改動(步驟 8、9)的呼叫點清單,實作時逐一確認並各有測試覆蓋:
+- `AnnotationDocument`(`Annotation.swift`):快照型別、`undo` / `redo` 內部實作;`annotations` 等對外 API 不變。
+- `OutputSession.complete`(`Coordinator.swift` 212-215):去重改比較 `(annotations, imageOperations)`,輸出用反相後影像。
+- `PreviewClipboard.update`(`Coordinator.swift` 255-263):同上,只反相也要更新剪貼簿。
+- `Coordinator.save`(`Coordinator.swift` 152):`annotations.isEmpty ? captured.image` 捷徑加上 `imageOperations.isEmpty` 條件。
+- `onAnnotationsChange`(`AnnotationWindow.swift` 233、800 附近):回報內容加入影像操作。
+- `saveAll` / `commitAnnotations`(`AppDelegate.swift` 473 附近)與 `syncPreview`:帶入影像操作。
+- 其他風險:聚光燈重疊(步驟 6 的像素測試);QR 開啟確認不可繞過;釘選視窗生命週期;音效不阻塞主執行緒;與 F-017 / F-020 的共用檔衝突(語系 key 前綴、AppDelegate 只加單行 hook)。
+
+回退:每個步驟獨立一個 git commit。步驟 8 / 9(快照結構改動)出問題時,revert 這兩個 commit 即回到 `[Annotation]` 快照;其他步驟互不依賴(步驟 5 與 6 都動 `Annotation.swift`,但為不同 enum,可單獨 revert)。`Settings` 新欄位為 optional decode,回退後舊資料仍可讀。
 
 ## 5. Verification Strategy
 ```acceptance
@@ -143,10 +155,10 @@ pin-window-exists: test -f Sources/SShotApp/PinWindow.swift
 pin-always-on-top: grep -q "\.floating" Sources/SShotApp/PinWindow.swift
 spotlight-tool: grep -q "case spotlight\|, spotlight" Sources/SShotCore/Annotation.swift
 solid-effect: grep -q "solid" Sources/SShotCore/Annotation.swift
-open-url-only-after-confirm: sh -c 'test "$(grep -rn "NSWorkspace.shared.open" Sources | wc -l | tr -d " ")" -le 1'
+open-url-only-after-confirm: sh -c 'test "$(grep -c "NSWorkspace.shared.open" Sources/SShotApp/QRResultPanel.swift)" -eq 1 && test "$(grep -rl "NSWorkspace.shared.open" Sources | grep -v "QRResultPanel.swift" | grep -v "AppDelegate.swift" | wc -l | tr -d " ")" -eq 0'
 spec-has-new-frs: sh -c 'for n in 54 55 56 57 58 59 60; do grep -q "FR-$n" docs/specs/SPEC-sshot.md || exit 1; done'
 ```
-- `open-url-only-after-confirm` 只是粗略守門(App 內只允許一處開啟外部網址的呼叫);確認對話框不可繞過由 code-reviewer 與手動 #F15-3 驗證。
+- `open-url-only-after-confirm` 只是粗略守門:`QRResultPanel.swift` 內恰好一處 `NSWorkspace.shared.open`,且除該檔與 `AppDelegate.swift`(第 608 行附近既有的權限設定連結)外,其他檔案不得呼叫;確認對話框不可繞過由 code-reviewer 與手動 #F15-3 驗證。
 - `uses-*`、`pin-*` 類 grep 只確認「用了正確的 API」,行為正確性靠上面各步驟的單元測試與手動項目。
 - 語系檔 key / 格式參數一致由 `LocalizationTests` 檢查(包含在 `swift test`)。
 - Manual(寫入 `MANUAL-CHECKLIST.md`,編號 #F15-n,合併時由 lead 順延為連續編號):
@@ -197,8 +209,13 @@ spec-has-new-frs: sh -c 'for n in 54 55 56 57 58 59 60; do grep -q "FR-$n" docs/
   - 建議 A;B 作為「使用者想完全相同於系統音」的後續選項,不在本批。
 - DEC-6 反相按鈕位置與「整張影像操作」結構:
   - 位置:A. 撤銷 / 重做之後、OCR 之前(建議,與「作用於整張圖」的性質相近);B. 放進一個「影像」選單(F-019 加更多效果時再做,本批不預建)。
-  - 結構:`ImageOperation` 為只有 `invert` 的 enum,歷史存進 `AnnotationDocument` 的快照(與標註共用時間軸)。F-019 只需新增 case 與 `apply` 分支,不需重做歷史。建議照此,不做效果管線抽象。
-- DEC-7 純色遮蔽顏色:固定不透明黑色,不跟隨標註顏色(遮蔽的目的是看不到內容;顏色選項對遮蔽維持停用,與馬賽克 / 模糊一致)。如要可選顏色請在核准時說明。
+  - 結構選項:S1. `ImageOperation` enum(只有 `invert`)存進 `AnnotationDocument` 快照,與標註共用時間軸(建議;F-019 只需加 case 與 `apply` 分支);S2. 另建獨立的底圖歷史,與標註各自 undo(兩條時間軸,使用者難以預期,不建議);S3. 通用效果管線(投機抽象,不建議)。
+- DEC-7 純色遮蔽顏色:
+  - A. 固定不透明黑色,顏色選項維持停用(建議:遮蔽目的是看不到內容,與馬賽克 / 模糊一致)。
+  - B. 跟隨目前標註顏色(需讓遮蔽啟用顏色選項,並改 `AnnotationEditing` 147 附近規則)。
+  - C. 固定黑色,另提供黑 / 白二選一。
+- 2026-11-03: plan-reviewer conditional pass, fixes applied(acceptance 開啟網址守門、風險與回退、步驟 9 去重)。
+- 2026-11-03: human approved,DEC-1 ~ DEC-8 全部採建議選項(A / A / 關閉 / A / A / S1 / A / 如建議)。
 - DEC-8 釘選「儲存」:沿用目前設定的格式與資料夾與檔名規則(`coordinator.save`),釘選視窗儲存後顯示與卡片相同的 HUD(含「在 Finder 中顯示」);釘選的圖不重新套用標註(釘選的就是當下成品)。
 
 ## 8. Open Questions
