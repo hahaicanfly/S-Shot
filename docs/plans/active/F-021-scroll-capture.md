@@ -2,7 +2,7 @@
 
 | Field | Value |
 |------|-----|
-| Status | draft |
+| Status | in_progress |
 | Owner Agent | tech-lead |
 | Branch | feat/f021-scroll-capture(從 feat/wave1-integration be508c0 切出,疊在未合併的整合分支上,見 §3) |
 | Created | 2026-11-04 |
@@ -69,7 +69,7 @@ Scope Baseline v1 附帶的 Spec 變更(已先行提交 f3e49ff,依使用者「�
 - 受影響模組:`SShotCore`(新增檔案、`Settings.swift` 加欄位)、`SShotApp`(新增流程、串流、面板;`AppDelegate`、`HotkeyManager`、`SettingsWindow` 小幅修改;語系檔)、文件。
 
 ## 4. Step-by-step Plan
-1. [ ] 使用者核准本 ExecPlan(含 DEC-1~9 裁決);DEC 裁決與 Spec 草稿不同時修 Spec;在主 checkout 的 `state/feature-list.json` 新增 F-021(該檔被 gitignore,worktree 內的修改不會保留);確認 baseline `swift build && swift test` 全綠並記錄測試數量
+1. [x] 使用者核准本 ExecPlan(含 DEC-1~9 裁決);DEC 裁決與 Spec 草稿不同時修 Spec;在主 checkout 的 `state/feature-list.json` 新增 F-021(該檔被 gitignore,worktree 內的修改不會保留);確認 baseline `swift build && swift test` 全綠並記錄測試數量
 2. [ ] 技術探測 §2 的 1~4(scratch 小專案或暫時的手動測試,不進 repo),結果與據此決定的 DEC-2、DEC-6 寫入 §7;探測 2 若色彩不一致且無法以設定對齊,停下來回報 → commit `docs(plan): record F-021 probes`
 3. [ ] TDD `SShotCore` 比對:`ScrollFrame`(把 CGImage 畫進固定格式的灰階 CGContext,取樣固定欄數,保留原始影像供拼接)、`ScrollFrameMatcher.match(previous:current:) -> ScrollMatch?`(右側捲軸條偵測,寬度上限約 24 pt 的像素數;頂端固定標頭列數;位移搜尋先以列雜湊找候選、再以取樣差值驗證;回傳位移、標頭列數、捲軸寬度、信心;空白畫面、重疊太少、多個位移一樣好時回 nil)。合成資料:由程式產生的「長頁面」(有文字狀條紋、區塊與漸層,無重複週期),裁出連續畫面,可疊加固定標頭、變動捲軸條、±2 的雜訊。測試涵蓋:位移 0 / 1 / 接近畫面高度減重疊下限、往上捲(負位移)、固定標頭、捲軸條、雜訊、空白頁、重複圖樣(應回 nil 而非亂猜)、RGBA 與 BGRA 兩種輸入、`bytesPerRow` 有補齊的輸入;效能測試(1600 × 2000 一對,取 5 次的中位數,debug < 150 ms;另以 scratch 執行檔量 release 數字記入 §6)→ `Sources/SShotCore/ScrollFrameMatcher.swift`、`Tests/SShotCoreTests/ScrollFrameMatcherTests.swift`、`Tests/SShotCoreTests/ScrollTestPages.swift`(合成資料)→ commit
 4. [ ] TDD `SShotCore` 拼接:`ScrollStitcher`(第一張整張放入;之後每張以 matcher 對上一次接上的參考畫面,位移 > 0 才把底部新列接上並更新參考;位移 ≤ 0 不加入;對不上回報 `.lost` 且不改參考;達到高度上限時截到上限並回報 `.reachedLimit`;`makeImage()` 產生與輸入相同色彩空間的 CGImage,只有一張時與第一張逐像素相同)。測試:多張合成畫面拼回後與原頁面對應範圍逐像素相同(含固定標頭只出現在最上方一次)、對不上後再對上能繼續、往上捲再往下捲不重複、上限截斷、色彩空間保留 → `Sources/SShotCore/ScrollStitcher.swift`、`Tests/SShotCoreTests/ScrollStitcherTests.swift` → commit
@@ -128,11 +128,12 @@ no-unrequested-deps: sh -c 'git diff master -- Package.swift | grep -c "^[+-].*\
 整體回復:所有變更在 `feat/f021-scroll-capture`,未合併前不影響 master;合併後 revert 對應 commit 即可。唯一的資料格式變更是 `Settings` 多一個選填欄位,舊版讀到新資料會忽略該欄位(`Codable` 未知 key 不報錯),不需遷移。
 
 ## 6. Progress Log
+- 2026-11-04: 步驟 1 完成:核准紀錄寫入 §7,DEC-9 寫入 Spec FR-70,主 checkout 的 feature-list 新增 F-021;baseline 測試 SShotCoreTests 401、SShotRecordCoreTests 109、SShotRecordTests 50,共 560 全綠。
 - 2026-11-04: plan-reviewer CONDITIONAL PASS,7 項必改已修入:選區像素對齊改用新的 `ScrollRegion.target`(錄影的函式取偶數,已讀碼確認)、快捷鍵註冊失敗提示與重新套用(步驟 7)、設定 UI 的雙向提示 / `commit()` / 量尺寸頁(步驟 8)、Esc 記帳移到 `SShotCore` 可測、探測 3 改用最寬實際寬度並量剪貼簿與存檔、測試過濾檢查防空轉(已實測 `--filter` 不存在的名稱回 exit 0)、權限檢查擴充到 event tap / 輸入監控 / AX;建議項目採納:Spec §5 補「橫向捲動」、feature-list 在主 checkout 更新、抽出 `deliver(_:)`、互斥入口明列、步驟 6 拆成兩個 commit、效能取中位數、手動 #11 / #12、isolation 加目錄防護。
 - 2026-11-04: Spec v1.7 草稿與 BACKLOG F-021 條目先行提交(f3e49ff,依使用者「先改 Spec」)。建立本計畫(草稿)。分支從 feat/wave1-integration be508c0 切出,`verify-branch-base.py` 依預期 FAIL(疊在整合分支上,見 §3)。尚未核准,未寫任何 Swift 程式碼。
 
 ## 7. Decision Log
-以下皆為提議,待使用者核准本計畫時裁決。
+以下為提議時的選項;裁決見本節末的核准紀錄。
 - DEC-1 快捷鍵怎麼存?選項:A) `Settings` 新增選填的 `scrollCaptureHotkey`,比照錄影快捷鍵以獨立 id 註冊,不動 `CaptureMode`;B) `CaptureMode` 新增 `.scroll`,沿用 `hotkeys` 字典。建議 A:`CaptureMode.allCases` 被選單、`HotkeyRegistry` 的 Carbon id 順序、`CaptureEngine.select` 等多處使用,加一個 case 會改變既有 id 並牽動截圖路徑;A 只新增、不改既有行為。
 - DEC-2 Esc 怎麼取消?面板不會成為焦點,底下的 App 在前景,一般的按鍵事件收不到;全域鍵盤監聽需要輔助使用權限(排除)。選項:A) 捲動截圖期間暫時以 Carbon 註冊無修飾鍵的 Esc,結束時解除(這段期間其他 App 收不到 Esc);B) 不支援 Esc,只用面板的「取消」與快捷鍵「完成」。建議 A,依探測 1 決定;探測失敗則選 B 並修 FR-70。
 - DEC-3 位移怎麼算?選項:A) 自寫逐列比對(`SShotCore` 純函式,排除捲軸與標頭,可用合成影像 TDD);B) Vision `VNTranslationalImageRegistrationRequest` 整張對齊。建議 A:macshot 從 B 改成類似 A 的經驗,而且 A 能寫出逐像素的測試;B 是黑盒,固定導覽列會把結果拉向「沒動」。
@@ -142,13 +143,14 @@ no-unrequested-deps: sh -c 'git diff master -- Package.swift | grep -c "^[+-].*\
 - DEC-7 只往下捲時,往上捲怎麼處理?選項:A) 不加入,參考畫面不變;回到原位後繼續接(在重疊範圍內往回捲不受影響,超出則顯示「對不上」);B) 往上捲就結束。建議 A(Spec FR-71 草稿即此)。
 - DEC-8 捲動中要不要縮圖預覽?選項:A) 不要,面板只顯示高度與狀態;B) 面板旁加長圖縮圖。建議 A:第 1 階段先求拼接正確;預覽的版面與效能另案。
 - DEC-9 選區太小怎麼辦?比對需要足夠的列數與欄數。選項:A) 選區高度小於 120 像素或寬度小於 64 像素時以 HUD 提示並取消;B) 不限制,對不上就提示。建議 A,並在 FR-70 補一句。
+- 2026-11-04: plan-reviewer CONDITIONAL PASS,7 項必改已修入(205be16)。
+- 2026-11-04: human approved(使用者選「全部照建議核准」與「暫時註冊 Esc」):DEC-1 A、DEC-2 A(探測 1 失敗則 B)、DEC-3 A、DEC-4 A、DEC-5 A、DEC-6 D(預設 30,000 px)、DEC-7 A、DEC-8 A、DEC-9 A。DEC-9 已寫入 Spec FR-70;DEC-2、DEC-6 待探測結果。
 - 計畫內已定案(不需裁決):新 FR 編號 FR-69~73;選區規則沿用 FR-41(單一螢幕);輸出為 `CapturedImage` 走既有截圖路徑;外框沿用 `RecordingIndicator`。
 
 ## 8. Open Questions
-- Q1: DEC-1~9 待使用者核准時一併裁決。
 - Q2: 整合分支(feat/wave1-integration)何時合進 master,決定本分支何時能 rebase 並開 PR(§3)。
 
 ## 9. Handoff Manifest
 - Next agent: tech-lead(待使用者核准後實作)
 - Required reading before resuming: `CLAUDE.md`、本檔、`docs/specs/SPEC-sshot.md` §3.6 / §3.8 / §5、`agent_docs/TECHNICAL-REFERENCE.md`、`docs/plans/active/F-013-screen-recording.md`(模組隔離)與 `F-014-settings-i18n-appearance.md`(語系與英文寬度)、`Sources/SShotApp/RecordingFlow.swift`、`Sources/SShotApp/HotkeyManager.swift`、`Sources/SShotRecord/ScreenRecorder.swift`、`Sources/SShotRecord/RecordingIndicator.swift`、`Sources/SShotCore/Settings.swift`、`Sources/SShotCore/Coordinator.swift`
-- Current state marker: [HANDOFF: plan-drafted](計畫草稿,等待使用者核准)
+- Current state marker: [HANDOFF: plan-approved](已核准,從步驟 2 技術探測開始)
