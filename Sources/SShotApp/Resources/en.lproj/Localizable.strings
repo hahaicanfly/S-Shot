@@ -164,3 +164,18 @@
 
 /* F-015 capture sound (FR-60) */
 "settings.captureSound" = "Play a sound when a screenshot is taken";
+
+/* Scroll capture (F-021) */
+"scroll.height" = "%ld px";
+"scroll.status.scrolling" = "Scroll down to add more";
+"scroll.status.lost" = "Lost track. Scroll back up a little.";
+"scroll.done" = "Done";
+"scroll.cancel" = "Cancel";
+"scroll.done.tooltip" = "Finish the scroll capture (or press the scroll capture shortcut again)";
+"scroll.cancel.tooltip" = "Cancel without saving anything (Esc)";
+"hud.scroll.tooSmall" = "A scroll capture needs a region of at least %ld × %ld pixels.";
+"hud.scroll.reachedLimit" = "Reached the %ld-pixel height limit. The scroll capture is finished.";
+"error.scroll.failed" = "Scroll capture stopped: %@";
+"error.scroll.displayNotFound" = "The screen of the selected region is no longer available.";
+"error.scroll.permission" = "Screen Recording permission was turned off.";
+"error.scroll.frame" = "The screen could not be read.";

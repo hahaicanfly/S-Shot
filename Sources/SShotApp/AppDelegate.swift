@@ -238,9 +238,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 guard let captured = try await coordinator.capture(mode: mode, delay: delay, onTick: { [weak self] n in
                     self?.showCountdown(n > 0 ? n : nil) // 0 = done: restore the icon before capturing
                 }) else { return }
-                captureSound.captured(enabled: store.load().playsCaptureSound)
-                if store.load().skipAnnotation, outputDirectly(captured) { return }
-                addCard(captured)
+                deliver(captured)
             } catch CaptureError.permissionDenied {
                 _ = CGRequestScreenCaptureAccess()
                 showPermissionAlert()
@@ -248,6 +246,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 showError(L10n.tr("error.captureFailed", error.localizedDescription))
             }
         }
+    }
+
+    /// A finished capture goes out: shutter sound (FR-60), then straight to output when the annotator is
+    /// skipped (FR-25), otherwise a preview card and the clipboard (FR-36, FR-38). Scroll captures use it too (FR-73).
+    private func deliver(_ captured: CapturedImage) {
+        captureSound.captured(enabled: store.load().playsCaptureSound)
+        if store.load().skipAnnotation, outputDirectly(captured) { return }
+        addCard(captured)
     }
 
     /// FR-25 "skip annotation". Returns false on failure so the caller keeps the capture as a card.

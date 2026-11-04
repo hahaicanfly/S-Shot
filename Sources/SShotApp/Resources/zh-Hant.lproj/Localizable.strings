@@ -164,3 +164,18 @@
 
 /* F-015 capture sound (FR-60) */
 "settings.captureSound" = "截圖時播放音效";
+
+/* 捲動截圖 (F-021) */
+"scroll.height" = "%ld 像素";
+"scroll.status.scrolling" = "往下捲動以加入內容";
+"scroll.status.lost" = "對不上,請往回捲一點";
+"scroll.done" = "完成";
+"scroll.cancel" = "取消";
+"scroll.done.tooltip" = "完成捲動截圖(或再按一次捲動截圖快捷鍵)";
+"scroll.cancel.tooltip" = "取消,不輸出任何東西(Esc)";
+"hud.scroll.tooSmall" = "捲動截圖的選區至少要 %ld × %ld 像素。";
+"hud.scroll.reachedLimit" = "已達高度上限 %ld 像素,捲動截圖已完成。";
+"error.scroll.failed" = "捲動截圖已中止:%@";
+"error.scroll.displayNotFound" = "選區所在的螢幕已無法使用。";
+"error.scroll.permission" = "「螢幕錄製」權限已被關閉。";
+"error.scroll.frame" = "無法讀取螢幕畫面。";
