@@ -69,9 +69,16 @@ public final class RecordingControlBar {
         row.orientation = .horizontal
         row.spacing = Self.spacing
         row.edgeInsets = Self.insets
-        row.frame = background.bounds
-        row.autoresizingMask = [.width, .height]
+        // Pinned with constraints: with an autoresizing frame the stack shrinks to its fitting
+        // height at the bottom of the bar, so its contents sat below centre.
+        row.translatesAutoresizingMaskIntoConstraints = false
         background.addSubview(row)
+        NSLayoutConstraint.activate([
+            row.leadingAnchor.constraint(equalTo: background.leadingAnchor),
+            row.trailingAnchor.constraint(equalTo: background.trailingAnchor),
+            row.topAnchor.constraint(equalTo: background.topAnchor),
+            row.bottomAnchor.constraint(equalTo: background.bottomAnchor),
+        ])
         panel.contentView = background
         panel.orderFrontRegardless()
         self.panel = panel
