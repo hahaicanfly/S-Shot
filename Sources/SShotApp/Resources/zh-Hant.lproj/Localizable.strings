@@ -183,4 +183,5 @@
 "error.scroll.permission" = "「螢幕錄製」權限已被關閉。";
 "error.scroll.frame" = "無法讀取螢幕畫面。";
 "menu.capture.scroll" = "捲動截圖";
-"hud.scrollHotkeyUnavailable" = "捲動截圖快捷鍵 %@ 已被其他 App 或 S-Shot 的其他快捷鍵佔用,請到「設定」更換,或從選單開始捲動截圖";
+"hud.scrollHotkeyUnavailable" = "捲動截圖快捷鍵 %@ 已被其他 App 或 S-Shot 的其他快捷鍵佔用,請到「設定」更換,或從選單開始捲動截圖。";
+"hud.scroll.escapeUnavailable" = "Esc 已被其他 App 佔用,請按面板上的「取消」來取消捲動截圖。";

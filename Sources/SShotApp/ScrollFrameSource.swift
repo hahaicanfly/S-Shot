@@ -60,7 +60,8 @@ actor ScrollFrameSource {
         config.height = size.height
         config.showsCursor = false
 
-        while !stopRequested, !Task.isCancelled {
+        // At least one frame even when Done came before it (FR-72: no scrolling gives the region screenshot).
+        while !Task.isCancelled, stitcher == nil || !stopRequested {
             let started = ContinuousClock.now
             guard CGPreflightScreenCaptureAccess() else { throw Failure.permissionRevoked }
             let shot: CGImage

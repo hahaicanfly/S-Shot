@@ -636,7 +636,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             _ = CGRequestScreenCaptureAccess()
             self?.showPermissionAlert()
         }
-        scroll.onPhaseChange = { phase in HotkeyManager.shared.syncScroll(phase) }
+        scroll.onPhaseChange = { phase in
+            if !HotkeyManager.shared.syncScroll(phase) {
+                HUD.shared.show(L10n.tr("hud.scroll.escapeUnavailable"), kind: .info, duration: .seconds(5))
+            }
+        }
         HotkeyManager.shared.scrollHandler = { [weak self] action in
             switch action {
             case .toggle: self?.toggleScrollCapture()

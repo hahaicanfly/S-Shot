@@ -74,7 +74,8 @@ final class HotkeyManager {
     var onScrollUnavailable: (() -> Void)?
 
     /// Registers the scroll capture hotkey, replacing the previous one. False when it is taken; nil clears it.
-    /// Applied after the capture and recording hotkeys, so those keep their keys on a clash.
+    /// Registered last, so on a clash it keeps its keys only if it was registered first; the settings
+    /// page warns about duplicates either way (FR-5).
     @discardableResult
     func applyScroll(_ hotkey: Hotkey?) -> Bool { scrollBook.apply(hotkey) }
 

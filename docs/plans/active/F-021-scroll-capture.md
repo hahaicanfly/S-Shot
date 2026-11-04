@@ -78,7 +78,7 @@ Scope Baseline v1 附帶的 Spec 變更(已先行提交 f3e49ff,依使用者「�
 7. [x] 快捷鍵與選單(FR-69、FR-70):`HotkeyManager` 以 `ScrollHotkeyBook` 註冊捲動截圖快捷鍵與暫時的 Esc(DEC-2),比照 `applyRecording` / `onRecordingUnavailable`(`HotkeyManager.swift:71-88`):註冊失敗以 HUD 提示(FR-5);`AppDelegate` 在截圖、錄影或捲動截圖快捷鍵任一改變時都重新套用捲動截圖快捷鍵並更新選單右側顯示;選單項目在三種截圖之後;互斥檢查加在 `startCapture`、`toggleRecording`、`recordFullScreenFromMenu` 與捲動截圖入口 → `Sources/SShotApp/HotkeyManager.swift`、`AppDelegate.swift`、語系檔 → build/test 綠 → commit
 8. [x] 設定 UI(FR-69):「快捷鍵」分頁新增「捲動截圖」列與衝突提示;截圖列與錄影列也顯示「與捲動截圖快捷鍵重複」(雙向);`SettingsModel.commit()` 複製新欄位(否則不會儲存);「恢復預設快捷鍵」一併清除;`showsEveryWarning` 量尺寸的最壞情況頁面納入新列(中英文都不截斷)→ `Sources/SShotApp/SettingsWindow.swift`、語系檔 → commit
 9. [x] 文件:`agent_docs/TECHNICAL-REFERENCE.md` 與 `_zh.md`(捲動截圖模組、比對方式、上限、互斥)、`docs/specs/MANUAL-CHECKLIST.md` 新增 #F21-1 起、`README.md` / `README_zh.md` 的功能清單 → commit
-10. [ ] build / test / 打包 `scripts/build-app.sh`;`python3 scripts/acceptance-run.py docs/plans/active/F-021-scroll-capture.md` 全 PASS;fresh-context code-reviewer 審查(比對正確性與邊界、記憶體上限、串流與面板的生命週期、Esc 註冊一定會解除、英文截斷);修正後複驗
+10. [x] build / test / 打包 `scripts/build-app.sh`;`python3 scripts/acceptance-run.py docs/plans/active/F-021-scroll-capture.md` 全 PASS;fresh-context code-reviewer 審查(比對正確性與邊界、記憶體上限、串流與面板的生命週期、Esc 註冊一定會解除、英文截斷);修正後複驗
 11. [ ] 使用者實機確認 MANUAL-CHECKLIST #F21-*;依 §3 rebase 到 master 並重跑 `verify-branch-base.py`;合併方式由使用者決定;結案時搬到 `completed/`
 
 ## 5. Verification Strategy
@@ -140,6 +140,8 @@ no-unrequested-deps: sh -c 'git diff master -- Package.swift | grep -c "^[+-].*\
 - 2026-11-04: 步驟 1 完成:核准紀錄寫入 §7,DEC-9 寫入 Spec FR-70,主 checkout 的 feature-list 新增 F-021;baseline 測試 SShotCoreTests 401、SShotRecordCoreTests 109、SShotRecordTests 50,共 560 全綠。
 - 2026-11-04: plan-reviewer CONDITIONAL PASS,7 項必改已修入:選區像素對齊改用新的 `ScrollRegion.target`(錄影的函式取偶數,已讀碼確認)、快捷鍵註冊失敗提示與重新套用(步驟 7)、設定 UI 的雙向提示 / `commit()` / 量尺寸頁(步驟 8)、Esc 記帳移到 `SShotCore` 可測、探測 3 改用最寬實際寬度並量剪貼簿與存檔、測試過濾檢查防空轉(已實測 `--filter` 不存在的名稱回 exit 0)、權限檢查擴充到 event tap / 輸入監控 / AX;建議項目採納:Spec §5 補「橫向捲動」、feature-list 在主 checkout 更新、抽出 `deliver(_:)`、互斥入口明列、步驟 6 拆成兩個 commit、效能取中位數、手動 #11 / #12、isolation 加目錄防護。
 - 2026-11-04: Spec v1.7 草稿與 BACKLOG F-021 條目先行提交(f3e49ff,依使用者「先改 Spec」)。建立本計畫(草稿)。分支從 feat/wave1-integration be508c0 切出,`verify-branch-base.py` 依預期 FAIL(疊在整合分支上,見 §3)。尚未核准,未寫任何 Swift 程式碼。
+
+- 2026-11-04: 步驟 10 fresh-context code-reviewer:PASS,0 Blocker(612 測試全綠;故意改壞拼接起始列後 ScrollStitcherTests 失敗 18 個,確認測試有效)。採納的建議:(1) 第一張影格擷取前就按「完成」時改為至少擷取一張再結束,否則違反 FR-72「沒捲動時輸出等同區域截圖」(`ScrollFrameSource.run` 迴圈條件);(2) 修正 `HotkeyManager.applyScroll` 對註冊順序的錯誤註解;(3) Esc 被其他 App 佔用時以 HUD 提示改按「取消」(新增 `hud.scroll.escapeUnavailable`);(6) zh-Hant `hud.scrollHotkeyUnavailable` 補句號。(4)(5) 記為已知限制寫入技術參考。未採納:選單標題在進行中改為「完成捲動截圖」(非 Spec 要求,留待使用者實機後決定)。修正後 build / test(453 / 109 / 50)與 acceptance-run 12/12 PASS。
 
 ## 7. Decision Log
 以下為提議時的選項;裁決見本節末的核准紀錄。
