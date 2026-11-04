@@ -81,7 +81,8 @@ enum ScrollTestPages {
     /// The window showing `page` scrolled to `top`: rows `0..<header` stay at the page's top (a fixed
     /// header), the rest shows page rows `top + header ..< top + height`.
     static func frame(_ page: TestPage, top: Int, height: Int, header: Int = 0, scrollbar: Scrollbar? = nil,
-                      noise: Int = 0, noiseSeed: UInt32 = 0, layout: PixelLayout = .bgra, padding: Int = 0) -> CGImage {
+                      noise: Int = 0, noiseSeed: UInt32 = 0, layout: PixelLayout = .bgra, padding: Int = 0,
+                      space: CGColorSpace = CGColorSpace(name: CGColorSpace.sRGB)!) -> CGImage {
         let w = page.width
         let bpr = w * 4 + padding
         var bytes = [UInt8](repeating: 0, count: bpr * height)
@@ -115,7 +116,7 @@ enum ScrollTestPages {
         }
         let provider = CGDataProvider(data: Data(bytes) as CFData)!
         return CGImage(width: w, height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: bpr,
-                       space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGBitmapInfo(rawValue: info),
+                       space: space, bitmapInfo: CGBitmapInfo(rawValue: info),
                        provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)!
     }
 
