@@ -19,7 +19,7 @@
 | File / Directory | Purpose |
 |------------|------|
 | [`plans/PLANS.md`](plans/PLANS.md) | ExecPlan spec and template |
-| [`plans/BACKLOG.md`](plans/BACKLOG.md) | S-Shot feature backlog (F-015~F-020, from the macshot study) and rejected items |
+| [`plans/BACKLOG.md`](plans/BACKLOG.md) | S-Shot feature backlog (F-015~F-021, from the macshot study) and rejected items |
 | [`plans/active/`](plans/active/) | In-progress ExecPlan instances (version-controlled) |
 | [`plans/completed/`](plans/completed/) | Completed ExecPlans (archived, version-controlled) |
 
