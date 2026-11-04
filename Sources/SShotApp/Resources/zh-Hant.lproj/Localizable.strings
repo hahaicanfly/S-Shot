@@ -42,6 +42,9 @@
 "hotkey.fullScreen" = "全螢幕截圖";
 "hotkey.window" = "視窗截圖";
 "hotkey.recording" = "螢幕錄影";
+"hotkey.scroll" = "捲動截圖";
+"hotkey.warning.sameAsScreenshot" = "與截圖快捷鍵重複";
+"hotkey.warning.sameAsRecording" = "與螢幕錄影快捷鍵重複";
 "hotkey.pressNew" = "請按下新快捷鍵…";
 "hotkey.none" = "未設定";
 "hotkey.clear" = "清除";

@@ -42,6 +42,9 @@
 "hotkey.fullScreen" = "Full Screen";
 "hotkey.window" = "Window";
 "hotkey.recording" = "Screen Recording";
+"hotkey.scroll" = "Scroll Capture";
+"hotkey.warning.sameAsScreenshot" = "Same as a screenshot shortcut";
+"hotkey.warning.sameAsRecording" = "Same as the recording shortcut";
 "hotkey.pressNew" = "Press new shortcut…";
 "hotkey.none" = "Not Set";
 "hotkey.clear" = "Clear";

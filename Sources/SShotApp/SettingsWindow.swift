@@ -115,6 +115,7 @@ final class SettingsModel {
         latest.appearance = settings.appearance
         latest.showsSystemShortcutWarnings = settings.showsSystemShortcutWarnings
         latest.snapsToEdges = settings.snapsToEdges
+        latest.scrollCaptureHotkey = settings.scrollCaptureHotkey
         store.save(latest)
         onChange(latest)
     }
@@ -265,7 +266,8 @@ struct CaptureSettingsView: View {
     }
 }
 
-/// Tab "快捷鍵": the three capture hotkeys and the recording one (F-013 v2), with conflict warnings.
+/// Tab "快捷鍵": the three capture hotkeys, the scroll capture one (F-021) and the recording one
+/// (F-013 v2), with conflict warnings both ways.
 struct HotkeySettingsView: View {
     let model: SettingsModel
     let recording: RecordingSettingsModel
@@ -277,16 +279,16 @@ struct HotkeySettingsView: View {
             HotkeyRow(title: L10n.tr("hotkey.region"), hotkey: model.hotkey(.region), warning: warning(.region))
             HotkeyRow(title: L10n.tr("hotkey.fullScreen"), hotkey: model.hotkey(.fullScreen), warning: warning(.fullScreen))
             HotkeyRow(title: L10n.tr("hotkey.window"), hotkey: model.hotkey(.window), warning: warning(.window))
+            HotkeyRow(title: L10n.tr("hotkey.scroll"), hotkey: model.binding(\.scrollCaptureHotkey),
+                      warning: showsEveryWarning ? Self.widestWarning : scrollWarning)
             HotkeyRow(title: L10n.tr("hotkey.recording"), hotkey: recording.binding(\.hotkey),
-                      warning: showsEveryWarning ? L10n.tr("hotkey.warning.system")
-                          : RecordingHotkeyConflicts.warning(recording: recording.settings.hotkey,
-                                                             captures: model.settings.hotkeys,
-                                                             showsSystemWarnings: model.settings.showsSystemShortcutWarnings))
+                      warning: showsEveryWarning ? Self.widestWarning : recordingWarning)
             HStack {
                 Toggle(L10n.tr("hotkey.showSystemWarnings"), isOn: model.binding(\.showsSystemShortcutWarnings))
                 Spacer()
                 Button(L10n.tr("hotkey.restoreDefaults")) {
                     model.settings.hotkeys = SShotCore.Settings.defaults().hotkeys
+                    model.settings.scrollCaptureHotkey = SShotCore.Settings.defaults().scrollCaptureHotkey
                     model.commit()
                     recording.settings.hotkey = RecordingSettings.defaultHotkey
                     recording.commit()
@@ -297,10 +299,36 @@ struct HotkeySettingsView: View {
     }
 
     private func warning(_ mode: CaptureMode) -> String? {
-        if showsEveryWarning { return L10n.tr("hotkey.warning.system") }
+        if showsEveryWarning { return Self.widestWarning }
         return model.warning(mode)
             ?? RecordingHotkeyConflicts.captureWarning(model.settings.hotkeys[mode], recording: recording.settings.hotkey)
     }
+
+    private var scrollWarning: String? {
+        switch ScrollHotkeyConflicts.warning(in: model.settings, recording: recording.settings.hotkey) {
+        case .duplicateCapture: L10n.tr("hotkey.warning.sameAsScreenshot")
+        case .duplicateRecording: L10n.tr("hotkey.warning.sameAsRecording")
+        case .systemShortcut: L10n.tr("hotkey.warning.system")
+        case nil: nil
+        }
+    }
+
+    private var recordingWarning: String? {
+        RecordingHotkeyConflicts.warning(recording: recording.settings.hotkey, captures: model.settings.hotkeys,
+                                         showsSystemWarnings: model.settings.showsSystemShortcutWarnings)
+            ?? (ScrollHotkeyConflicts.isScrollHotkey(recording.settings.hotkey, in: model.settings)
+                ? L10n.tr("hotkey.warning.duplicateScroll") : nil)
+    }
+
+    /// Sizing only: the widest warning any row can show, so the fixed window fits every one (F-014).
+    private static let widestWarning: String = {
+        let font = NSFont.preferredFont(forTextStyle: .caption1)
+        return ["hotkey.warning.system", "hotkey.warning.duplicate", "hotkey.warning.duplicateScroll",
+                "hotkey.warning.sameAsScreenshot", "hotkey.warning.sameAsRecording"]
+            .map { L10n.tr($0) }
+            .max { ($0 as NSString).size(withAttributes: [.font: font]).width
+                < ($1 as NSString).size(withAttributes: [.font: font]).width } ?? ""
+    }()
 }
 
 /// Tab "錄影": how recordings are made and how GIFs are written (F-013 v2).
