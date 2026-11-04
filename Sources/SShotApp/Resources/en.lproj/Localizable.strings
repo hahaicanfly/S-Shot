@@ -46,6 +46,7 @@
 "hotkey.none" = "Not Set";
 "hotkey.clear" = "Clear";
 "hotkey.warning.duplicate" = "Same as another capture shortcut";
+"hotkey.warning.duplicateScroll" = "Same as the scroll capture shortcut";
 "hotkey.warning.system" = "May conflict with a macOS screenshot shortcut";
 "hotkey.showSystemWarnings" = "Warn about macOS shortcut conflicts";
 "hotkey.restoreDefaults" = "Restore Default Shortcuts";

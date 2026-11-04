@@ -66,6 +66,8 @@ public struct Settings: Equatable, Codable, Sendable {
     public var lastSelectionPreset = SelectionPreset.freeform
     /// Shutter sound when a capture succeeds; off by default so an update does not suddenly make noise (F-015 DEC-3).
     public var playsCaptureSound = false
+    /// Starts a scroll capture, and finishes one in progress; unset by default (F-021 DEC-1, FR-69).
+    public var scrollCaptureHotkey: Hotkey?
 
     public static func defaults() -> Settings {
         let pictures = FileManager.default.urls(for: .picturesDirectory, in: .userDomainMask).first
@@ -85,7 +87,7 @@ public struct Settings: Equatable, Codable, Sendable {
 extension Settings {
     private enum CodingKeys: String, CodingKey { case format, saveDirectory, hotkeys, annotation, outputAction, skipAnnotation, includeWindowShadow,
                                            appearance, showsSystemShortcutWarnings, snapsToEdges, lastSelectionPreset,
-                                           playsCaptureSound }
+                                           playsCaptureSound, scrollCaptureHotkey }
 
     /// Fields added after v1 are optional on decode so older saved settings keep the user's choices.
     public init(from decoder: Decoder) throws {
@@ -103,6 +105,7 @@ extension Settings {
         snapsToEdges = (try? c.decodeIfPresent(Bool.self, forKey: .snapsToEdges)) ?? true
         lastSelectionPreset = ((try? c.decodeIfPresent(SelectionPreset.self, forKey: .lastSelectionPreset)) ?? .freeform).sanitized
         playsCaptureSound = (try? c.decodeIfPresent(Bool.self, forKey: .playsCaptureSound)) ?? false
+        scrollCaptureHotkey = (try? c.decodeIfPresent(Hotkey.self, forKey: .scrollCaptureHotkey)) ?? nil
     }
 }
 
@@ -158,12 +161,13 @@ public enum HotkeyConflicts {
         h.modifiers == [.option, .shift] && h.keyCode == 23
     }
 
-    public enum Warning: Equatable, Sendable { case duplicate, systemShortcut }
+    public enum Warning: Equatable, Sendable { case duplicate, duplicatesScrollCapture, systemShortcut }
 
     /// What to show under a capture hotkey row; a duplicate is reported even with system warnings off.
     public static func warning(for mode: CaptureMode, in settings: Settings) -> Warning? {
         guard let h = settings.hotkeys[mode] else { return nil }
         if duplicates(in: settings).contains(mode) { return .duplicate }
+        if h == settings.scrollCaptureHotkey { return .duplicatesScrollCapture } // F-021
         if settings.showsSystemShortcutWarnings, isSystemShortcut(h) { return .systemShortcut }
         return nil
     }

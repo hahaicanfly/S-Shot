@@ -98,4 +98,27 @@ final class AppPreferencesTests: XCTestCase {
         XCTAssertEqual(HotkeyConflicts.warning(for: .region, in: s), .duplicate)
         XCTAssertNil(HotkeyConflicts.warning(for: .window, in: s), "unassigned")
     }
+
+    // F-021 (FR-69): the scroll capture hotkey is optional and unset by default.
+    func testScrollCaptureHotkeyDefaultsToUnsetAndRoundTrips() {
+        XCTAssertNil(Settings.defaults().scrollCaptureHotkey)
+        let store = SettingsStore(defaults: scratchDefaults())
+        var s = Settings.defaults()
+        s.scrollCaptureHotkey = Hotkey(keyCode: 1, modifiers: [.control, .shift])
+        store.save(s)
+        XCTAssertEqual(store.load(), s)
+        s.scrollCaptureHotkey = nil
+        store.save(s)
+        XCTAssertNil(store.load().scrollCaptureHotkey)
+    }
+
+    func testSettingsSavedBeforeF021HaveNoScrollCaptureHotkey() throws {
+        var old = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(Settings.defaults())) as? [String: Any])
+        old["scrollCaptureHotkey"] = nil
+        let decoded = try JSONDecoder().decode(Settings.self, from: JSONSerialization.data(withJSONObject: old))
+        XCTAssertNil(decoded.scrollCaptureHotkey)
+        XCTAssertEqual(decoded.hotkeys, Settings.defaults().hotkeys)
+        old["scrollCaptureHotkey"] = "garbage"
+        XCTAssertNil(try JSONDecoder().decode(Settings.self, from: JSONSerialization.data(withJSONObject: old)).scrollCaptureHotkey)
+    }
 }

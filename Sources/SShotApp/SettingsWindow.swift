@@ -95,6 +95,7 @@ final class SettingsModel {
     func warning(_ mode: CaptureMode) -> String? {
         switch HotkeyConflicts.warning(for: mode, in: settings) {
         case .duplicate: L10n.tr("hotkey.warning.duplicate")
+        case .duplicatesScrollCapture: L10n.tr("hotkey.warning.duplicateScroll")
         case .systemShortcut: L10n.tr("hotkey.warning.system")
         case nil: nil
         }

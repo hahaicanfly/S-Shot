@@ -46,6 +46,7 @@
 "hotkey.none" = "未設定";
 "hotkey.clear" = "清除";
 "hotkey.warning.duplicate" = "與其他截圖快捷鍵重複";
+"hotkey.warning.duplicateScroll" = "與捲動截圖快捷鍵重複";
 "hotkey.warning.system" = "可能與 macOS 系統截圖快捷鍵衝突";
 "hotkey.showSystemWarnings" = "顯示 macOS 系統快捷鍵衝突提示";
 "hotkey.restoreDefaults" = "恢復預設快捷鍵";
