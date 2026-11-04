@@ -29,6 +29,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let recordRegionItem = NSMenuItem(title: L10n.tr("menu.record.region"), action: nil, keyEquivalent: "")
     private let recordFullScreenItem = NSMenuItem(title: L10n.tr("menu.record.fullScreen"), action: nil, keyEquivalent: "")
     private let pauseRecordingItem = NSMenuItem(title: L10n.tr("menu.record.pause"), action: nil, keyEquivalent: "")
+    /// Scroll capture (F-021): its own flow; the finished image goes out like a screenshot (FR-73).
+    private let scroll = ScrollCaptureController()
+    private let scrollItem = NSMenuItem(title: L10n.tr("menu.capture.scroll"), action: nil, keyEquivalent: "")
+    /// The scroll capture hotkey last applied, so a failure is reported only when it changed.
+    private var appliedScrollHotkey: Hotkey?
     private lazy var coordinator = CaptureCoordinator(
         engine: SCKEngine(includeWindowShadow: { SettingsStore().load().includeWindowShadow }), clipboard: SystemClipboard(), saver: ScreenshotSaver(), settings: { [store] in store.load() })
 
@@ -52,6 +57,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         cards.onSaveAll = { [weak self] in self?.saveAllCards() }
         cards.onDiscardAll = { [weak self] in self?.discardAllCards() }
         setUpRecording()
+        setUpScrollCapture()
         RecordingController.cleanStaleTempFiles(saveDirectory: store.load().saveDirectory)
     }
 
@@ -64,6 +70,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             captureItems[entry.mode] = item
             menu.addItem(item)
         }
+        scrollItem.action = #selector(scrollCaptureFromMenu)
+        scrollItem.image = Self.menuImage("scroll")
+        menu.addItem(scrollItem)
         delayedItem.image = Self.menuImage("timer")
         delayedItem.submenu = buildDelayMenu()
         menu.addItem(delayedItem)
@@ -218,14 +227,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self?.refreshShortcuts(s.hotkeys)
             // A capture hotkey may have freed (or taken) the recording one.
             self?.applyRecordingHotkey(notify: false)
+            // ... and the scroll capture one; its own change is reported (F-021).
+            self?.applyScrollHotkey(s.scrollCaptureHotkey, notify: s.scrollCaptureHotkey != self?.appliedScrollHotkey)
         }, onRecordingChange: { [weak self] _ in
             self?.applyRecordingHotkey(notify: true)
+            guard let self else { return }
+            self.applyScrollHotkey(self.store.load().scrollCaptureHotkey, notify: false)
         }, relaunch: { [weak self] in self?.relaunch() })
     }
 
     /// Only one selection overlay at a time; open annotation windows no longer block capturing (F-011).
     private func startCapture(_ mode: CaptureMode, delay: Int = 0) {
-        guard !capturing, !recording.isSelecting else { return }
+        guard !capturing, !recording.isSelecting, !scroll.isBusy else { return }
         capturing = true
         Task { @MainActor in
             defer {
@@ -577,8 +590,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func toggleRecording() {
-        // Starting waits for a screenshot overlay to finish; stopping never waits.
-        guard recording.isActive || !capturing else { return }
+        // Starting waits for a screenshot overlay or a scroll capture to finish; stopping never waits.
+        guard recording.isActive || (!capturing && !scroll.isBusy) else { return }
         recording.toggle()
     }
 
@@ -592,7 +605,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc private func recordFullScreenFromMenu() {
-        guard !capturing else { return }
+        guard !capturing, !scroll.isBusy else { return }
         if recording.isActive { return recording.toggle() }
         recording.recordFullScreen()
     }
@@ -614,6 +627,46 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             NSWorkspace.shared.activateFileViewerSelecting([url])
         }
     }
+
+    // MARK: Scroll capture (F-021)
+
+    private func setUpScrollCapture() {
+        scroll.onCaptured = { [weak self] captured in self?.deliver(captured) }
+        scroll.onPermissionDenied = { [weak self] in
+            _ = CGRequestScreenCaptureAccess()
+            self?.showPermissionAlert()
+        }
+        scroll.onPhaseChange = { phase in HotkeyManager.shared.syncScroll(phase) }
+        HotkeyManager.shared.scrollHandler = { [weak self] action in
+            switch action {
+            case .toggle: self?.toggleScrollCapture()
+            case .cancel: self?.scroll.cancel()
+            }
+        }
+        HotkeyManager.shared.onScrollUnavailable = { [weak self] in self?.scrollHotkeyUnavailable() }
+        applyScrollHotkey(store.load().scrollCaptureHotkey, notify: true)
+    }
+
+    /// Registers the scroll capture hotkey and shows it on the menu item (FR-69, FR-5 failure notice).
+    private func applyScrollHotkey(_ hotkey: Hotkey?, notify: Bool) {
+        appliedScrollHotkey = hotkey
+        scrollItem.keyEquivalent = hotkey?.menuKeyEquivalent ?? ""
+        scrollItem.keyEquivalentModifierMask = hotkey.map { Self.modifierFlags($0.modifiers) } ?? []
+        if !HotkeyManager.shared.applyScroll(hotkey), notify { scrollHotkeyUnavailable() }
+    }
+
+    private func scrollHotkeyUnavailable() {
+        let keys = store.load().scrollCaptureHotkey?.displayString ?? ""
+        HUD.shared.show(L10n.tr("hud.scrollHotkeyUnavailable", keys), kind: .failure, duration: .seconds(6))
+    }
+
+    /// Starts a scroll capture, or finishes the one in progress. Not while a screenshot overlay is up or a
+    /// recording is selecting or running (FR-69).
+    private func toggleScrollCapture() {
+        scroll.toggle(othersBusy: capturing || recording.isSelecting || recording.isActive)
+    }
+
+    @objc private func scrollCaptureFromMenu() { toggleScrollCapture() }
 
     private func syncPreview(_ preview: PreviewClipboard, _ edits: EditState) {
         do { try preview.update(annotations: edits.annotations, imageOperations: edits.imageOperations) } catch {

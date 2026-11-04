@@ -179,3 +179,5 @@
 "error.scroll.displayNotFound" = "The screen of the selected region is no longer available.";
 "error.scroll.permission" = "Screen Recording permission was turned off.";
 "error.scroll.frame" = "The screen could not be read.";
+"menu.capture.scroll" = "Scroll Capture";
+"hud.scrollHotkeyUnavailable" = "The scroll capture shortcut %@ is already used by another app or another S-Shot shortcut. Choose a different one in Settings, or start from the menu.";

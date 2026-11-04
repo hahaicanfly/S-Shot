@@ -59,7 +59,7 @@ final class HotkeyManager {
     var recordingHandler: (() -> Void)?
     /// The recording hotkey could not be registered (when applied, or when Settings hands the hotkeys back).
     var onRecordingUnavailable: (() -> Void)?
-    private static let recordingID: UInt32 = 100 // capture modes use 1…3 (HotkeyRegistry.id(for:))
+    private static let recordingID: UInt32 = 100 // capture modes use 1…3 (HotkeyRegistry.id(for:)), scroll 101–102
     /// Set in Settings (v2); nil = none.
     private var recordingHotkey: Hotkey?
     private var recordingRegistered = false
@@ -67,6 +67,20 @@ final class HotkeyManager {
     private var suspended = false
     /// Whether a failure on `resume()` is news: it worked before, or it changed while suspended.
     private var recordingNeedsNotice = false
+    /// The scroll capture hotkey and its temporary Esc (F-021 DEC-1 / DEC-2); bookkeeping in SShotCore.
+    private lazy var scrollBook = ScrollHotkeyBook(backend: backend)
+    var scrollHandler: ((ScrollHotkeyBook.Action) -> Void)?
+    /// The scroll capture hotkey could not be registered again after the shortcut recorder closed.
+    var onScrollUnavailable: (() -> Void)?
+
+    /// Registers the scroll capture hotkey, replacing the previous one. False when it is taken; nil clears it.
+    /// Applied after the capture and recording hotkeys, so those keep their keys on a clash.
+    @discardableResult
+    func applyScroll(_ hotkey: Hotkey?) -> Bool { scrollBook.apply(hotkey) }
+
+    /// Esc is registered only while a scroll capture is capturing. False when Esc is taken (Cancel still works).
+    @discardableResult
+    func syncScroll(_ phase: ScrollCapturePhase) -> Bool { scrollBook.sync(phase) }
 
     /// Registers `hotkey` for recording, replacing the previous one. False when it is taken (by another
     /// app, or by a capture mode set to the same keys); nil just clears it. While suspended it is only
@@ -97,6 +111,7 @@ final class HotkeyManager {
         recordingNeedsNotice = recordingRegistered
         registry.suspend()
         backend.unregister(id: Self.recordingID)
+        scrollBook.suspend()
     }
 
     /// Only after a `suspend()` (the Settings window calls this on close as a backstop); a failure is
@@ -107,6 +122,7 @@ final class HotkeyManager {
         report(registry.resume())
         if !registerRecording(), recordingNeedsNotice { onRecordingUnavailable?() }
         recordingNeedsNotice = false
+        if !scrollBook.resume() { onScrollUnavailable?() }
     }
 
     private func report(_ failed: [CaptureMode]) {
@@ -115,6 +131,7 @@ final class HotkeyManager {
 
     fileprivate func fire(_ id: UInt32) {
         if id == Self.recordingID { recordingHandler?(); return }
+        if let action = scrollBook.action(forID: id) { scrollHandler?(action); return }
         guard let mode = registry.mode(forID: id) else { return }
         handler?(mode)
     }
