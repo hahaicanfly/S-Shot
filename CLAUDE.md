@@ -90,7 +90,7 @@ Respond to the user in Traditional Chinese; code comments may be in English; com
 
 ## Tech Stack / Project Relations
 
-macOS 14+ menu-bar screenshot app. Swift 6 + AppKit/SwiftUI + ScreenCaptureKit, built with SwiftPM. Spec: `docs/specs/SPEC-sshot.md`; details: `agent_docs/TECHNICAL-REFERENCE.md`.
+macOS 15+ menu-bar screenshot app. Swift 6 + AppKit/SwiftUI + ScreenCaptureKit, built with SwiftPM. Spec: `docs/specs/SPEC-sshot.md`; details: `agent_docs/TECHNICAL-REFERENCE.md`.
 
 ## Antigravity (agy) Bridge
 
