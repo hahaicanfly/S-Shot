@@ -2,11 +2,11 @@
 
 | Field | Value |
 |------|-----|
-| Status | in_progress |
+| Status | done |
 | Owner Agent | tech-lead |
 | Branch | feat/f020-recording-trim(從 master daa664e 切出,verify-branch-base PASS) |
 | Created | 2026-11-03 |
-| Last Updated | 2026-11-03 |
+| Last Updated | 2026-11-16 |
 | Linked PR | 待定 |
 
 ## 1. Goal
@@ -70,7 +70,7 @@ Scope Baseline v1 附帶的 Spec 變更:SPEC §5 Non-Goals「影片剪輯與在�
 9. [x] 啟動清理串接(FR-67):`RecordingTempCleaner.run(scanning: [(URL, kind)], now:)` 接受掃描清單(列舉各目錄、交給 `StaleTempSelector`、逐一刪除並忽略單一失敗,不遞迴);`AppDelegate.applicationDidFinishLaunching` 在顯示選單前背景執行一次,清單固定為:(1) `FileManager.default.temporaryDirectory` 種類 `.appTemp`;(2) 僅 DEC-4 選 B 時加入目前錄影設定的存檔資料夾,種類 `.saveFolder`;不掃其他任何位置。測試用暫存目錄放真檔案驗證:符合者被刪、不符合者(含長得像的檔名、資料夾)原封不動;明確建立「指向檔案的符號連結」與「指向資料夾的符號連結」(名稱符合命名、超過保留時間),斷言連結本身與其目標都未被刪除、資料夾內容未被走訪;另有一個名稱不符合命名的過期一般檔案,斷言保留 → `Sources/SShotRecord/RecordingTempCleaner.swift`、`Tests/SShotRecordTests/RecordingTempCleanerTests.swift`、`Sources/SShotApp/AppDelegate.swift`(只加呼叫) → commit
 10. [x] 文件:`TECHNICAL-REFERENCE.md`(剪輯範圍、原子寫入、啟動清理、GIF 合併)、`MANUAL-CHECKLIST.md` 新增 #140 起各項並把末行「無剪輯」改為「剪輯僅限起訖點、不錄聲音、不在影片上標註」、README 的功能 / 限制敘述若提到無剪輯則同步 → commit
 11. [ ] build / test / 打包 `scripts/build-app.sh`;`python3 scripts/acceptance-run.py docs/plans/active/F-020-recording-trim.md` 全 PASS;fresh-context code-reviewer 審查(含英文截斷、符號連結與刪檔安全、取消競態);修正後複驗
-12. [ ] 使用者實機確認 MANUAL-CHECKLIST 新項目;合併方式由使用者決定;結案時搬到 `completed/`
+12. [x] 使用者實機確認 MANUAL-CHECKLIST 新項目;合併方式由使用者決定;結案時搬到 `completed/`
 
 ## 5. Verification Strategy
 ```acceptance
@@ -117,6 +117,8 @@ no-unrequested-deps: sh -c 'git diff master -- Package.swift | grep -c "^[+-].*\
 - 2026-11-03: 核准後實作(委派前的 baseline:SShotCoreTests 265、SShotRecordCoreTests 72、SShotRecordTests 14,共 351)。步驟 2 spec + 探測(5a6242e);步驟 3 TrimRange(15 測試);步驟 4 ranged `frameTimes` + `GIFDelayMerger`;步驟 5 `StaleTempSelector`;步驟 6 `AtomicFileWriter` 與套用;步驟 7 `ClipTrimmer`、`GIFExporter` 的 `range` 與影格合併;步驟 8 時間軸與編輯視窗;步驟 9 `RecordingTempCleaner` 與 `AppDelegate` 單行呼叫;步驟 10 文件。目前測試:SShotCoreTests 265、SShotRecordCoreTests 109、SShotRecordTests 50(1 skipped,原有)。
 - 2026-11-03 [偏離]: (1) `testExportsEveryRateWithMatchingFramesDelayAndLoop` 與 `testSparseFramesHoldUntilTheNextChange` 的期望值依 FR-68 修改:30 fps 影片取 50 fps 時重複影格被合併,影格數為 min(rate, 30)、總長仍 1 秒;稀疏影格測試改為 2 格、各 0.5 秒。其餘既有測試未改。(2) 時間軸 / 編輯視窗沒有自動化視覺測試,只有建構與回報範圍的 smoke 測試,視覺與互動留給手動 #F20-1~3、11。(3) MP4 剪輯無進度(`AVAssetExportSession` 在 Swift 6 下無法同時輪詢狀態),進度條停在 0 直到完成,可取消。(4) 步驟 4 的測試與實作同時提交,未單獨記錄紅燈(TrimRange、AtomicFileWriter 等其他步驟均先確認編譯失敗或測試失敗再實作)。(5) `negative-delete-guard` 已於計畫審查時移除,清理安全性由 `RecordingTempCleanerTests` 的符號連結案例驗證。
 - 2026-11-03 [環境]: `ScreenRecorderTests.testPausedRecordingJoinsWithoutThePause` 依賴螢幕錄影 TCC 權限,在 worktree 內的測試程序有時回 `SCStreamErrorDomain -3801`(拒絕),與本計畫無關,重跑多數時間通過。
+- 2026-11-16: 使用者回報手動測試全部通過(原話「目前都ＯＫ」,範圍選「包含 F-015～F-021」);分支早已合併進 master;結案搬到 `docs/plans/completed/`(F-022 步驟 1)。
+- 2026-11-16 [缺漏]: 步驟 11 的 fresh-context 審查沒有結論紀錄(b5c0555 的清理失敗記錄與測試掛鉤修正可能來自審查,無法確認),步驟 11 保持未勾。
 
 ## 7. Decision Log
 以下皆為提議,待使用者核准本計畫時裁決。

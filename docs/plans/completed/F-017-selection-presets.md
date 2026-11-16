@@ -2,11 +2,11 @@
 
 | Field | Value |
 |------|-----|
-| Status | in_progress |
+| Status | done |
 | Owner Agent | tech-lead |
 | Branch | feat/f017-selection-presets(從 master daa664e 切出,verify-branch-base PASS) |
 | Created | 2026-11-03 |
-| Last Updated | 2026-11-03 |
+| Last Updated | 2026-11-16 |
 | Linked PR | 待定 |
 
 ## 1. Goal
@@ -123,6 +123,8 @@ isolation: sh -c '! grep -rlE "import (SShotRecord|SShotRecordCore)" Sources/SSh
 - 2026-11-03: 步驟 1 f04a1e1 Spec FR-61~63(不動檔頭);步驟 2 2e593e7 預設目錄;步驟 3 b983d54 比例鎖定;步驟 4 5591976 固定解析度 / 寬高輸入;步驟 5 218fcc5 邊緣索引;步驟 6 53f8b80 吸附整合;步驟 7 7904273 設定與語系;步驟 8 05055c4 覆蓋層與提示條;33c3d2d 修正語系 key 放錯 target(SShotApp 程式碼只能取 SShotApp 的語系表)。
 - 2026-11-03: 5K 合成影像實測:索引建立 debug 約 4.5 s、release 約 0.03 s;單次查詢 release 約 0.08 ms(半徑 12 px、跨度 2700 px)。release 下完全不需要平行化,所以不用 `concurrentPerform`,以單執行緒 64 列區塊 + 區塊間取消檢查。測試數:SShotCoreTests 265 → 334(`--skip ScreenRecorderTests`,0 failures)。
 - 2026-11-03: 步驟 9:MANUAL-CHECKLIST #F17-1~13、TECHNICAL-REFERENCE 補三個檔案與 Overlay 說明、Spec FR-61/62 文字微調(比例選單選取前即可預選)。`acceptance-run.py`:除 `test`(ScreenRecorderTests 的 TCC 環境失敗)外全 PASS。NFR-2 signpost 比較無法在無介面環境量測,留作 #F17-12 手動確認。
+- 2026-11-16: 使用者回報手動測試全部通過(原話「目前都ＯＫ」,範圍選「包含 F-015～F-021」);分支早已合併進 master;結案搬到 `docs/plans/completed/`(F-022 步驟 1)。
+- 2026-11-16 [缺漏]: 步驟 10 的 fresh-context 審查沒有結論紀錄(2cd263c 的 Enter / Esc 修正可能來自審查,無法確認);使用者實機確認已完成,但因審查部分無證據,步驟 10 保持未勾。
 
 ## 7. Decision Log
 以下皆為「提議」,已於 2026-11-03 由使用者核准(皆採建議值)。

@@ -2,11 +2,11 @@
 
 | Field | Value |
 |------|-----|
-| Status | in_progress |
+| Status | done |
 | Owner Agent | tech-lead |
 | Branch | feat/settings-i18n-appearance(從 master 430c9b3 切出,verify-branch-base PASS) |
 | Created | 2026-10-29 |
-| Last Updated | 2026-10-29 |
+| Last Updated | 2026-11-16 |
 | Linked PR | 待定 |
 
 ## 1. Goal
@@ -32,7 +32,7 @@ Scope Baseline v1: target user=S-Shot 使用者(含不使用中文的使用者)/
 Scope Baseline v2 (2026-10-29): F-013 未完成的文件步驟(SPEC v1.5、TECHNICAL-REFERENCE、README,F-013 計畫結案)併入本計畫步驟 8 / delta 4-field:target user 不變(另含閱讀文件的開發者)/ success metric=SPEC 含錄影 FR 與最低版本 macOS 15、技術文件含錄影模組與語系架構、README 與現況一致、F-013 計畫步驟 16 打勾 / non-goals=不改程式行為;`CLAUDE.md`(Red tier)只提出修改建議 / trigger=步驟 6 審查通過後 / confirmation source=使用者原話「錄影文件一起做」。
 
 ## 2. Context
-- 現況:`SettingsTabsController.fitWindow()`(`SettingsWindow.swift:270`)在每次切換分頁時依該分頁的 fittingSize 改變視窗大小;標題 Untitled 是 `NSTabViewController` 把子 view controller 的(空)標題傳給視窗(`canPropagateSelectedChildViewControllerTitle`,SDK `NSTabViewController.h:51` 已確認)。
+- 現況:`SettingsTabsController.fitWindow()`(`SettingsWindow.swift:270`)在每次切換分頁時依該分頁的 fittingSize 改變視窗大小;標題 Untitled 是 `NSTabViewController` 把子 view controller 的(空)標題傳給視窗(`canPropagateSelectedChildViewControllerTitle`,SDK 的 NSTabViewController 標頭第 51 行已確認)。
 - 介面中文字串分布(含少數非介面用途,實作時逐一判斷):SShotApp 約 124、SShotCore 約 55、SShotRecord 約 19、SShotRecordCore 約 15。
   - §5 `no-cjk-literals` 檢查在目前程式碼上找到 178 處中文字串常值(檢查本身可正確失敗)。
 - 既有的局部雙語:標註工具列(`ToolbarItems.swift`)已有 zh/en 成對文字,由 `ToolbarLanguage.current` 依 `Locale.preferredLanguages` 的第一個語言是否為 zh 開頭決定。簡體中文系統會因此顯示中文工具列,與 DEC-3 其他介面顯示英文不一致。
@@ -69,12 +69,12 @@ Scope Baseline v2 (2026-10-29): F-013 未完成的文件步驟(SPEC v1.5、TECHN
 
 ## 4. Step-by-step Plan
 1. [x] 使用者核准本 ExecPlan(含線框與 §7 提議項)→ baseline 250 + 68 + 14;feature-list 新增 F-014
-2. [x] 基礎建設:`Package.swift` 設 `defaultLocalization: "en"`,四個 target 加 `Resources/{en,zh-Hant}.lproj/Localizable.strings`;`build-app.sh` 複製資源包、Info.plist 加 `CFBundleDevelopmentRegion` / `CFBundleLocalizations`;語系檔一致性測試(key 與格式參數)→ build/test 綠 → commit
+2. [x] 基礎建設:`Package.swift` 設 `defaultLocalization: "en"`,四個 target 加 en 與 zh-Hant 兩份 Localizable.strings(位於各 target 的 Resources 下);`build-app.sh` 複製資源包、Info.plist 加 `CFBundleDevelopmentRegion` / `CFBundleLocalizations`;語系檔一致性測試(key 與格式參數)→ build/test 綠 → commit
 3. [x] TDD SShotCore:`AppLanguage`(跟隨系統/繁中/English ↔ `AppleLanguages` 值)、`AppAppearance`(跟隨系統/淺色/深色)、`Settings` 新增 `appearance` 與 `showsSystemShortcutWarnings`(舊資料缺欄位時取預設值)、`HotkeyConflicts` 依開關決定是否回傳系統衝突提示;`RecordingHotkeyConflicts` 同步 → commit
 4. [x] 設定視窗:固定大小(取所有分頁最大尺寸)、標題「設定」、不再依分頁改變大小;「一般」加外觀與語言;「快捷鍵」加提示開關;外觀於啟動與變更時套用到 `NSApp.appearance`;「立即重新啟動」→ commit
 5. [x] 字串搬移(分批,每批 build/test 綠後 commit):SShotCore → SShotRecordCore → SShotRecord → SShotApp;補齊英文翻譯;標註工具列保留既有 zh/en 成對文字與測試,只把 `ToolbarLanguage.current` 改成跟其他介面同一個語言判斷(DEC-7)
 6. [x] build/test/打包;§5 機械檢查(無中文字串常值);MANUAL-CHECKLIST 新增項目;fresh-context code-reviewer 審查(含英文介面的截斷與格式參數)
-7. [ ] 使用者實機確認(中文、英文、深淺色、提示開關)
+7. [x] 使用者實機確認(中文、英文、深淺色、提示開關)
 8. [x] SPEC v1.5(含 F-013 錄影與本計畫)、TECHNICAL-REFERENCE、README 同步;F-013 計畫步驟 16 打勾並結案;合併方式由使用者決定
 
 ## 5. Verification Strategy
@@ -100,6 +100,7 @@ no-cjk-literals: sh -c '! grep -rn --include="*.swift" "\"[^\"]*[一-龥]" Sourc
 - 2026-10-29 [SCOPE-CHANGE: v1→v2]: 使用者要求 F-013 文件一起做,併入步驟 8。
 - 2026-10-29: 步驟 6:fresh-context code-reviewer(sonnet)0 Blocker、4 Warning:W1 錄影控制列 236 pt 放不下英文暫停狀態、W2「Screen Recording」超出 110 pt 標題欄、W3「Discard 12 cards?」超出批次按鈕、W4「立即重新啟動」固定等 1 秒,結束確認回答較慢時不會重新開啟。b36ea52 修正:控制列依目前語言最長狀態計算寬度、標題欄 130 pt、確認文字改「Discard %ld?」、重啟 helper 等舊 pid 結束才開啟且取消結束時終止 helper(shell 模擬驗證:等待中不觸發、結束後觸發、被終止則不觸發);「一般」分頁也以所有提示列都顯示的版本量高度。修正已送 fresh-context 複驗。
 - 2026-10-29: 步驟 8:文件同步 be4539d(SPEC v1.5 FR-41~53、TECHNICAL-REFERENCE 中英、README 中英 S-Shot 段、MANUAL-CHECKLIST #131–139、F-013 步驟 16 打勾;F-013 因手測 #103–130 未紀錄仍為 in_progress)。fresh-context 讀回驗證找到 1 處過時描述(控制列固定 236 pt),8a9d632 修正。打包時 codesign 因螢幕鎖定等待鑰匙圈授權。
+- 2026-11-16: 使用者回報手動測試全部通過(原話「目前都ＯＫ」,範圍選「包含 F-015～F-021」);分支早已合併進 master;結案搬到 `docs/plans/completed/`(F-022 步驟 1)。
 
 ## 7. Decision Log
 - DEC-1 (2026-10-29): 語系套用到整個 App,重新啟動後生效;做法為在 App 的 defaults 寫入 `AppleLanguages`,選「跟隨系統」時刪除該 key(使用者決定範圍與時機;做法依 §2 探測)。

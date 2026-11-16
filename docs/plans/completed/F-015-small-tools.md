@@ -2,11 +2,11 @@
 
 | Field | Value |
 |------|-----|
-| Status | in_progress |
+| Status | done |
 | Owner Agent | tech-lead |
 | Branch | feat/f015-small-tools(從 master daa664e 切出,verify-branch-base PASS) |
 | Created | 2026-11-03 |
-| Last Updated | 2026-11-03 |
+| Last Updated | 2026-11-16 |
 | Linked PR | 待定 |
 
 ## 1. Goal
@@ -71,7 +71,7 @@ Scope Baseline v1: target user=S-Shot 使用者(截圖後需要標註、辨識�
 - TDD:每個 FR 的純邏輯先寫失敗測試,測試以 FR 編號命名(例如 `testFR55_spotlightOverlapStaysBright`);UI 部分以 MANUAL-CHECKLIST 補。不新增 package 依賴。
 - 既有測試不改期望值;`swift build` 無警告;`swift test` 全綠(基準以步驟 1 的實測為準)。
 - NFR-3:S-Shot 自己不發任何網路請求。開啟網址只能呼叫 `NSWorkspace.shared.open`,且必須在使用者按下確認後;僅 `http` / `https` 可開啟,其他 scheme(`file:`、自訂 scheme、`javascript:`)只允許複製。
-- 所有介面字串進 `Resources/{en,zh-Hant}.lproj/Localizable.strings`,key 兩邊一致、格式參數一致;Swift 原始碼不得出現中文字串常值(沿用 F-014 `no-cjk-literals`,工具列 `ToolbarItems.swift` 的 zh/en 成對文字例外)。
+- 所有介面字串進 en 與 zh-Hant 兩份 Localizable.strings(位於各 target 的 Resources 下),key 兩邊一致、格式參數一致;Swift 原始碼不得出現中文字串常值(沿用 F-014 `no-cjk-literals`,工具列 `ToolbarItems.swift` 的 zh/en 成對文字例外)。
 - 不引入投機抽象:`ImageOperation` 只有 `invert` 一個 case(F-019 再加);沒有通用的「效果管線」、外掛或註冊機制。
 - `.claude/rules/security.md`:不硬編碼機密、不記錄 QR 內容到 log(QR 內容可能含 token)。
 - Spec 只以「新增 FR + 測試策略行」修改對應 §3 小節;**不改 Spec 標頭與版本行**(合併時由 lead 統一)。
@@ -125,7 +125,7 @@ Scope Baseline v1: target user=S-Shot 使用者(截圖後需要標註、辨識�
     - 測試:`testFR60_onlyCapturePlays`、`testFR60_disabledNeverPlays`、`testFR60_settingsOldDataDefaults`、`testFR60_settingsRoundTrip`;`AppPreferencesTests` 追加設定回歸;手動 #F15-13 ~ #F15-14 → commit
 13. [x] 整合收尾:`swift build && swift test`、`scripts/build-app.sh`(確認音檔隨資源包進 `Contents/Resources`)、§5 機械檢查全跑;Spec 新增 FR-54 ~ FR-60 與測試策略行;`MANUAL-CHECKLIST.md` 追加項目;`TECHNICAL-REFERENCE.md` 補釘選視窗、影像操作歷史、QR 流程與音效;README 功能清單追加一行 → commit
 14. [ ] fresh-context code-reviewer 審查(重點:反相與 undo 時間軸的回歸、聚光燈重疊、QR 開啟確認不可繞過、音效不在主執行緒阻塞、釘選視窗生命週期與記憶體);Blocker 修完複驗
-15. [ ] 使用者實機確認(MANUAL-CHECKLIST #F15-1 ~ #F15-14);合併方式由使用者決定,Spec 標頭 / 版本行由 lead 合併時統一
+15. [x] 使用者實機確認(MANUAL-CHECKLIST #F15-1 ~ #F15-14);合併方式由使用者決定,Spec 標頭 / 版本行由 lead 合併時統一
 
 ### 風險與回退
 快照結構改動(步驟 8、9)的呼叫點清單,實作時逐一確認並各有測試覆蓋:
@@ -184,6 +184,8 @@ spec-has-new-frs: sh -c 'for n in 54 55 56 57 58 59 60; do grep -q "FR-$n" docs/
 - 2026-11-03: 實作步驟 2 ~ 13(每步一個 commit,build/test 綠):FR-59 → FR-58 核心 → FR-58 UI → FR-56 → FR-55(核心與 UI 合併為一個 commit)→ FR-57 核心 → FR-57 UI 與輸出路徑 → FR-54 核心 → FR-54 視窗與入口 → FR-60 → 文件。SShotCore 測試 265 → 331(+66),SShotRecordCore 72、SShotRecord 14 不變。acceptance-run 16/16 PASS。
 - 偏差:(1) 步驟 6、7 合併一個 commit;(2) `ToolbarItemsTests.testEveryToolHasOneItemInToolbarOrder` 的期望值依 DEC-2 加入聚光燈(唯一被修改的既有期望值);(3) 反相的 `simplified`:連續兩次反相在 `AnnotationDocument` 內直接消去,使結果與原圖逐像素相同、輸出去重成立;(4) CIColorInvert 本身處理預乘 alpha,額外 un/premultiply 會破壞半透明像素,已移除並以測試固定;(5) 聚光燈拖曳中只畫白色虛線框,暗化層在放開後與其他已提交聚光燈一起畫(避免預覽時疊加);(6) 音效 hook 在 `AppDelegate.startCapture` 一行、啟動與設定變更各一行預熱。
 - 待辦:步驟 14 fresh-context 審查、步驟 15 使用者實機確認(MANUAL-CHECKLIST #F15-1 ~ #F15-16;含音效聽感、QR 實測、釘選跨桌面)。
+- 2026-11-16: 使用者回報手動測試全部通過(原話「目前都ＯＫ」,範圍選「包含 F-015～F-021」);分支早已合併進 master;結案搬到 `docs/plans/completed/`(F-022 步驟 1)。
+- 2026-11-16 [缺漏]: 步驟 14(fresh-context code-reviewer)在本計畫與 commit 訊息中都沒有審查結論紀錄;實作後另有 ef4a732(OCR 取消與逾時)修正,是否為審查結果無法確認,步驟 14 保持未勾。
 
 ## 7. Decision Log
 以下皆為「提議」,核准本計畫時請逐項確認或改選。

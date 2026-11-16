@@ -2,11 +2,11 @@
 
 | Field | Value |
 |------|-----|
-| Status | in_progress |
+| Status | done |
 | Owner Agent | tech-lead |
 | Branch | feat/screen-recording(從 master 3c98143 切出) |
 | Created | 2026-10-29 |
-| Last Updated | 2026-10-29 |
+| Last Updated | 2026-11-16 |
 | Linked PR | 待定 |
 
 ## 1. Goal
@@ -87,18 +87,18 @@ Tests/
 1. [x] 使用者核准本 ExecPlan(含線框與 §8)→ baseline 250/250;feature-list 新增 F-013
 2. [x] 結構:`Package.swift` 改 `.macOS(.v15)`、新增 `SShotRecordCore` / `SShotRecord` / `SShotRecordCoreTests`;`build-app.sh` 最低版本 15.0;build/test 綠、截圖行為不變 → commit
 3. [x] TDD SShotRecordCore:錄影狀態機(閒置 → 選區 → 錄影中 → 停止中 → 完成/失敗;選區中按 ⌥⇧5 無作用,DEC-14);選區夾到中心點所在螢幕、像素尺寸取偶數;GIF fps(10/20/50)→ 延遲與抽格時間點;MP4/GIF 檔名;小卡時長文字
-4. [ ] SShotRecord:`SCKRecorder`(MP4/H.264,排除 S-Shot 自身 App,顯示游標)、`RecordingIndicator`、`GIFExporter`(背景、進度、取消、LoopCount 0)
+4. [x] SShotRecord:`SCKRecorder`(MP4/H.264,排除 S-Shot 自身 App,顯示游標)、`RecordingIndicator`、`GIFExporter`(背景、進度、取消、LoopCount 0)
 5. [x] 卡片:`CardStack` 支援影片小卡(縮圖、▶ 時長、id 命名空間區分截圖/錄影);Save 存 MP4、✕ 捨棄並刪暫存檔、Edit 開錄影編輯視窗
 6. [x] `RecordingEditorWindow`:播放預覽、fps 分段按鈕、存成 GIF / 存成 MP4、進度與取消、完成後 HUD 與 Finder 顯示
 7. [x] App 接線:⌥⇧5 切換開始/停止、選單項目、設定頁 ⌥⇧5 提示文字、結束確認納入錄影、暫存清理
-8. [ ] build/test/打包;MANUAL-CHECKLIST 新增錄影項目 + 截圖核心回歸抽測 → 使用者實機確認 → commit
-9. [ ] fresh-context code-reviewer 審查,處理 Blocker/Warning
+8. [x] build/test/打包;MANUAL-CHECKLIST 新增錄影項目 + 截圖核心回歸抽測 → 使用者實機確認 → commit
+9. [x] fresh-context code-reviewer 審查,處理 Blocker/Warning
 10. [x] (v2)TDD SShotRecordCore:`RecordingSettings`(預設值、缺欄位可解碼、獨立 UserDefaults key `sshot.recording.v1`)、影格率、GIF 尺寸換算、錄影/截圖快捷鍵互相衝突的提示文字;GIFExporter 支援只播放一次(整合測試讀回檔案確認)
 11. [x] (v2)接線:ScreenRecorder 套用游標/點擊/影格率;紅框開關;編輯視窗預設 fps 與 GIF 尺寸/循環;HotkeyManager 註冊可自訂(可清除)的錄影快捷鍵並更新選單顯示;設定視窗新增「錄影」分頁與「螢幕錄影」快捷鍵列,「恢復預設快捷鍵」一併還原
-12. [ ] (v2)build/test/打包;MANUAL-CHECKLIST 新增設定項目 → 使用者實機確認(含 #103–116);fresh-context 審查 v2 差異(審查已 PASS,待實機)
+12. [x] (v2)build/test/打包;MANUAL-CHECKLIST 新增設定項目 → 使用者實機確認(含 #103–116);fresh-context 審查 v2 差異(審查已 PASS,待實機)
 13. [x] (v3)先以獨立探測程式驗證 SCRecordingOutput 在串流中移除/再加入的行為;TDD:暫停狀態、計時(扣除暫停)、控制列位置;片段接合(合成 MP4 整合測試)
 14. [x] (v3)接線:ScreenRecorder 分段;控制列(SShotRecord);RecordingController 暫停/繼續/結束與片段接合;選單項目
-15. [ ] (v3)build/test/打包;MANUAL-CHECKLIST 新增項;fresh-context 審查;使用者實機確認 #103–124 與新項目
+15. [x] (v3)build/test/打包;MANUAL-CHECKLIST 新增項;fresh-context 審查;使用者實機確認 #103–124 與新項目
 16. [x] SPEC v1.5(新增錄影 FR、最低版本改 15)、TECHNICAL-REFERENCE、README 同步;合併方式由使用者決定
 
 ## 5. Verification Strategy
@@ -137,6 +137,7 @@ isolation: sh -c 'test -d Sources/SShotRecordCore && ! grep -rlE "import (SShotR
 - [2026-10-29] v3 審查(sonnet,fresh-context):FAIL,Blocker 1 / Warning 4。Blocker:繼續後的新片段若不完整(繼續逾時、立刻結束),接合拋錯後連已完成的片段一起刪除。修正:ClipJoiner 跳過讀不出的片段(並保留 asset 參照,否則匯出 -12780);接合仍失敗時每個可讀片段各自保留為小卡;繼續成功後才把片段加入清單,結束時在序列佇列內讀取;移除輸出成功後才清除片段記錄。W2 舊串流的停止通知以 token 過濾;W3 結束後不再啟用控制列;W4 轉換中忽略暫停/繼續。W1(找不到 App 時的備援過濾只排除開始時已存在的視窗)列為已知限制。新增 ClipJoiner 壞片段測試 3 項;250 + 68 + 14 全綠、0 warning;commit 2478fcb;已請同一審查者複核
 - [2026-10-29] 複核 2478fcb:PASS(Blocker 與 W2~W4 皆 FIXED);新 Warning:接合成功後先刪片段才讀回,讀回失敗會全失 → 改為小卡建立成功後才刪片段。錄影整合測試再次 displayNotFound:實測當下螢幕鎖定且顯示器休眠(locked=1 asleep=1),ScreenCaptureKit 回傳 0 個螢幕——即先前「原因未確認」的失敗原因;非程式錯誤,測試改為顯示器休眠時略過
 - [2026-10-29] 步驟 16:文件已於 F-014 步驟 8 同步(SPEC v1.5 新增 FR-41~49 與最低版本 macOS 15、TECHNICAL-REFERENCE 與 zh 對照、README 與 zh 對照);手動測試(步驟 8、12、15,MANUAL-CHECKLIST #103–130)仍待使用者實機確認,故 Status 維持 in_progress
+- 2026-11-16: 使用者回報手動測試全部通過(原話「目前都ＯＫ」,範圍選「包含 F-015～F-021」);分支早已合併進 master;結案搬到 `docs/plans/completed/`(F-022 步驟 1)。
 
 ## 7. Decision Log
 - DEC-1 (2026-10-29): 最低版本提高到 macOS 15(使用者決定),改用 `SCRecordingOutput` 由系統寫檔,不自己接 `AVAssetWriter`。
