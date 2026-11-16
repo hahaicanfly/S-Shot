@@ -8,6 +8,8 @@ public struct PendingCapture: Sendable {
     public let id: Int
     public let captured: CapturedImage
     public let capturedAt: Date
+    /// File name of an opened image (F-022); nil for screenshots. Opened images never touch the clipboard.
+    public let sourceName: String?
     /// Its annotation window is open; Save and discard wait until it closes.
     public fileprivate(set) var isEditing = false
 
@@ -36,10 +38,10 @@ public struct CaptureQueue: Sendable {
     public var count: Int { items.count }
 
     @discardableResult
-    public mutating func add(_ captured: CapturedImage, at date: Date = Date()) -> Int {
+    public mutating func add(_ captured: CapturedImage, sourceName: String? = nil, at date: Date = Date()) -> Int {
         let id = nextID
         nextID += 1
-        items.insert(PendingCapture(id: id, captured: captured, capturedAt: date), at: 0)
+        items.insert(PendingCapture(id: id, captured: captured, capturedAt: date, sourceName: sourceName), at: 0)
         return id
     }
 

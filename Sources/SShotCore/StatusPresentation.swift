@@ -7,6 +7,11 @@ public enum AnnotatorStatus {
     public static func title(pixelWidth: Int, pixelHeight: Int) -> String {
         L10n.tr("annotator.title", pixelWidth, pixelHeight)
     }
+
+    /// Title for an opened image file (F-022 DEC-4): "photo.jpg — 1440 × 900".
+    public static func title(fileName: String, pixelWidth: Int, pixelHeight: Int) -> String {
+        L10n.tr("annotator.title.file", fileName, pixelWidth, pixelHeight)
+    }
 }
 
 /// Left side of the annotator's status bar: where the preview clipboard stands.

@@ -19,6 +19,7 @@
 
 /* Annotator status bar */
 "annotator.title" = "S-Shot 標註 — %ld × %ld";
+"annotator.title.file" = "%@ — %ld × %ld";
 "clipboard.copied" = "已複製到剪貼簿";
 "clipboard.updated" = "已更新(含標註)";
 "clipboard.replaced" = "剪貼簿已被其他內容取代";

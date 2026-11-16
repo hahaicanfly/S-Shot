@@ -20,6 +20,7 @@
 
 /* Annotator status bar */
 "annotator.title" = "S-Shot Annotation — %ld × %ld";
+"annotator.title.file" = "%@ — %ld × %ld";
 "clipboard.copied" = "Copied to clipboard";
 "clipboard.updated" = "Updated (with annotations)";
 "clipboard.replaced" = "Clipboard was replaced by something else";
