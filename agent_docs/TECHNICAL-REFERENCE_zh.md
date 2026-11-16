@@ -1,11 +1,11 @@
 # S-Shot — 技術百科
 
-> AI agent 技術百科(`TECHNICAL-REFERENCE.md` 的繁體中文對照版,結構相同,兩檔同步更新)。架構大改後同步更新。最後更新:2026-11-04(F-021 / Spec v1.7)。
+> AI agent 技術百科(`TECHNICAL-REFERENCE.md` 的繁體中文對照版,結構相同,兩檔同步更新)。架構大改後同步更新。最後更新:2026-11-16(F-022 / Spec v1.8)。
 
 ## 1. 專案概覽
-**核心使命**: macOS 選單列截圖與錄影 App —— 區域(可跨螢幕)/全螢幕/視窗截圖、延時截圖、標註(畫筆、箭頭、矩形、橢圓、螢光筆、編號、文字、馬賽克/模糊)、OCR,完成後依設定複製到剪貼簿及/或存檔;捲動截圖(手動往下捲、自動拼成長圖,F-021 第 1 階段);區域/全螢幕錄影(MP4,可暫停)並可轉 GIF;介面支援繁體中文 / English 與淺色 / 深色。最低 macOS 15。
-**規格**: `docs/specs/SPEC-sshot.md` v1.7(FR-/NFR- 編號為測試追溯依據)。
-**目前版本**: 1.0.0 bundle 版本(功能對應 Spec v1.7;ExecPlan F-006 → F-007 → F-008 → F-010 → F-011 → F-012 → F-013 → F-014 → F-015 / F-017 / F-020 → F-021;bundle 版本尚未隨 F-010~F-014 調整)
+**核心使命**: macOS 選單列截圖與錄影 App —— 區域(可跨螢幕)/全螢幕/視窗截圖、延時截圖、標註(畫筆、箭頭、矩形、橢圓、螢光筆、編號、文字、馬賽克/模糊)、OCR,完成後依設定複製到剪貼簿及/或存檔;捲動截圖(手動往下捲、自動拼成長圖,F-021 第 1 階段);開啟既有圖片檔進入標註(F-022);區域/全螢幕錄影(MP4,可暫停)並可轉 GIF;介面支援繁體中文 / English 與淺色 / 深色。最低 macOS 15。
+**規格**: `docs/specs/SPEC-sshot.md` v1.8(FR-/NFR- 編號為測試追溯依據)。
+**目前版本**: 1.0.0 bundle 版本(功能對應 Spec v1.8;ExecPlan F-006 → F-007 → F-008 → F-010 → F-011 → F-012 → F-013 → F-014 → F-015 / F-017 / F-020 → F-021 → F-022;bundle 版本尚未隨 F-010~F-014 調整)
 
 ## 2. 技術棧
 | 層次 | 技術 | 備註 |
@@ -60,6 +60,7 @@ SShotCore  <──  SShotRecordCore  <──  SShotRecord  <──  SShotApp
 | `ScrollFrameMatcher.swift` | F-021(FR-71,DEC-3 A):`ScrollFrame`(影格畫進固定格式的 8 位元灰階緩衝,不讀來源的 `bytesPerRow` / 位元組順序;建立時算好右側捲軸條上限(24 pt)以左最多 192 個取樣欄、每列的亮度與水平變化輪廓、哪些列有資訊;保留原影像供拼接);`ScrollFrameMatcher.match(previous:current:) -> ScrollMatch?`:頂端沒變的列 = 固定標頭(全部沒變 = 位移 0);以列輪廓排出最多 10 個候選位移(連同 ±1),先用 160 個探測列篩、再用全部有資訊的列驗證「吻合列比例」≥ 0.85;另一個相差 ≥ 2 列的位移比例差不到 0.05 時視為模稜兩可回 nil;空白畫面、重疊少於 `minimumOverlap`(內容高度 1/10,至少 32 列)也回 nil;位移後右側上限內不跟著內容走的欄 = 捲軸寬度。1600 × 2000 一對:debug 約 72 ms、release 約 2 ms |
 | `ScrollStitcher.swift` | F-021(FR-71 / FR-72):依高度上限一次配置的 BGRA context(色彩空間取第一張;macOS 只提交寫到的頁面);第一張整張放入,之後只把位移 > 0 的底部新列接上並更新參考影格;≤ 0 為 `.unchanged`,對不上為 `.lost`(參考不變),到上限截斷為 `.reachedLimit`;`makeImage()` 放掉 context(避免 copy-on-write 多一份)並裁掉看過最寬的捲軸條 |
 | `ScrollCapture.swift` | F-021:`ScrollCaptureLimits`(高度上限 30,000 px、影格間隔 50 ms)、`ScrollRegion.target`(選螢幕規則同錄影 FR-41,像素對齊同區域截圖、不取偶數)與 `isLargeEnough`(DEC-9:64 × 120 px)、`ScrollHotkeyConflicts`(捲動列的重複 / 系統衝突;`isScrollHotkey` 給錄影列反向判斷)、`ScrollCaptureSession`(idle → selecting → capturing → finishing → idle;忙碌時擋截圖與錄影;選取中再按快捷鍵無作用)、`ScrollHotkeyBook`(捲動截圖快捷鍵 id 101 與暫時的無修飾 Esc id 102;Esc 只在 capturing 註冊,由 `sync(phase)` 決定,所以每條結束路徑都會解除;suspend / resume 兩者一起) |
+| `ImageImport.swift` | F-022(FR-75):`ImageImport.load(_:) throws -> CapturedImage`,只用 `CGImageSource` 讀檔、從不寫入;先讀檔頭屬性,`fits(pixelWidth:pixelHeight:)` 超過上限(任一邊 30,000 px、總像素 1.6 億)回 `ImageImportError.tooLarge` 且不解碼,讀不到回 `.unreadable`;只取第一格;方向不是 1 時以 `kCGImageSourceCreateThumbnailWithTransform` + `FromImageAlways` + `MaxPixelSize` = 長邊解出轉正後的完整影像(不用內嵌縮圖);`normalized(_:)`:RGB、每色版 8 位元、32 bpp 且 alpha 排列可直接用的影像原樣回傳,其餘(灰階、CMYK、16 位元、浮點)重繪成 sRGB 8 位元 premultiplied RGBA;`scale(dpiWidth:dpiHeight:)`:144 ± 1 → 2、216 ± 1 → 3、其他 → 1(PNG 以每公尺像素數存放,所以有容差)。`CaptureCards.swift` 的 `PendingCapture.sourceName` 記得來源檔名(隨卡片移除消失),`AnnotatorStatus.title(fileName:...)` 產生含檔名的視窗標題 |
 | `PermissionWatcher.swift` | 授權輪詢(可注入時鐘) |
 | `RecentCaptures.swift` | 最近 5 筆截圖與儲存 |
 
@@ -118,7 +119,7 @@ SShotCore  <──  SShotRecordCore  <──  SShotRecord  <──  SShotApp
 | `CaptureSound.swift` | F-015:專用序列佇列上的預熱 `AVAudioPlayer`(不用 `NSSound`);音檔 `capture-shutter.wav` 由 `scripts/gen-capture-sound.py` 合成 |
 | `HUD.swift` | 非啟用浮動提示(`HUDContent`:圖示、存檔縮圖、淡入淡出) |
 | `Theme.swift` | 間距 4/8/12/16、面板圓角、品牌藍(僅用於 S-Shot 自繪的選取框/把手);控制項跟隨系統強調色 |
-| `AppDelegate.swift` | F-011 佇列流程(截圖 → 佇列 + 複製 + 卡片;每張卡片各自的標註視窗;Edit/Save/✕;F-012 全部儲存/全部捨棄;結束確認與全部儲存;`addRecent` 共用;F-013 錄影接線、截圖與錄影混合卡片;F-014 啟動時套用外觀、`relaunch()`;F-021 截圖與捲動截圖共用 `deliver(_:)`(音效 → 跳過標註 → 卡片),截圖、錄影、捲動截圖互斥,捲動截圖選單項目與快捷鍵重新套用)、選單列(SF Symbol、快捷鍵顯示)、延時選單(頂部秒數選擇)與倒數、權限流程與一鍵重開、最近截圖選單、輸出流程 |
+| `AppDelegate.swift` | F-011 佇列流程(截圖 → 佇列 + 複製 + 卡片;每張卡片各自的標註視窗;Edit/Save/✕;F-012 全部儲存/全部捨棄;結束確認與全部儲存;`addRecent` 共用;F-013 錄影接線、截圖與錄影混合卡片;F-014 啟動時套用外觀、`relaunch()`;F-022 `openImages(_:)`(背景 `Task.detached` 讀檔、`isFileURL` 過濾、失敗彙整成一個 HUD、每個檔案一張卡片並立刻開標註視窗、`cascadeTopLeft` 錯開)、`showAnnotator` 對有 `sourceName` 的卡片不建立預覽剪貼簿(`preview` 為 Optional)、選單「開啟圖片…」、`application(_:open:)` 與啟動完成前的暫存佇列;F-021 截圖與捲動截圖共用 `deliver(_:)`(音效 → 跳過標註 → 卡片),截圖、錄影、捲動截圖互斥,捲動截圖選單項目與快捷鍵重新套用)、選單列(SF Symbol、快捷鍵顯示)、延時選單(頂部秒數選擇)與倒數、權限流程與一鍵重開、最近截圖選單、輸出流程 |
 
 ### 擷取流程
 ```
@@ -144,12 +145,23 @@ SShotCore  <──  SShotRecordCore  <──  SShotRecord  <──  SShotApp
   → 取消 / Esc / 失敗 / 權限收回 → 不輸出;一律經 end(_:image:) 回到 idle
 ```
 
+### 開啟圖片檔流程(F-022)
+```
+選單「開啟圖片…」(NSApp.activate → NSOpenPanel,.image,可多選)/ Finder 打開檔案的應用程式 / 拖到 Dock 圖示 → application(_:open:)
+  → 啟動完成前收到的 URL 先進 queuedOpenURLs,applicationDidFinishLaunching 結束後才處理
+  → AppDelegate.openImages:只收 isFileURL → 逐一 Task.detached { ImageImport.load } → 回主執行緒
+  → 成功:CaptureQueue.add(_, sourceName:) + editCapture(不播音效、不套用跳過標註、不複製到剪貼簿)→ 標註視窗(標題「檔名 — 寬 × 高」)
+         → 完成:OutputSession.complete(…, copy: true)(依完成後動作存新檔或複製);取消:卡片保留
+  → 失敗:彙整成一個 HUD(檔名 + 原因:不是可讀取的圖片 / 太大)
+```
+原始檔唯讀:整個流程沒有以開啟的 URL 為目標的寫入、移動或刪除;輸出一律是新檔(`OutputSession` 只會覆蓋自己存過的檔)。Info.plist(`scripts/build-app.sh`)宣告 `CFBundleDocumentTypes`:`LSItemContentTypes = [public.image]`、`CFBundleTypeRole = Viewer`、`LSHandlerRank = Alternate`,所以 S-Shot 出現在「打開檔案的應用程式」但不會成為預設程式。
+
 ### 座標系
 - 全域:`CGDisplayBounds` 空間,左上原點,points。覆蓋層 view 為 flipped,`global = local + display.bounds.origin`。
 - 標註:影像像素,左上原點;線寬、字級以 pt 表示,渲染時乘以擷取 scale。
 
 ## 4. 測試策略
-TDD:先紅後綠;重構前先補特性化測試。`swift test`(三個測試 target)必須全綠,SShotCore 行覆蓋率 ≥ 80%(F-008 結束時 96%;F-010 結束時 213 個測試;F-011 結束時 234 個;F-012 結束時 249 個;F-014 步驟 5 後 SShotCore 265 + SShotRecordCore 72 + SShotRecord 14;F-021 步驟 8 後 SShotCore 453 + SShotRecordCore 109 + SShotRecord 50)。系統整合以 `docs/specs/MANUAL-CHECKLIST.md` 手動驗證,清單標示哪些項目的邏輯已由單元測試覆蓋。
+TDD:先紅後綠;重構前先補特性化測試。`swift test`(三個測試 target)必須全綠,SShotCore 行覆蓋率 ≥ 80%(F-008 結束時 96%;F-010 結束時 213 個測試;F-011 結束時 234 個;F-012 結束時 249 個;F-014 步驟 5 後 SShotCore 265 + SShotRecordCore 72 + SShotRecord 14;F-021 步驟 8 後 SShotCore 453 + SShotRecordCore 109 + SShotRecord 50;F-022 步驟 2 後 SShotCore 468)。系統整合以 `docs/specs/MANUAL-CHECKLIST.md` 手動驗證,清單標示哪些項目的邏輯已由單元測試覆蓋。
 
 ## 5. 已知限制
 - ad-hoc 簽章:每次重新打包,螢幕錄製權限可能需重新授權;開機自啟在未正式簽章時可能無法註冊。
@@ -157,6 +169,7 @@ TDD:先紅後綠;重構前先補特性化測試。`swift test`(三個測試 targ
 - 錄影不錄聲音、不支援視窗錄影與跨螢幕錄影、在影片上標註;剪輯只有起訖點(FR-64~65),小卡 Save 與「全部儲存」不套用範圍(DEC-1);GIF 與 MP4 輸出都在存檔資料夾內暫存後原子換名(FR-66),啟動時清除當機殘留的暫存檔(FR-67);GIF 相同影格合併(FR-68),在 30 fps 影片上選 50 fps 會得到最多 30 個不同影格、總長不變。
 - 錄影排除 S-Shot 自身視窗:找不到 App 時的備援過濾只排除開始時已存在的視窗(F-013 v3 審查 W1)。
 - 捲動截圖只做第 1 階段:只支援手動往下捲、單一螢幕;不做自動捲動、往回捲超出重疊範圍後重新對齊、底部固定橫幅與固定側邊欄、影片與動畫區域、橫向捲動(Spec §5)。捲動截圖進行中以 Carbon 暫時註冊無修飾的 Esc,這段期間其他 App 收不到 Esc(結束即解除)。捲動截圖排除所有 S-Shot 視窗(含釘選圖片),區域截圖只排除卡片,所以選區內有釘選圖片時兩者輸出不同。每張影格是一次整螢幕截圖(本機 3456 × 2234 約 26 ms),5K 螢幕的實際影格率待實機確認(MANUAL-CHECKLIST #F21-10)。已知限制(F-021 code review):選區中會變動的部分不到 20% 時視為沒動,面板不顯示「對不上」(例如選區大半是靜止的工具列);右側 24 pt 內不跟著內容走的浮動元素(例如「回到頂端」按鈕)會被當成捲軸條,整張長圖右側被裁掉同樣寬度。
+- 開啟圖片檔(F-022):每側 ≤ 30,000 px 且總像素 ≤ 1.6 億,接近上限的圖(約 640 MB 加轉換副本)編輯時的記憶體與流暢度只實測過編碼、未實測編輯;只取多影格 / 多頁檔的第一格,不支援 PDF、SVG 等向量或文件格式;縮放比只認 144 / 216 DPI(± 1),其他一律 1;⌘O 只在選單展開時有效;Finder 看不到 S-Shot 時需先開一次 App,仍看不到再執行 `lsregister -f build/S-Shot.app`;冷啟動開檔的訊息順序以不依賴順序的暫存佇列處理,尚待實機確認(MANUAL-CHECKLIST #F22-4)。
 - 螢幕鎖定且顯示器休眠時 ScreenCaptureKit 回傳 0 個螢幕,真實錄影整合測試會略過。
 - 語言切換需重新啟動;系統提供的文字(權限對話框、系統錯誤描述)不隨 App 語言。
 - 錄影控制列寬度依目前語言的最長狀態自動計算(最小 236 pt);英文介面在其他固定寬度處(卡片按鈕、快捷鍵列標題)是否截斷需實機確認(MANUAL-CHECKLIST F-014 項目)。

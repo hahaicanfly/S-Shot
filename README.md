@@ -7,10 +7,11 @@ https://hahaicanfly.github.io/BaseAIProject/share/ai-journey-story/
 
 ## The Product Built On This Template: S-Shot
 
-This repository applies the template to **S-Shot**, a macOS menu-bar screenshot and screen-recording app (spec: `docs/specs/SPEC-sshot.md` v1.7, technical notes: `agent_docs/TECHNICAL-REFERENCE.md`).
+This repository applies the template to **S-Shot**, a macOS menu-bar screenshot and screen-recording app (spec: `docs/specs/SPEC-sshot.md` v1.8, technical notes: `agent_docs/TECHNICAL-REFERENCE.md`).
 
 - **Screenshots**: region (can span displays), full screen, window; aspect-ratio / fixed-size presets and edge snapping while selecting a region; delayed capture (3 / 5 / 10 s); every capture becomes a preview card in the bottom-right corner, with batch save / discard.
 - **Scroll capture**: select a region, scroll it down yourself with the trackpad or mouse wheel, and S-Shot stitches it into one tall image (up to 30,000 px; fixed headers appear once, scrollbars are left out) that goes to the card, clipboard and annotator like any screenshot.
+- **Open an image**: Open Image… in the menu (or Finder's Open With, or drop a file on the app icon) opens an existing image straight in the annotator; Done saves a new file or copies like a screenshot, and the original is never modified.
 - **Annotation**: pen, arrow, rectangle, ellipse, highlighter, numbered markers, text, mask (mosaic / blur / solid), spotlight, eraser, invert colors, text recognition (OCR) with QR code detection (on-device). Pin any capture to the screen as a floating window; optional capture sound.
 - **Screen recording**: region or full screen to MP4 (no audio), pause / resume with an on-screen control bar that is not recorded, trim the start and end, and convert to GIF (10 / 20 / 50 fps) or MP4 from the recording editor.
 - **Settings**: a fixed-size window with General / Capture / Recording / Shortcuts tabs; appearance (System / Light / Dark, applied immediately); language (System / 繁體中文 / English, applied after a restart); a switch for macOS shortcut-conflict warnings.
