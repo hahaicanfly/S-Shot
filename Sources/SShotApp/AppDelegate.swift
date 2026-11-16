@@ -16,6 +16,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var editors: [Int: AnnotationWindowController] = [:]
     /// Where the next opened image's window goes, so several do not stack (F-022).
     private var openCascade = NSPoint.zero
+    /// Files Finder handed over before launch finished; opened once the menu and cards exist (F-022 DEC-6).
+    private var launchFinished = false
+    private var queuedOpenURLs: [URL] = []
     private var pins: [PinWindowController] = []
     private let captureSound = CaptureSound()
     private let cards = CardStackController()
@@ -61,6 +64,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         setUpRecording()
         setUpScrollCapture()
         RecordingController.cleanStaleTempFiles(saveDirectory: store.load().saveDirectory)
+        launchFinished = true
+        if !queuedOpenURLs.isEmpty { openImages(queuedOpenURLs) }
+        queuedOpenURLs = []
+    }
+
+    /// Finder "Open With" and drops on the Dock icon (F-022). May arrive before `applicationDidFinishLaunching`.
+    func application(_ application: NSApplication, open urls: [URL]) {
+        if launchFinished { openImages(urls) } else { queuedOpenURLs += urls }
     }
 
     private func buildMenu() -> NSMenu {
@@ -79,6 +90,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         delayedItem.submenu = buildDelayMenu()
         menu.addItem(delayedItem)
         updateDelayTitle()
+        let openItem = NSMenuItem(title: L10n.tr("menu.openImage"), action: #selector(openImageFromMenu), keyEquivalent: "o")
+        openItem.image = Self.menuImage("photo.on.rectangle")
+        menu.addItem(openItem)
         menu.addItem(.separator())
         recordRegionItem.action = #selector(recordRegionFromMenu)
         recordRegionItem.image = Self.menuImage("record.circle")
@@ -217,6 +231,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         case .region: L10n.tr("mode.region")
         case .fullScreen: L10n.tr("mode.fullScreen")
         case .window: L10n.tr("mode.window")
+        }
+    }
+
+    @objc private func openImageFromMenu() {
+        NSApp.activate(ignoringOtherApps: true)
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.image]
+        panel.allowsMultipleSelection = true
+        panel.canChooseDirectories = false
+        panel.begin { [weak self] response in
+            guard response == .OK else { return }
+            self?.openImages(panel.urls)
         }
     }
 

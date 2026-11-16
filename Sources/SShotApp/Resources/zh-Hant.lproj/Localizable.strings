@@ -56,6 +56,7 @@
 
 /* Menu bar menu */
 "menu.delayedCapture" = "延時截圖";
+"menu.openImage" = "開啟圖片…";
 "menu.delayedCapture.withDelay" = "延時截圖(%@)";
 "menu.record.region" = "錄製區域";
 "menu.record.fullScreen" = "錄製全螢幕";

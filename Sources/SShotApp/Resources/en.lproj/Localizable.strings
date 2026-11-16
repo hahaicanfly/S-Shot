@@ -56,6 +56,7 @@
 
 /* Menu bar menu */
 "menu.delayedCapture" = "Delayed Capture";
+"menu.openImage" = "Open Image…";
 "menu.delayedCapture.withDelay" = "Delayed Capture (%@)";
 "menu.record.region" = "Record Region";
 "menu.record.fullScreen" = "Record Full Screen";
