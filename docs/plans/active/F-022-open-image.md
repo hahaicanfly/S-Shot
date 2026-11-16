@@ -13,7 +13,7 @@
 使用者可以把已經存在的圖片檔(不是剛截的圖)交給 S-Shot,直接進入和截圖相同的標註視窗,標註完按「完成」依照截圖的「完成後動作」輸出。
 
 可量測成果:
-- FR-74 入口:選單列「開啟圖片…」(⌘O,檔案選擇視窗可多選);Finder「打開檔案的應用程式 > S-Shot」與把圖片拖到 Finder / Dock 裡的 S-Shot 圖示上。S-Shot 不搶任何圖片類型的預設開啟程式(DEC-7)。App 沒在執行時從 Finder 開啟也能直接進入編輯。
+- FR-74 入口:選單列「開啟圖片…」(⌘O,檔案選擇視窗可多選);Finder「打開檔案的應用程式 > S-Shot」與把圖片拖到 Finder 裡的 S-Shot App 圖示上(S-Shot 執行時沒有 Dock 圖示;使用者自行加到 Dock 的圖示也可以)。S-Shot 不搶任何圖片類型的預設開啟程式(DEC-7)。App 沒在執行時從 Finder 開啟也能直接進入編輯。
 - FR-75 讀取:ImageIO 能解碼的點陣圖都能開(PNG、JPEG、HEIC、TIFF、GIF、BMP、WebP 等;多影格只取第一格);套用 EXIF 方向;非 8 位元 RGB(灰階、CMYK、16 位元、浮點)轉成 sRGB 8 位元;縮放比依 DPI 判定(DEC-3,±1 DPI 容差);讀取在背景執行,不卡住選單列;太大或讀不到時以 HUD 提示,不開視窗、不當掉(DEC-5)。
 - FR-76 編輯與輸出:每個檔案成為一張預覽卡片並立刻開啟它的標註視窗(DEC-1);標註、OCR、釘選、反相等全部照截圖;「完成」依 FR-25 的完成後動作存成新檔(命名與資料夾照 FR-12 / FR-13)或複製;原始檔案在任何操作下都不被寫入、改名或刪除。開啟時不改動剪貼簿,只有「完成」時依完成後動作複製(DEC-2)。標註視窗標題顯示檔名(DEC-4)。
 - 純邏輯以 `ImageImportTests` 覆蓋:DPI → 縮放、EXIF 方向、色彩轉換、大小上限、壞檔與非圖片檔、多影格第一格、讀取後原檔雜湊與修改時間不變、卡片記得來源檔名、含檔名的視窗標題(測試在暫存目錄自行產生各種檔案)。
@@ -61,7 +61,7 @@ Scope Baseline v1: target user=要在既有圖片(舊截圖、別處存下的圖
 3. [x] App 流程(FR-74、FR-76):`AppDelegate` 新增 `openImages(_ urls: [URL])`:只收 `isFileURL`;在背景(`Task.detached`)逐一 `ImageImport.load`(`CapturedImage` 是 Sendable),回主執行緒後成功的 `queue.add(_:sourceName:)` 並立刻 `editCapture`(DEC-1);失敗的彙整成一個 HUD(檔名 + 原因);不播音效、不套用跳過標註、不呼叫 `addCard`(它會複製到剪貼簿)。`showAnnotator` 依 `item.sourceName != nil` 判斷(取消後再按 Edit 也一樣):`preview` 改為 Optional,開啟的圖片不建立預覽剪貼簿,五處綁定(§2)都要處理——不 `syncPreview`、`clipboardStatus` 設 nil 且狀態列不顯示「已複製」、`onAnnotationsChange` 不同步剪貼簿、關窗不 `release`、「完成」傳 `copy: true`(DEC-2);視窗標題用 `AnnotatorStatus.title(fileName:...)`(DEC-4,`AnnotationWindowController` 加選填的 `title` 參數,預設維持現狀);一次開多個視窗時以 `cascadeTopLeft` 錯開,不全部疊在正中央;開啟時 `NSApp.activate` → `Sources/SShotApp/AppDelegate.swift`、`AnnotationWindow.swift`、語系檔 → build / test → commit
 4. [x] 入口(FR-74):選單「開啟圖片…」(DEC-6 位置,⌘O 只在選單展開時有效,選單列 App 沒有一直存在的主選單,Spec 與手動清單寫清楚;SF Symbol `photo.on.rectangle`)→ 先 `NSApp.activate` 再顯示 `NSOpenPanel`(`allowedContentTypes = [.image]`、可多選、不可選資料夾);`application(_:open:)` 收到的 URL 先放進暫存佇列,`applicationDidFinishLaunching` 結束後才處理(DEC-6),之後收到的立即處理;`scripts/build-app.sh` 的 Info.plist 加 `CFBundleDocumentTypes`(`LSItemContentTypes = [public.image]`、`CFBundleTypeRole = Viewer`、`LSHandlerRank = Alternate`,DEC-7)→ `AppDelegate.swift`、`scripts/build-app.sh`、語系檔 → 打包後以 `plutil -p` 確認 → commit
 5. [x] 文件:Spec v1.8 新增 §3.9 FR-74~76、FR-4 選單列出「開啟圖片…」、FR-7 / FR-36 / FR-38 註明開啟的圖片例外(直接開標註視窗、開啟時不複製到剪貼簿)、§6 測試策略加一行;`agent_docs/TECHNICAL-REFERENCE.md` 與 `_zh.md`(讀取流程、DPI 規則、原始檔唯讀、Info.plist 文件類型);`docs/specs/MANUAL-CHECKLIST.md` 新增 #F22-1 起;`README.md` / `README_zh.md` 功能清單 → commit
-6. [ ] build / test / 打包 `scripts/build-app.sh`;`python3 scripts/acceptance-run.py docs/plans/active/F-022-open-image.md` 全 PASS;fresh-context code-reviewer 審查(原始檔唯讀:AppDelegate 與輸出流程沒有任何以開啟的 URL 為目標的寫入;錯誤處理不吞錯;冷啟動開檔;剪貼簿五處綁定與「取消後再 Edit」;背景讀取回主執行緒;英文截斷);修正後複驗
+6. [x] build / test / 打包 `scripts/build-app.sh`;`python3 scripts/acceptance-run.py docs/plans/active/F-022-open-image.md` 全 PASS;fresh-context code-reviewer 審查(原始檔唯讀:AppDelegate 與輸出流程沒有任何以開啟的 URL 為目標的寫入;錯誤處理不吞錯;冷啟動開檔;剪貼簿五處綁定與「取消後再 Edit」;背景讀取回主執行緒;英文截斷);修正後複驗
 7. [ ] 使用者實機確認 MANUAL-CHECKLIST #F22-*;合併方式由使用者決定;結案時搬到 `completed/`
 
 ## 5. Verification Strategy
@@ -85,7 +85,7 @@ no-unrequested-deps: sh -c 'git diff master -- Package.swift | grep -c "^[+-].*\
   1. 選單「開啟圖片…」:選一張 S-Shot 自己存的 Retina PNG → 出現卡片與標註視窗,標題是檔名;線寬與文字大小與截同一張圖時相同。
   2. 開檔視窗一次選三張(含一張文字檔改副檔名成 .png)→ 兩張開啟,壞檔以一個 HUD 說明。
   3. Finder 對 JPEG / HEIC 按右鍵「打開檔案的應用程式」能看到 S-Shot;S-Shot 沒有變成任何類型的預設程式(雙擊仍用「預覽程式」開)。
-  4. S-Shot 沒在執行時,從 Finder 用 S-Shot 開一張圖 → App 啟動並直接進入編輯;把兩張圖拖到 Dock 的 S-Shot 圖示上(若 Dock 有) → 兩張都開。
+  4. S-Shot 沒在執行時,從 Finder 用 S-Shot 開一張圖 → App 啟動並直接進入編輯;把兩張圖拖到 Finder 裡的 S-Shot.app 圖示上 → 兩張都開。
   5. 標註後依三種「完成後動作」各按一次「完成」;取消一次;從卡片「全部儲存」一次 → 新檔出現在存檔資料夾、命名照 FR-13;原始檔的修改時間與 `shasum` 不變。
   6. 開啟時剪貼簿內容不變(先複製一段文字,開圖後貼上仍是那段文字);加標註、按「取消」、再從卡片按 Edit 後仍不變;「完成」後依完成後動作才有圖。
   7. 手機拍的直式照片(EXIF 方向)開啟後方向正確;CMYK 或灰階 JPEG、動態 GIF 都能開(GIF 顯示第一格)。
@@ -117,6 +117,7 @@ no-unrequested-deps: sh -c 'git diff master -- Package.swift | grep -c "^[+-].*\
 - 2026-11-16: 步驟 3:`AppDelegate.openImages`(背景讀取、`isFileURL` 過濾、失敗彙整成一個 HUD)、`showAnnotator` 的 `preview` 改 Optional 並處理五處剪貼簿綁定、標題含檔名、`cascadeTopLeft` 錯開;build 無警告,468 項測試通過。
 - 2026-11-16: 步驟 4:選單「開啟圖片…」(⌘O、`NSOpenPanel` 前先 activate)、`application(_:open:)` 啟動完成前先排入佇列、`build-app.sh` 加 `CFBundleDocumentTypes`(Viewer / Alternate / public.image);打包後 `plutil -p` 已確認;冷啟動與 Finder「打開檔案的應用程式」尚未實機驗證,待 MANUAL-CHECKLIST #F22。
 - 2026-11-16: 步驟 5:Spec v1.8(§3.9 FR-74~76、FR-4 / FR-7 / FR-36 / FR-38 例外、§6 測試行)、TECHNICAL-REFERENCE 與 `_zh.md`(同步,parity 0 ERROR)、MANUAL-CHECKLIST #F22-1~12、README / README_zh 各一行。
+- 2026-11-16: 步驟 6:主對話重跑 acceptance-run 11/11 PASS;fresh-context code-reviewer(sonnet)PASS,0 Blocker、2 Warning:W1 一次開很多張接近上限的大圖時記憶體壓力(每張最多約 640 MB,轉換時短暫加倍)— 不改程式,列為已知限制,手動 #F22-8 / #F22-11 觀察;W2 迴圈內 `guard let self` 在 App delegate 不會發生,忽略。建議項採納:S-Shot 是 LSUIElement,沒有 Dock 圖示,Spec FR-74、技術文件、手動清單與本檔改為「拖到 Finder 裡的 App 圖示(或自行加到 Dock 的圖示)」。測試 453 → 468。
 
 ## 7. Decision Log
 以下為提議時的選項;裁決見本節末的核准紀錄。
@@ -136,4 +137,4 @@ no-unrequested-deps: sh -c 'git diff master -- Package.swift | grep -c "^[+-].*\
 ## 9. Handoff Manifest
 - Next agent: tech-lead(待使用者核准後實作)
 - Required reading before resuming: `CLAUDE.md`、本檔、`docs/specs/SPEC-sshot.md` §3.2~3.5、`agent_docs/TECHNICAL-REFERENCE.md`、`Sources/SShotApp/AppDelegate.swift`(`deliver`、`addCard`、`editCapture`、`showAnnotator`)、`Sources/SShotApp/AnnotationWindow.swift`、`Sources/SShotCore/Coordinator.swift`、`scripts/build-app.sh`
-- Current state marker: [HANDOFF: plan-draft]
+- Current state marker: [HANDOFF: impl-complete](步驟 1~6 完成,待步驟 7 使用者實機確認)

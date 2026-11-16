@@ -209,7 +209,7 @@
 | #F22-1 | FR-74, FR-76 | 選單「開啟圖片…」(或展開選單後按 ⌘O):選一張 S-Shot 自己存的 Retina PNG;再把同一張圖用「截圖」流程截一次比較 | 出現預覽卡片與標註視窗,標題是「檔名 — 寬 × 高」;線寬與文字大小與截同一張圖時相同 | ImageImportTests (scale, title) | [ ] |
 | #F22-2 | FR-75 | 開檔視窗一次選三張(含一張文字檔改副檔名成 .png) | 兩張開啟(各一張卡片與一個視窗),壞檔以一個 HUD 說明檔名與原因 | ImageImportTests (unreadable) | [ ] |
 | #F22-3 | FR-74 | Finder 對 JPEG / HEIC 按右鍵「打開檔案的應用程式」;再雙擊同一個檔案(打包後先開一次 App,仍看不到時執行 `lsregister -f build/S-Shot.app`) | 清單裡有 S-Shot;S-Shot 沒有變成任何類型的預設程式(雙擊仍用「預覽程式」開) | — | [ ] |
-| #F22-4 | FR-74 | S-Shot 沒在執行時,從 Finder 用 S-Shot 開一張圖;再把兩張圖拖到 Dock 的 S-Shot 圖示上(若 Dock 有) | App 啟動並直接進入編輯(冷啟動的開檔訊息順序以暫存佇列處理);拖到 Dock 圖示時兩張都開 | — | [ ] |
+| #F22-4 | FR-74 | S-Shot 沒在執行時,從 Finder 用 S-Shot 開一張圖;再把兩張圖拖到 Finder 裡的 S-Shot.app 圖示上(若有把 S-Shot 加到 Dock,也拖到 Dock 圖示試一次) | App 啟動並直接進入編輯(冷啟動的開檔訊息順序以暫存佇列處理);拖到圖示上時兩張都開 | — | [ ] |
 | #F22-5 | FR-76 | 標註後依三種「完成後動作」各按一次「完成」;取消一次;從卡片「全部儲存」一次;之後比對原始檔 | 新檔出現在存檔資料夾、命名照 FR-13;原始檔的修改時間與 `shasum` 都不變 | ImageImportTests (file unchanged) | [ ] |
 | #F22-6 | FR-76 | 先複製一段文字,開圖後貼上;加標註、按「取消」、再從卡片按 Edit 後貼上;最後按「完成」 | 開啟與標註期間剪貼簿內容不變,狀態列不顯示「已複製」;「完成」後依完成後動作才有圖 | — | [ ] |
 | #F22-7 | FR-75 | 手機拍的直式照片(EXIF 方向)、CMYK 或灰階 JPEG、動態 GIF 各開一次 | 直式照片方向正確;CMYK / 灰階能開且顏色正常;GIF 顯示第一格 | ImageImportTests (orientation, gray, GIF) | [ ] |

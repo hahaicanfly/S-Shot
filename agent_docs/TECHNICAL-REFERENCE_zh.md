@@ -147,7 +147,7 @@ SShotCore  <──  SShotRecordCore  <──  SShotRecord  <──  SShotApp
 
 ### 開啟圖片檔流程(F-022)
 ```
-選單「開啟圖片…」(NSApp.activate → NSOpenPanel,.image,可多選)/ Finder 打開檔案的應用程式 / 拖到 Dock 圖示 → application(_:open:)
+選單「開啟圖片…」(NSApp.activate → NSOpenPanel,.image,可多選)/ Finder 打開檔案的應用程式 / 拖到 Finder 裡的 App 圖示(或自行加到 Dock 的圖示)→ application(_:open:)
   → 啟動完成前收到的 URL 先進 queuedOpenURLs,applicationDidFinishLaunching 結束後才處理
   → AppDelegate.openImages:只收 isFileURL → 逐一 Task.detached { ImageImport.load } → 回主執行緒
   → 成功:CaptureQueue.add(_, sourceName:) + editCapture(不播音效、不套用跳過標註、不複製到剪貼簿)→ 標註視窗(標題「檔名 — 寬 × 高」)
