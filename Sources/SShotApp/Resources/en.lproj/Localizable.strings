@@ -185,3 +185,6 @@
 "menu.capture.scroll" = "Scroll Capture";
 "hud.scrollHotkeyUnavailable" = "The scroll capture shortcut %@ is already used by another app or another S-Shot shortcut. Choose a different one in Settings, or start from the menu.";
 "hud.scroll.escapeUnavailable" = "Esc is taken by another app. Use Cancel on the panel to cancel the scroll capture.";
+"hud.open.failed" = "Could not open %ld file(s)";
+"hud.open.unreadable" = "%@: not a readable image";
+"hud.open.tooLarge" = "%@: too large (%ld × %ld px)";

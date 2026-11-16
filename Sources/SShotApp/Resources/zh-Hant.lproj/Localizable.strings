@@ -185,3 +185,6 @@
 "menu.capture.scroll" = "捲動截圖";
 "hud.scrollHotkeyUnavailable" = "捲動截圖快捷鍵 %@ 已被其他 App 或 S-Shot 的其他快捷鍵佔用,請到「設定」更換,或從選單開始捲動截圖。";
 "hud.scroll.escapeUnavailable" = "Esc 已被其他 App 佔用,請按面板上的「取消」來取消捲動截圖。";
+"hud.open.failed" = "無法開啟 %ld 個檔案";
+"hud.open.unreadable" = "%@:不是可讀取的圖片";
+"hud.open.tooLarge" = "%@:尺寸太大(%ld × %ld px)";

@@ -294,7 +294,8 @@ final class AnnotationWindowController: NSObject, NSWindowDelegate, NSTextFieldD
     private var editingTextIndex: Int?
 
     init(image: CGImage, scale: CGFloat, preferences: AnnotationPreferences,
-         recognizer: TextRecognizer = FallbackTextRecognizer.standard(), onDone: @escaping (EditState) -> Bool) {
+         recognizer: TextRecognizer = FallbackTextRecognizer.standard(), title: String? = nil,
+         onDone: @escaping (EditState) -> Bool) {
         self.onDone = onDone
         self.recognizer = recognizer
         canvas = CanvasView(image: image, scale: scale, preferences: preferences)
@@ -306,7 +307,7 @@ final class AnnotationWindowController: NSObject, NSWindowDelegate, NSTextFieldD
         window = NSWindow(contentRect: CGRect(origin: .zero, size: CGSize(width: max(shown.width, 960), height: shown.height + 100)),
                           styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
         super.init()
-        window.title = AnnotatorStatus.title(pixelWidth: image.width, pixelHeight: image.height)
+        window.title = title ?? AnnotatorStatus.title(pixelWidth: image.width, pixelHeight: image.height)
         window.isReleasedWhenClosed = false
         window.delegate = self
         window.contentView = buildContent()
@@ -613,6 +614,10 @@ final class AnnotationWindowController: NSObject, NSWindowDelegate, NSTextFieldD
             }
         }
     }
+
+    /// Offsets the window from the previous one so several opened images do not stack exactly (F-022);
+    /// returns the point for the next call. `.zero` starts a new cascade and leaves the window centred.
+    func cascade(from point: NSPoint) -> NSPoint { window.cascadeTopLeft(from: point) }
 
     /// Brings an already open window back to the front (a card's "Go to window").
     func focus() {

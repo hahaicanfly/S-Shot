@@ -14,6 +14,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// Captures waiting on their preview cards, and the annotation window of each card being edited (F-011).
     private var queue = CaptureQueue()
     private var editors: [Int: AnnotationWindowController] = [:]
+    /// Where the next opened image's window goes, so several do not stack (F-022).
+    private var openCascade = NSPoint.zero
     private var pins: [PinWindowController] = []
     private let captureSound = CaptureSound()
     private let cards = CardStackController()
@@ -291,6 +293,38 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         refreshCards(on: SCKEngine.screenUnderMouse())
     }
 
+    // MARK: Opening image files (F-022)
+
+    /// Each file becomes a card with its annotation window open (DEC-1). The original is only read, in
+    /// the background; no sound, no skip-annotation and no clipboard copy (DEC-2), unlike `deliver`.
+    func openImages(_ urls: [URL]) {
+        let files = urls.filter(\.isFileURL)
+        guard !files.isEmpty else { return }
+        NSApp.activate(ignoringOtherApps: true)
+        if editors.isEmpty { openCascade = .zero }
+        Task { [weak self] in
+            var failures: [String] = []
+            for url in files {
+                let name = url.lastPathComponent
+                let result = await Task.detached { Result { try ImageImport.load(url) } }.value
+                guard let self else { return }
+                switch result {
+                case .success(let captured):
+                    self.editCapture(self.queue.add(captured, sourceName: name))
+                case .failure(ImageImportError.tooLarge(let w, let h)):
+                    failures.append(L10n.tr("hud.open.tooLarge", name, w, h))
+                case .failure:
+                    failures.append(L10n.tr("hud.open.unreadable", name))
+                }
+            }
+            if !failures.isEmpty {
+                HUD.shared.show(HUDContent(kind: .failure, message: L10n.tr("hud.open.failed", failures.count),
+                                           detail: failures.joined(separator: L10n.tr("list.joiner"))),
+                                duration: .seconds(6))
+            }
+        }
+    }
+
     private func refreshCards(on screen: NSScreen? = nil) {
         let shots = queue.items.map { item in
             (date: item.capturedAt,
@@ -462,16 +496,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let (id, image, scale) = (item.id, item.image, item.scale)
         let session = coordinator.makeOutputSession(image: image, scale: scale)
         // The clipboard follows this annotator while it is open; closing leaves it as it is (DEC-1).
-        let preview = coordinator.makePreviewClipboard(image: image, scale: scale)
-        syncPreview(preview, EditState(annotations: [], imageOperations: []))
-        let controller = AnnotationWindowController(image: image, scale: scale,
-                                                    preferences: store.load().annotation) { [weak self] edits in
+        // An opened image file never touches it until Done (F-022 DEC-2), also after Cancel and Edit again.
+        let preview = item.sourceName == nil ? coordinator.makePreviewClipboard(image: image, scale: scale) : nil
+        if let preview { syncPreview(preview, EditState(annotations: [], imageOperations: [])) }
+        let title = item.sourceName.map { AnnotatorStatus.title(fileName: $0, pixelWidth: image.width, pixelHeight: image.height) }
+        let controller = AnnotationWindowController(image: image, scale: scale, preferences: store.load().annotation,
+                                                    title: title) { [weak self] edits in
             guard let self else { return false }
             do {
                 // The clipboard usually holds the result already; copy again only if a newer capture,
                 // another editor or another app has replaced it since (review W1).
                 let result = try session.complete(annotations: edits.annotations, imageOperations: edits.imageOperations,
-                                                  copy: !preview.ownsClipboard)
+                                                  copy: preview.map { !$0.ownsClipboard } ?? true)
                 if result.savedURL != nil || result.copied { self.didOutput(result) }
                 self.queue.remove(id)
                 return true
@@ -480,14 +516,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 return false
             }
         }
-        controller.clipboardStatus = { preview.refreshStatus() }
+        if let preview { controller.clipboardStatus = { preview.refreshStatus() } }
         controller.onPin = { [weak self] image in self?.pin(CapturedImage(image: image, scale: scale)) }
-        controller.onAnnotationsChange = { [weak self, weak controller] in
-            self?.syncPreview(preview, $0)
-            controller?.clipboardDidChange()
+        if let preview {
+            controller.onAnnotationsChange = { [weak self, weak controller] in
+                self?.syncPreview(preview, $0)
+                controller?.clipboardDidChange()
+            }
         }
         controller.onClose = { [weak self] in
-            preview.release()
+            preview?.release()
             guard let self else { return }
             self.editors[id] = nil
             self.queue.endEditing(id)
@@ -500,6 +538,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             store.save(s)
         }
         editors[id] = controller
+        if item.sourceName != nil { openCascade = controller.cascade(from: openCascade) }
         controller.show()
     }
 
