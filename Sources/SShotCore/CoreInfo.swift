@@ -1,5 +1,7 @@
 import Foundation
 
 public enum CoreInfo {
-    public static let version = "1.0.0"
+    public static var version: String {
+        AppVersion.displayString()
+    }
 }
