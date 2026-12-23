@@ -14,6 +14,15 @@
 
 ---
 
+## Release & Distribution
+
+| File | Purpose |
+|------|------|
+| [`RELEASING.md`](RELEASING.md) | GitHub Actions release pipeline, Route A/B signing, and Homebrew Tap setup |
+| [`../README.md`](../README.md) | User-facing product overview, download, Homebrew install, and build instructions |
+
+---
+
 ## Plan System
 
 | File / Directory | Purpose |

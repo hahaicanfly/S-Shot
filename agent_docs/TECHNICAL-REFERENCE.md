@@ -1,11 +1,11 @@
 # S-Shot — Technical Reference
 
-> AI agent 技術百科。架構大改後同步更新。最後更新:2026-11-16(F-022 / Spec v1.8)。
+> AI agent 技術百科。架構大改後同步更新。最後更新:2026-12-23(F-023 / Spec v1.9)。
 
 ## 1. Project Overview
-**Core mission**: macOS 選單列截圖與錄影 App —— 區域(可跨螢幕)/全螢幕/視窗截圖、延時截圖、標註(畫筆、箭頭、矩形、橢圓、螢光筆、編號、文字、馬賽克/模糊)、OCR,完成後依設定複製到剪貼簿及/或存檔;捲動截圖(手動往下捲、自動拼成長圖,F-021 第 1 階段);開啟既有圖片檔進入標註(F-022);區域/全螢幕錄影(MP4,可暫停)並可轉 GIF;介面支援繁體中文 / English 與淺色 / 深色。最低 macOS 15。
-**Spec**: `docs/specs/SPEC-sshot.md` v1.8(FR-/NFR- 編號為測試追溯依據)。
-**Current version**: 1.0.0 bundle 版本(功能對應 Spec v1.8;ExecPlan F-006 → F-007 → F-008 → F-010 → F-011 → F-012 → F-013 → F-014 → F-015 / F-017 / F-020 → F-021 → F-022;bundle 版本尚未隨 F-010~F-014 調整)
+**Core mission**: macOS 選單列截圖與錄影 App —— 區域(可跨螢幕)/全螢幕/視窗截圖、延時截圖、標註(畫筆、箭頭、矩形、橢圓、螢光筆、編號、文字、馬賽克/模糊)、OCR,完成後依設定複製到剪貼簿及/或存檔;捲動截圖(手動往下捲、自動拼成長圖,F-021 第 1 階段);開啟既有圖片檔進入標註(F-022);區域/全螢幕錄影(MP4,可暫停)並可轉 GIF;手動檢查 GitHub Releases 更新(F-023);介面支援繁體中文 / English 與淺色 / 深色。最低 macOS 15。
+**Spec**: `docs/specs/SPEC-sshot.md` v1.9(FR-/NFR- 編號為測試追溯依據)。
+**Current version**: 由 `SSHOT_VERSION` 或最新 `vX.Y.Z` tag 注入 `CFBundleShortVersionString`(無 tag 時 `0.0.0`),`CoreInfo.version` 改從 `Bundle.main` 讀取;Bundle ID 維持 `com.sshot.app`;MIT 授權(`LICENSE`)。功能對應 Spec v1.9(ExecPlan F-006 ~ F-023)。
 
 ## 2. Tech Stack
 | Layer | Technology | Notes |
@@ -18,9 +18,9 @@
 | OCR | Vision(本機) | 繁中 + 英文,不連網 |
 | Global hotkeys | Carbon `RegisterEventHotKey` | 不需輔助使用權限 |
 | Launch at login | ServiceManagement `SMAppService` | |
-| Build | Swift Package Manager | .app 由 `scripts/build-app.sh` 組裝(複製各 target 的資源包 `*.bundle` 到 `Contents/Resources/`,Info.plist 宣告 `CFBundleDevelopmentRegion=en`、`CFBundleLocalizations`=en、zh-Hant);以本機自簽憑證「S-Shot Local Signing」簽章(首次先執行 `scripts/create-signing-cert.sh`),designated requirement 固定,重新打包不需重新授權螢幕錄製;找不到憑證時退回 ad-hoc |
+| Build | Swift Package Manager | .app 由 `scripts/build-app.sh` 組裝(複製資源包 `*.bundle` 到 `Contents/Resources/`、`CFBundleIdentifier=com.sshot.app`、動態版號與 build 號、支援 `SSHOT_UNIVERSAL=1` 編譯 `arm64` + `x86_64` Universal Binary、`SSHOT_HARDENED_RUNTIME=1`、`SSHOT_REQUIRE_SIGNING=1`);`scripts/package-dmg.sh` 預設產出 Universal DMG 與 `SHA256SUMS.txt`;`scripts/render-cask.sh` 產生 Homebrew Cask;`.github/workflows/release.yml` 支援路線 A(固定自簽憑證「S-Shot Local Signing」)與路線 B(Developer ID + `notarytool` + `stapler` + `spctl`) |
 | Test | XCTest (`swift test`) | 測 SShotCore / SShotRecordCore / SShotRecord(`SShotApp` 不測);覆蓋率 `swift test --enable-code-coverage` |
-| Backend / DB / Deploy | 無 | 不連網 (NFR-3) |
+| Backend / DB / Deploy | 無(GitHub Releases 僅用於手動檢查更新與發佈) | 無背景網路存取(NFR-3);僅於手動點擊「檢查更新…」時查詢 GitHub Releases API(FR-77) |
 
 ## 3. Architecture
 
@@ -61,6 +61,7 @@ SShotCore  <──  SShotRecordCore  <──  SShotRecord  <──  SShotApp
 | `ScrollStitcher.swift` | F-021(FR-71 / FR-72):依高度上限一次配置的 BGRA context(色彩空間取第一張;macOS 只提交寫到的頁面);第一張整張放入,之後只把位移 > 0 的底部新列接上並更新參考影格;≤ 0 為 `.unchanged`,對不上為 `.lost`(參考不變),到上限截斷為 `.reachedLimit`;`makeImage()` 放掉 context(避免 copy-on-write 多一份)並裁掉看過最寬的捲軸條 |
 | `ScrollCapture.swift` | F-021:`ScrollCaptureLimits`(高度上限 30,000 px、影格間隔 50 ms)、`ScrollRegion.target`(選螢幕規則同錄影 FR-41,像素對齊同區域截圖、不取偶數)與 `isLargeEnough`(DEC-9:64 × 120 px)、`ScrollHotkeyConflicts`(捲動列的重複 / 系統衝突;`isScrollHotkey` 給錄影列反向判斷)、`ScrollCaptureSession`(idle → selecting → capturing → finishing → idle;忙碌時擋截圖與錄影;選取中再按快捷鍵無作用)、`ScrollHotkeyBook`(捲動截圖快捷鍵 id 101 與暫時的無修飾 Esc id 102;Esc 只在 capturing 註冊,由 `sync(phase)` 決定,所以每條結束路徑都會解除;suspend / resume 兩者一起) |
 | `ImageImport.swift` | F-022(FR-75):`ImageImport.load(_:) throws -> CapturedImage`,只用 `CGImageSource` 讀檔、從不寫入;先讀檔頭屬性,`fits(pixelWidth:pixelHeight:)` 超過上限(任一邊 30,000 px、總像素 1.6 億)回 `ImageImportError.tooLarge` 且不解碼,讀不到回 `.unreadable`;只取第一格;方向不是 1 時以 `kCGImageSourceCreateThumbnailWithTransform` + `FromImageAlways` + `MaxPixelSize` = 長邊解出轉正後的完整影像(不用內嵌縮圖);`normalized(_:)`:RGB、每色版 8 位元、32 bpp 且 alpha 排列可直接用的影像原樣回傳,其餘(灰階、CMYK、16 位元、浮點)重繪成 sRGB 8 位元 premultiplied RGBA;`scale(dpiWidth:dpiHeight:)`:144 ± 1 → 2、216 ± 1 → 3、其他 → 1(PNG 以每公尺像素數存放,所以有容差)。`CaptureCards.swift` 的 `PendingCapture.sourceName` 記得來源檔名(隨卡片移除消失),`AnnotatorStatus.title(fileName:...)` 產生含檔名的視窗標題 |
+| `UpdateChecker.swift` | F-023(FR-77):`SemanticVersion`(嚴格 `major.minor.patch` 解析與比較)、`AppVersion`(從 `Info.plist` 讀 `CFBundleShortVersionString`,供 `CoreInfo.version` 共用)、`GitHubReleaseParser`(排除 draft/prerelease、強制驗證 `https://github.com/hahaicanfly/S-Shot/releases/...`)、`UpdateChecker` + `UpdateCheckClient` 協定(僅於手動觸發時查詢) |
 | `PermissionWatcher.swift` | 授權輪詢(可注入時鐘) |
 | `RecentCaptures.swift` | 最近 5 筆截圖與儲存 |
 
@@ -119,7 +120,8 @@ SShotCore  <──  SShotRecordCore  <──  SShotRecord  <──  SShotApp
 | `CaptureSound.swift` | F-015:專用序列佇列上的預熱 `AVAudioPlayer`(不用 `NSSound`);音檔 `capture-shutter.wav` 由 `scripts/gen-capture-sound.py` 合成 |
 | `HUD.swift` | 非啟用浮動提示(`HUDContent`:圖示、存檔縮圖、淡入淡出) |
 | `Theme.swift` | 間距 4/8/12/16、面板圓角、品牌藍(僅用於 S-Shot 自繪的選取框/把手);控制項跟隨系統強調色 |
-| `AppDelegate.swift` | F-011 佇列流程(截圖 → 佇列 + 複製 + 卡片;每張卡片各自的標註視窗;Edit/Save/✕;F-012 全部儲存/全部捨棄;結束確認與全部儲存;`addRecent` 共用;F-013 錄影接線、截圖與錄影混合卡片;F-014 啟動時套用外觀、`relaunch()`;F-022 `openImages(_:)`(背景 `Task.detached` 讀檔、`isFileURL` 過濾、失敗彙整成一個 HUD、每個檔案一張卡片並立刻開標註視窗、`cascadeTopLeft` 錯開)、`showAnnotator` 對有 `sourceName` 的卡片不建立預覽剪貼簿(`preview` 為 Optional)、選單「開啟圖片…」、`application(_:open:)` 與啟動完成前的暫存佇列;F-021 截圖與捲動截圖共用 `deliver(_:)`(音效 → 跳過標註 → 卡片),截圖、錄影、捲動截圖互斥,捲動截圖選單項目與快捷鍵重新套用)、選單列(SF Symbol、快捷鍵顯示)、延時選單(頂部秒數選擇)與倒數、權限流程與一鍵重開、最近截圖選單、輸出流程 |
+| `UpdateCheckFlow.swift` | F-023(FR-77):`URLSessionUpdateClient`(使用 `.ephemeral` session、禁快取、禁 Cookie、10 秒逾時)與 `UpdateCheckController`(防重入、`NSAlert` 顯示新版本/已是最新/錯誤) |
+| `AppDelegate.swift` | F-011 佇列流程(截圖 → 佇列 + 複製 + 卡片;每張卡片各自的標註視窗;Edit/Save/✕;F-012 全部儲存/全部捨棄;結束確認與全部儲存;`addRecent` 共用;F-013 錄影接線、截圖與錄影混合卡片;F-014 啟動時套用外觀、`relaunch()`;F-022 `openImages(_:)`(背景 `Task.detached` 讀檔、`isFileURL` 過濾、失敗彙整成一個 HUD、每個檔案一張卡片並立刻開標註視窗、`cascadeTopLeft` 錯開)、`showAnnotator` 對有 `sourceName` 的卡片不建立預覽剪貼簿(`preview` 為 Optional)、選單「開啟圖片…」、`application(_:open:)` 與啟動完成前的暫存佇列;F-021 截圖與捲動截圖共用 `deliver(_:)`(音效 → 跳過標註 → 卡片),截圖、錄影、捲動截圖互斥,捲動截圖選單項目與快捷鍵重新套用;F-023 選單「檢查更新…」與 `UpdateCheckController` 串接)、選單列(SF Symbol、快捷鍵顯示)、延時選單(頂部秒數選擇)與倒數、權限流程與一鍵重開、最近截圖選單、輸出流程 |
 
 ### 擷取流程
 ```
@@ -161,10 +163,11 @@ SShotCore  <──  SShotRecordCore  <──  SShotRecord  <──  SShotApp
 - 標註:影像像素,左上原點;線寬、字級以 pt 表示,渲染時乘以擷取 scale。
 
 ## 4. Testing Strategy
-TDD:先紅後綠;重構前先補特性化測試。`swift test`(三個測試 target)必須全綠,SShotCore 行覆蓋率 ≥ 80%(F-008 結束時 96%;F-010 結束時 213 個測試;F-011 結束時 234 個;F-012 結束時 249 個;F-014 步驟 5 後 SShotCore 265 + SShotRecordCore 72 + SShotRecord 14;F-021 步驟 8 後 SShotCore 453 + SShotRecordCore 109 + SShotRecord 50;F-022 步驟 2 後 SShotCore 468)。系統整合以 `docs/specs/MANUAL-CHECKLIST.md` 手動驗證,清單標示哪些項目的邏輯已由單元測試覆蓋。
+TDD:先紅後綠;重構前先補特性化測試。`swift test`(三個測試 target)必須全綠,SShotCore 行覆蓋率 ≥ 80%(F-008 結束時 96%;F-010 結束時 213 個測試;F-011 結束時 234 個;F-012 結束時 249 個;F-014 步驟 5 後 SShotCore 265 + SShotRecordCore 72 + SShotRecord 14;F-021 步驟 8 後 SShotCore 453 + SShotRecordCore 109 + SShotRecord 50;F-022 步驟 2 後 SShotCore 468;F-023 步驟 3 後 SShotCore 477 + SShotRecordCore 109 + SShotRecord 50)。系統整合以 `docs/specs/MANUAL-CHECKLIST.md` 手動驗證,清單標示哪些項目的邏輯已由單元測試覆蓋。
 
 ## 5. Known Limitations
-- ad-hoc 簽章:每次重新打包,螢幕錄製權限可能需重新授權;開機自啟在未正式簽章時可能無法註冊。
+- 簽章與公證(F-023):路線 A 採用固定自簽憑證「S-Shot Local Signing」發佈,雖可跨版本保留螢幕錄製權限,但無 Apple 公證時首次開啟仍需於系統設定「仍要打開」或移除 quarantine,且未經公證時 `SMAppService` 開機自啟可能受限;CI 已預留路線 B(`notarytool` / `stapler`)掛鉤待日後填入 Apple Secrets 啟用。本機未建立憑證而退回 ad-hoc 簽章時,每次重編螢幕錄製權限仍可能失效。
+- 更新機制:僅支援手動「檢查更新…」開啟 GitHub Releases 下載頁或透過 Homebrew 升級,不含背景自動更新(Spec §5)。
 - 區域模式需先擷取所有螢幕,多螢幕時開啟覆蓋層的延遲較高(NFR-2 需手動驗證)。
 - 錄影不錄聲音、不支援視窗錄影與跨螢幕錄影、在影片上標註;剪輯只有起訖點(FR-64~65),小卡 Save 與「全部儲存」不套用範圍(DEC-1);GIF 與 MP4 輸出都在存檔資料夾內暫存後原子換名(FR-66),啟動時清除當機殘留的暫存檔(FR-67);GIF 相同影格合併(FR-68),在 30 fps 影片上選 50 fps 會得到最多 30 個不同影格、總長不變。
 - 錄影排除 S-Shot 自身視窗:找不到 App 時的備援過濾只排除開始時已存在的視窗(F-013 v3 審查 W1)。

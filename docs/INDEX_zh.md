@@ -14,6 +14,15 @@
 
 ---
 
+## 發佈與散佈
+
+| 檔案 | 用途 |
+|------|------|
+| [`RELEASING_zh.md`](RELEASING_zh.md) | GitHub Actions 發佈流程、路線 A／B 簽章與 Homebrew Tap 設定指南 |
+| [`../README_zh.md`](../README_zh.md) | 產品功能介紹、下載安裝與從原始碼建置說明 |
+
+---
+
 ## 計畫系統
 
 | 檔案 / 目錄 | 用途 |

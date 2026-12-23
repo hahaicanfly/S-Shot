@@ -218,5 +218,11 @@
 | #F22-10 | FR-76 | 開啟的圖片上各做一次擷取文字、釘選、反相;按「取消」後確認卡片還在;有開啟的圖片卡片時結束 App | 功能與截圖相同;卡片保留;結束 App 的未處理詢問把它算進張數 | — | [ ] |
 | #F22-11 | FR-76 | 一次開五張圖;再開一張很大的照片 | 五個視窗錯開排列,不全疊在中央;讀取大照片時選單列與其他視窗不卡住 | — | [ ] |
 | #F22-12 | F-022 回歸 | 三種截圖各一次並編輯完成;捲動截圖一次;錄影一次;卡片有未處理項目時結束 App | 行為與 F-022 之前相同;結束詢問照常 | 既有測試 | [ ] |
+| #F23-1 | FR-77 | 選單點擊「檢查更新…」在有/無發佈、有新版、離線狀態下測試;中英文介面切換確認文字無截斷 | 未點擊前不建立任何網路連線;「已是最新」顯示目前版號;「有新版」可開啟 GitHub Releases 頁;失敗顯示原因與「開啟 GitHub Releases」鈕 | UpdateCheckerTests, LocalizationTests | [ ] |
+| #F23-2 | F-023 打包 | 執行 `scripts/package-dmg.sh` 後檢查 `lipo -archs build/S-Shot.app/Contents/MacOS/S-Shot`、`plutil -p build/S-Shot.app/Contents/Info.plist` 與 `build/SHA256SUMS.txt` | 同時包含 `x86_64` 與 `arm64`(minos 15.0);Bundle ID 為 `com.sshot.app`;SHA-256 與 DMG 一致 | — | [ ] |
+| #F23-3 | F-023 首次啟動 | 從 DMG 拖入 `/Applications`,在已標記 quarantine 的情況下依系統設定「仍要打開」或 `xattr` 首次啟動並授予螢幕錄製權限;再以同憑證新版覆蓋更新 | 首次允許後可正常開啟與截圖;覆蓋新版後不需重新授予螢幕錄製權限 | — | [ ] |
+| #F23-4 | F-023 CI dry-run | 於 GitHub Actions 手動觸發 Release workflow (`dry_run: true`) | `swift test` 通過並產出 Universal DMG,不建立 Release 亦不更動 Tap | — | [ ] |
+| #F23-5 | F-023 正式發佈 | 依 `docs/RELEASING.md` 設定 Secrets 與 `hahaicanfly/homebrew-sshot` 後推送 `v1.0.0` tag | 自動建立 GitHub Release(附 DMG 與 `SHA256SUMS.txt`)並更新 `sshot.rb` | — | [ ] |
+| #F23-6 | F-023 Homebrew | 執行 `brew tap hahaicanfly/sshot && brew install --cask sshot` 安裝並啟動;執行 `brew uninstall --cask sshot` | 正常安裝至 `/Applications/S-Shot.app` 並顯示自簽首次啟動提示 | — | [ ] |
 
-已知限制:錄影不錄聲音、不支援視窗錄影與跨螢幕錄影、不能在影片上標註;剪輯僅限起訖點;視窗截圖與捲動截圖預設無快捷鍵;捲動截圖只支援手動往下捲、單一螢幕(第 2、3 階段見 Spec §5);開啟圖片只取第一格、不支援 PDF / SVG、每側 30,000 px 與 1.6 億像素上限(Spec FR-75)。
+已知限制:錄影不錄聲音、不支援視窗錄影與跨螢幕錄影、不能在影片上標註;剪輯僅限起訖點;視窗截圖與捲動截圖預設無快捷鍵;捲動截圖只支援手動往下捲、單一螢幕(第 2、3 階段見 Spec §5);開啟圖片只取第一格、不支援 PDF / SVG、每側 30,000 px 與 1.6 億像素上限(Spec FR-75);公開發佈初期採固定自簽憑證(無 Apple 公證),僅支援手動檢查更新與 Homebrew 升級。
