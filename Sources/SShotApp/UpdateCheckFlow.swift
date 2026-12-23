@@ -53,8 +53,10 @@ final class UpdateCheckController {
         Task { @MainActor [weak self] in
             let outcome = await checker.check(currentVersion: current, client: client)
             guard let self else { return }
-            self.checking = false
-            self.onCheckingChange?(false)
+            defer {
+                self.checking = false
+                self.onCheckingChange?(false)
+            }
             self.present(outcome)
         }
     }
