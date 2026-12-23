@@ -1,0 +1,267 @@
+name: Release
+
+# Push a vX.Y.Z tag to test, build a Universal DMG, sign (Route A self-signed or Route B Apple
+# Developer ID + notarization), publish a GitHub Release, and update hahaicanfly/homebrew-sshot.
+# Setup instructions: docs/RELEASING.md.
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version X.Y.Z for manual build"
+        required: true
+        default: "0.0.0"
+        type: string
+      dry_run:
+        description: "Build & verify only without creating a GitHub Release or updating the tap"
+        required: true
+        default: true
+        type: boolean
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: macos-26
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Validate version and toolchain
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_VERSION: ${{ inputs.version }}
+          INPUT_DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          if [ "$EVENT_NAME" = "push" ]; then
+            TAG="$REF_NAME"
+            if ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+              echo "::error::Tag \"$TAG\" is not vX.Y.Z"
+              exit 1
+            fi
+            VERSION="${TAG#v}"
+            IS_DRY_RUN="false"
+          else
+            VERSION="$INPUT_VERSION"
+            if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+              echo "::error::Input version \"$VERSION\" is not X.Y.Z"
+              exit 1
+            fi
+            TAG="v$VERSION"
+            IS_DRY_RUN="$INPUT_DRY_RUN"
+          fi
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "TAG=$TAG" >> "$GITHUB_ENV"
+          echo "IS_DRY_RUN=$IS_DRY_RUN" >> "$GITHUB_ENV"
+          xcodebuild -version
+          swift --version
+
+      - name: Test
+        run: swift test
+
+      - name: Configure signing mode and keychain
+        env:
+          APPLE_DEV_P12: ${{ secrets.APPLE_DEVELOPER_CERT_P12 }}
+          APPLE_DEV_PASSWORD: ${{ secrets.APPLE_DEVELOPER_CERT_PASSWORD }}
+          APPLE_DEV_IDENTITY: ${{ secrets.APPLE_DEVELOPER_IDENTITY }}
+          APPLE_API_KEY_B64: ${{ secrets.APPLE_API_KEY_BASE64 }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          SELF_P12: ${{ secrets.SSHOT_SIGNING_P12 }}
+          SELF_PASSWORD: ${{ secrets.SSHOT_SIGNING_P12_PASSWORD }}
+        run: |
+          if [ -n "$APPLE_DEV_P12" ] && [ -n "$APPLE_DEV_PASSWORD" ] && [ -n "$APPLE_DEV_IDENTITY" ] \
+             && [ -n "$APPLE_API_KEY_B64" ] && [ -n "$APPLE_API_KEY_ID" ] && [ -n "$APPLE_API_ISSUER" ]; then
+            SIGN_MODE="notarized"
+            P12_B64="$APPLE_DEV_P12"
+            P12_PASS="$APPLE_DEV_PASSWORD"
+            SIGN_ID="$APPLE_DEV_IDENTITY"
+            HARDENED="1"
+            REQUIRE_SIGNING="1"
+          elif [ -n "$SELF_P12" ] && [ -n "$SELF_PASSWORD" ]; then
+            SIGN_MODE="self-signed"
+            P12_B64="$SELF_P12"
+            P12_PASS="$SELF_PASSWORD"
+            SIGN_ID="S-Shot Local Signing"
+            HARDENED="0"
+            REQUIRE_SIGNING="1"
+          elif [ "$IS_DRY_RUN" = "true" ]; then
+            SIGN_MODE="ad-hoc"
+            P12_B64=""
+            P12_PASS=""
+            SIGN_ID="S-Shot Local Signing"
+            HARDENED="0"
+            REQUIRE_SIGNING="0"
+            echo "::notice::No signing secrets set; dry-run will fall back to ad-hoc signing."
+          else
+            echo "::error::Signing secrets are not set (see docs/RELEASING.md)."
+            exit 1
+          fi
+
+          echo "SIGN_MODE=$SIGN_MODE" >> "$GITHUB_ENV"
+          echo "SSHOT_SIGN_IDENTITY=$SIGN_ID" >> "$GITHUB_ENV"
+          echo "SSHOT_HARDENED_RUNTIME=$HARDENED" >> "$GITHUB_ENV"
+          echo "SSHOT_REQUIRE_SIGNING=$REQUIRE_SIGNING" >> "$GITHUB_ENV"
+
+          if [ -n "$P12_B64" ]; then
+            KEYCHAIN="$RUNNER_TEMP/sshot-signing.keychain-db"
+            KEYCHAIN_PASS="$(openssl rand -hex 24)"
+            P12="$RUNNER_TEMP/sshot-signing.p12"
+            echo "KEYCHAIN=$KEYCHAIN" >> "$GITHUB_ENV"
+
+            security create-keychain -p "$KEYCHAIN_PASS" "$KEYCHAIN"
+            security set-keychain-settings -lut 3600 "$KEYCHAIN"
+            security unlock-keychain -p "$KEYCHAIN_PASS" "$KEYCHAIN"
+            (umask 077 && printf '%s' "$P12_B64" | base64 --decode > "$P12")
+            security import "$P12" -k "$KEYCHAIN" -f pkcs12 -P "$P12_PASS" -T /usr/bin/codesign
+            rm -f "$P12"
+            security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASS" "$KEYCHAIN" >/dev/null
+            SEARCH=()
+            while IFS= read -r kc; do SEARCH+=("$(xargs <<< "$kc")"); done < <(security list-keychains -d user)
+            security list-keychains -d user -s "$KEYCHAIN" "${SEARCH[@]}"
+            security find-identity -p codesigning "$KEYCHAIN"
+          fi
+
+      - name: Build Universal DMG
+        env:
+          SSHOT_BUILD: ${{ github.run_number }}
+          SSHOT_UNIVERSAL: "1"
+        run: |
+          SSHOT_VERSION="$VERSION" scripts/package-dmg.sh
+          DMG="build/S-Shot-$VERSION.dmg"
+          test -f "$DMG"
+          echo "DMG=$DMG" >> "$GITHUB_ENV"
+
+      - name: Verify Universal binary and signature
+        run: |
+          ARCHS="$(lipo -archs build/S-Shot.app/Contents/MacOS/S-Shot)"
+          echo "Architectures: $ARCHS"
+          grep -qw 'arm64' <<< "$ARCHS" || { echo "::error::Missing arm64 slice"; exit 1; }
+          grep -qw 'x86_64' <<< "$ARCHS" || { echo "::error::Missing x86_64 slice"; exit 1; }
+
+          INFO="$(codesign -dvv build/S-Shot.app 2>&1)"
+          echo "$INFO"
+          grep -qx 'Identifier=com.sshot.app' <<< "$INFO" || { echo "::error::Unexpected bundle identifier"; exit 1; }
+          if [ "$SIGN_MODE" != "ad-hoc" ]; then
+            grep -qx "Authority=$SSHOT_SIGN_IDENTITY" <<< "$INFO" || { echo "::error::Unexpected signing authority"; exit 1; }
+          fi
+          codesign --verify --strict --verbose=2 build/S-Shot.app
+
+      - name: Notarize and staple DMG (Route B)
+        if: env.SIGN_MODE == 'notarized'
+        env:
+          APPLE_API_KEY_B64: ${{ secrets.APPLE_API_KEY_BASE64 }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+        run: |
+          codesign --force --sign "$SSHOT_SIGN_IDENTITY" --timestamp "$DMG"
+          API_KEY_PATH="$RUNNER_TEMP/AuthKey.p8"
+          (umask 077 && printf '%s' "$APPLE_API_KEY_B64" | base64 --decode > "$API_KEY_PATH")
+          xcrun notarytool submit "$DMG" \
+            --key "$API_KEY_PATH" \
+            --key-id "$APPLE_API_KEY_ID" \
+            --issuer "$APPLE_API_ISSUER" \
+            --wait
+          rm -f "$API_KEY_PATH"
+          xcrun stapler staple "$DMG"
+          xcrun stapler validate "$DMG"
+          spctl -a -vvv -t open --context context:primary-signature "$DMG"
+          # Recompute SHA-256 after stapling because stapling modifies the DMG.
+          (cd build && shasum -a 256 "S-Shot-$VERSION.dmg" > SHA256SUMS.txt)
+
+      - name: Record final SHA-256
+        run: |
+          SHA256="$(awk '{print $1}' build/SHA256SUMS.txt)"
+          echo "SHA256=$SHA256" >> "$GITHUB_ENV"
+          echo "Final SHA-256: $SHA256"
+
+      - name: Create GitHub Release
+        if: env.IS_DRY_RUN != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$SIGN_MODE" = "notarized" ]; then
+            FIRST_LAUNCH="This release is signed and notarized by Apple. Drag S-Shot.app to Applications and open it normally. Grant **Screen Recording** permission when asked."
+          else
+            FIRST_LAUNCH=$(cat <<'NOTE'
+          S-Shot is signed with a fixed self-signed certificate (not notarized by Apple), so macOS blocks the first launch:
+          1. Open S-Shot once, then go to **System Settings > Privacy & Security** and click **Open Anyway**, **or** run:
+             ```bash
+             xattr -dr com.apple.quarantine /Applications/S-Shot.app
+             ```
+          2. Grant **Screen Recording** permission when asked (preserved across future updates).
+          NOTE
+          )
+          fi
+
+          cat > "$RUNNER_TEMP/notes.md" <<EOF
+          ## Install
+
+          \`\`\`bash
+          brew tap hahaicanfly/sshot
+          brew install --cask sshot
+          \`\`\`
+
+          Or download \`S-Shot-$VERSION.dmg\` below and drag \`S-Shot.app\` to Applications (Universal: Apple Silicon & Intel, macOS 15+).
+
+          ## First launch
+
+          $FIRST_LAUNCH
+
+          SHA-256: \`$SHA256\`
+          EOF
+          gh release create "$TAG" "$DMG" build/SHA256SUMS.txt --verify-tag --title "S-Shot $VERSION" --notes-file "$RUNNER_TEMP/notes.md"
+
+      - name: Update Homebrew tap
+        if: env.IS_DRY_RUN != 'true'
+        env:
+          TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+        run: |
+          CASK="$RUNNER_TEMP/sshot.rb"
+          if [ "$SIGN_MODE" = "notarized" ]; then
+            scripts/render-cask.sh "$VERSION" "$SHA256" --notarized > "$CASK"
+          else
+            scripts/render-cask.sh "$VERSION" "$SHA256" > "$CASK"
+          fi
+
+          if [ -z "$TAP_TOKEN" ]; then
+            echo "::notice::HOMEBREW_TAP_TOKEN is not set; skipped pushing to tap. Cask printed in job summary."
+            { echo '### Casks/sshot.rb'; echo '```ruby'; cat "$CASK"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          TAP="$RUNNER_TEMP/tap"
+          git clone --depth 1 "https://x-access-token:${TAP_TOKEN}@github.com/hahaicanfly/homebrew-sshot.git" "$TAP"
+          mkdir -p "$TAP/Casks"
+          cp "$CASK" "$TAP/Casks/sshot.rb"
+          cd "$TAP"
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add Casks/sshot.rb
+          if git diff --cached --quiet; then
+            echo "Tap already up to date"
+          else
+            git commit -m "sshot $VERSION"
+            git push
+          fi
+
+      - name: Clean up signing keychain and temp files
+        if: always()
+        run: |
+          if [ -n "${KEYCHAIN:-}" ]; then
+            security delete-keychain "$KEYCHAIN" 2>/dev/null || true
+          fi
+          rm -f "$RUNNER_TEMP/sshot-signing.p12" "$RUNNER_TEMP/AuthKey.p8"
