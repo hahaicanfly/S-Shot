@@ -1,12 +1,12 @@
 #!/bin/bash
-# Package S-Shot.app into a drag-to-install DMG for sharing with other Macs.
-# Usage: scripts/package-dmg.sh   -> ./build/S-Shot-<version>.dmg
-# The app is signed with the local self-signed identity (see build-app.sh), so recipients
-# must approve it once in System Settings > Privacy & Security ("Open Anyway").
+# Package S-Shot.app into a drag-to-install Universal DMG for sharing with other Macs.
+# Usage: scripts/package-dmg.sh   -> ./build/S-Shot-<version>.dmg + ./build/SHA256SUMS.txt
+# Set SSHOT_UNIVERSAL=0 to build for the host architecture only.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-scripts/build-app.sh release
+SSHOT_UNIVERSAL="${SSHOT_UNIVERSAL:-1}"
+SSHOT_UNIVERSAL="$SSHOT_UNIVERSAL" scripts/build-app.sh release
 
 APP="build/S-Shot.app"
 VERSION="$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$APP/Contents/Info.plist")"
@@ -22,4 +22,6 @@ codesign --verify --strict "$STAGE/S-Shot.app"
 rm -f "$DMG"
 hdiutil create -volname "S-Shot $VERSION" -srcfolder "$STAGE" -ov -format UDZO "$DMG"
 hdiutil verify "$DMG"
+(cd build && shasum -a 256 "S-Shot-$VERSION.dmg" > SHA256SUMS.txt)
 echo "Built $DMG ($(lipo -archs "$APP/Contents/MacOS/S-Shot"))"
+cat build/SHA256SUMS.txt
