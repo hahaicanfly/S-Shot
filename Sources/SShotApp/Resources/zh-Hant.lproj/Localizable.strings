@@ -66,6 +66,7 @@
 "menu.recents" = "最近截圖";
 "menu.recents.empty" = "(無)";
 "menu.settings" = "設定…";
+"menu.checkForUpdates" = "檢查更新…";
 "menu.quit" = "結束 S-Shot";
 "status.accessibility.recording" = "S-Shot 錄影中";
 "list.joiner" = "、";
@@ -189,3 +190,21 @@
 "hud.open.failed" = "無法開啟 %ld 個檔案";
 "hud.open.unreadable" = "%@:不是可讀取的圖片";
 "hud.open.tooLarge" = "%@:尺寸太大(%ld × %ld px)";
+
+/* 手動檢查更新 (F-023) */
+"update.available.title" = "有可用的新版 S-Shot";
+"update.available.body" = "已有新版本 S-Shot %@（目前版本為 %@）。\n\n可前往 GitHub Releases 下載最新 DMG，或透過 Homebrew 執行 `brew upgrade --cask sshot` 升級。";
+"update.available.download" = "前往下載頁面";
+"update.available.later" = "稍後";
+"update.upToDate.title" = "目前已是最新版本";
+"update.upToDate.body" = "S-Shot %@ 已是最新版本。";
+"update.ok" = "好";
+"update.close" = "關閉";
+"update.openReleases" = "開啟 GitHub Releases";
+"update.failed.title" = "無法檢查更新";
+"update.failed.noReleases" = "GitHub 上尚未有已發佈的版本。";
+"update.failed.rateLimited" = "已達 GitHub API 查詢上限，請稍後再試或直接前往 GitHub Releases 查看。";
+"update.failed.httpStatus" = "GitHub 回傳 HTTP %ld。";
+"update.failed.invalidResponse" = "無法解析 GitHub 回傳的版本資訊。";
+"update.failed.untrustedURL" = "版本下載連結未通過官方倉庫網址驗證。";
+"update.failed.network" = "網路錯誤：%@";

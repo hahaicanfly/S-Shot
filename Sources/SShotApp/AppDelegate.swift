@@ -11,6 +11,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let recentsStore = RecentCapturesStore()
     private let recentsMenu = NSMenu()
     private let settingsWindow = SettingsWindowController()
+    private let updateChecker = UpdateCheckController()
+    private let checkForUpdatesItem = NSMenuItem(title: L10n.tr("menu.checkForUpdates"), action: nil, keyEquivalent: "")
     /// Captures waiting on their preview cards, and the annotation window of each card being edited (F-011).
     private var queue = CaptureQueue()
     private var editors: [Int: AnnotationWindowController] = [:]
@@ -63,6 +65,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         cards.onDiscardAll = { [weak self] in self?.discardAllCards() }
         setUpRecording()
         setUpScrollCapture()
+        updateChecker.onCheckingChange = { [weak self] checking in
+            self?.checkForUpdatesItem.isEnabled = !checking
+        }
         RecordingController.cleanStaleTempFiles(saveDirectory: store.load().saveDirectory)
         launchFinished = true
         if !queuedOpenURLs.isEmpty { openImages(queuedOpenURLs) }
@@ -111,6 +116,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(recents)
         menu.addItem(.separator())
         menu.addItem(withTitle: L10n.tr("menu.settings"), action: #selector(openSettings), keyEquivalent: ",").image = Self.menuImage("gearshape")
+        checkForUpdatesItem.action = #selector(checkForUpdatesFromMenu)
+        checkForUpdatesItem.image = Self.menuImage("arrow.triangle.2.circlepath")
+        menu.addItem(checkForUpdatesItem)
         menu.addItem(.separator())
         menu.addItem(withTitle: L10n.tr("menu.quit"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q").image = Self.menuImage("power")
         menu.items.forEach { $0.target = $0.action == #selector(NSApplication.terminate(_:)) ? NSApp : self }
@@ -244,6 +252,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             guard response == .OK else { return }
             self?.openImages(panel.urls)
         }
+    }
+
+    @objc private func checkForUpdatesFromMenu() {
+        updateChecker.checkForUpdates()
     }
 
     @objc private func openSettings() {
