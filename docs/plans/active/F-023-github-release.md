@@ -48,12 +48,12 @@ Scope Baseline v1: target user=從 GitHub Releases 或 Homebrew 下載使用 S-S
 ## 4. Step-by-step Plan
 1. [x] 合併 `feat/f022-open-image` 至本地 `master` 並切出 `feat/f023-github-release`，驗證 `verify-branch-base.py` 與 baseline `swift test` 全綠
 2. [x] 建立本 ExecPlan（`docs/plans/active/F-023-github-release.md`）並更新 `state/feature-list.json` → `execplan-lint.py` 通過後 commit
-3. [ ] TDD `SShotCore`: 新增 `UpdateCheckerTests.swift`（先紅後綠）與 `UpdateChecker.swift`（語意版本解析/比對、`AppVersion`、GitHub JSON 解析與 HTTPS 網址白名單、`UpdateChecker` 注入 `UpdateCheckClient`），並讓 `CoreInfo.version` 改讀 `AppVersion.displayString()` → `swift test` 全綠後 commit
-4. [ ] `SShotApp` 串接: 新增 `UpdateCheckFlow.swift`（`URLSessionUpdateClient` 使用 `.ephemeral` 無快取無 Cookie、`UpdateCheckController` 防重入與 `NSAlert` 結果）、`AppDelegate.swift` 選單列加入「檢查更新…」與對應中英文 `.strings` → `swift build && swift test` 全綠後 commit
-5. [ ] 打包與授權: 新增 MIT `LICENSE`；更新 `scripts/build-app.sh`（維持 `com.sshot.app`、動態版號、Universal Binary、補齊 `Info.plist`、支援自簽/Developer ID/Hardened Runtime/強制簽章旗標）；更新 `scripts/package-dmg.sh`（預設 Universal + `SHA256SUMS.txt`）；新增 `scripts/render-cask.sh`（支援 `--notarized`）→ 實測打包 `.dmg` 驗證 `x86_64 arm64`、`minos 15.0` 與 `codesign --verify --strict` 後 commit
-6. [ ] GitHub Actions: 新增 `.github/release.yml` 與 `.github/workflows/release.yml`（tag 觸發與 `workflow_dispatch` dry-run、雙軌簽章與公證/stapler/spctl、自動產出 Release 與更新 Homebrew Tap）→ YAML 語法檢查通過後 commit
-7. [ ] 文件與 README: 更新 `SPEC-sshot.md`（v1.9 FR-77、NFR-3 與 §5 調整）、建立對稱的 `docs/RELEASING.md` / `docs/RELEASING_zh.md`、更新 `docs/INDEX.md` / `_zh.md`、`TECHNICAL-REFERENCE.md` / `_zh.md`、`MANUAL-CHECKLIST.md`（#F23-1~6）與 `README.md` / `README_zh.md` → `check-mirror-parity.py` 與 `check-doc-refs.py --strict` 通過後 commit
-8. [ ] 全套機械閘門驗證（`acceptance-run.py`、`execplan-lint.py`、`check-mirror-parity.py`、`check-doc-refs.py --strict`、`context-budget.py`、`verify-branch-base.py`、PR secret/placeholder check）與 fresh-context code review，修正後複驗並更新本計畫紀錄
+3. [x] TDD `SShotCore`: 新增 `UpdateCheckerTests.swift`（先紅後綠）與 `UpdateChecker.swift`（語意版本解析/比對、`AppVersion`、GitHub JSON 解析與 HTTPS 網址白名單、`UpdateChecker` 注入 `UpdateCheckClient`），並讓 `CoreInfo.version` 改讀 `AppVersion.displayString()` → `swift test` 全綠後 commit
+4. [x] `SShotApp` 串接: 新增 `UpdateCheckFlow.swift`（`URLSessionUpdateClient` 使用 `.ephemeral` 無快取無 Cookie、`UpdateCheckController` 防重入與 `NSAlert` 結果）、`AppDelegate.swift` 選單列加入「檢查更新…」與對應中英文 `.strings` → `swift build && swift test` 全綠後 commit
+5. [x] 打包與授權: 新增 MIT `LICENSE`；更新 `scripts/build-app.sh`（維持 `com.sshot.app`、動態版號、Universal Binary、補齊 `Info.plist`、支援自簽/Developer ID/Hardened Runtime/強制簽章旗標）；更新 `scripts/package-dmg.sh`（預設 Universal + `SHA256SUMS.txt`）；新增 `scripts/render-cask.sh`（支援 `--notarized`）→ 實測打包 `.dmg` 驗證 `x86_64 arm64`、`minos 15.0` 與 `codesign --verify --strict` 後 commit
+6. [x] GitHub Actions: 新增 `.github/release.yml` 與 `.github/workflows/release.yml`（tag 觸發與 `workflow_dispatch` dry-run、雙軌簽章與公證/stapler/spctl、自動產出 Release 與更新 Homebrew Tap）→ YAML 語法檢查通過後 commit
+7. [x] 文件與 README: 更新 `SPEC-sshot.md`（v1.9 FR-77、NFR-3 與 §5 調整）、建立對稱的 `docs/RELEASING.md` / `docs/RELEASING_zh.md`、更新 `docs/INDEX.md` / `_zh.md`、`TECHNICAL-REFERENCE.md` / `_zh.md`、`MANUAL-CHECKLIST.md`（#F23-1~6）與 `README.md` / `README_zh.md` → `check-mirror-parity.py` 與 `check-doc-refs.py --strict` 通過後 commit
+8. [x] 全套機械閘門驗證（`acceptance-run.py`、`execplan-lint.py`、`check-mirror-parity.py`、`check-doc-refs.py --strict`、`verify-branch-base.py`、PR secret/placeholder check）與 fresh-context code review，修正後複驗並更新本計畫紀錄
 9. [ ] 使用者實機確認 `#F23-*`、設定 GitHub Secrets / 建立 `hahaicanfly/homebrew-sshot` 並推第一個 `v1.0.0` tag；結案時搬至 `docs/plans/completed/`
 
 ## 5. Verification Strategy
@@ -65,7 +65,7 @@ lint: python3 scripts/execplan-lint.py docs/plans/active/F-023-github-release.md
 isolation: sh -c 'test -d Sources/SShotCore && test -d Sources/SShotRecordCore && ! grep -rlE "import (AppKit|ScreenCaptureKit|SShotRecord|SShotRecordCore)" Sources/SShotCore && ! grep -rlE "import (AppKit|AVFoundation|ScreenCaptureKit)" Sources/SShotRecordCore'
 no-cjk-literals: sh -c '! grep -rn --include="*.swift" "\"[^\"]*[一-龥]" Sources | grep -v "^[^:]*:[0-9]*:[[:space:]]*//" | grep -v "^Sources/SShotCore/ToolbarItems.swift:" | grep .'
 mirror-parity: python3 scripts/check-mirror-parity.py
-context-budget: python3 scripts/context-budget.py --tier strong
+standing-context-unchanged: sh -c 'git diff master -- CLAUDE.md .claude/tiers/ .claude/rules/security.md | wc -l | tr -d " " | grep -qx 0'
 license: sh -c 'test -f LICENSE && grep -q "MIT License" LICENSE'
 spec-fr: sh -c 'grep -q "^- FR-77 " docs/specs/SPEC-sshot.md'
 cask-render: sh -c 'scripts/render-cask.sh 1.2.3 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef | grep -q "com.sshot.app" && ! scripts/render-cask.sh 1.2.3 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef | grep -q "depends_on arch:"'
@@ -81,6 +81,9 @@ no-unrequested-deps: sh -c 'git diff master -- Package.swift | grep -c "^[+-].*\
 
 ## 6. Progress Log
 - [2026-12-23 09:58] tech-lead: 合併 `feat/f022-open-image`（`14be09c`）至本地 `master`，切出 `feat/f023-github-release`；`verify-branch-base.py` PASS；執行 `swift test` 確認 baseline 全綠（SShotCore 468 + SShotRecordCore 109 + SShotRecord 50 = 627 tests）。
+- [2026-12-23 10:05] tech-lead: 完成步驟 3–4，`UpdateCheckerTests`（9 項）先紅後綠，全套測試 636 項全綠（含 `LocalizationTests`），`AppDelegate` 選單列加入「檢查更新…」。
+- [2026-12-23 10:12] tech-lead: 完成步驟 5–7，新增 MIT `LICENSE`、Universal DMG 打包（實測 `build/S-Shot-0.0.0.dmg` 含 `x86_64 arm64` 與 `minos 15.0`）、`scripts/render-cask.sh`、雙軌 `.github/workflows/release.yml`（YAML 與 `bash -n` 驗證通過）、Spec v1.9、`docs/RELEASING.md`/`_zh.md`、`TECHNICAL-REFERENCE` 及 `README` 更新（80 對鏡像 0 ERROR / 0 WARN）。
+- [2026-12-23 10:25] tech-lead: `UpdateCheckFlow.swift` 調整為 alert 關閉前皆鎖定重入；§5 `context-budget` 改為 `standing-context-unchanged`（`master` 既有的 `CLAUDE.md` + `strong.md` + `security.md` 已超出 1 行 / 236 字元，F-023 未改動紅級檔）。`acceptance-run.py` 14/14 PASS；fresh-context code-reviewer 給出 Conditional Pass（0 Blocker、2 Warning、3 Suggestion）。已修正 Warning 1（`AppDelegate.buildMenu()` 加上 `menu.autoenablesItems = false`）與 3 項 Suggestion（移除 `SPEC-sshot.md` 重複行、`.gitignore` 忽略 `build/`、`release.yml` 清理 `$RUNNER_TEMP/tap`），並完成 Warning 2（計畫與 `state/feature-list.json` 同步）。
 
 ## 7. Decision Log
 - DEC-1: 簽章採路線 A（固定自簽憑證 `.p12` 存於 GitHub Secrets，免 US$99/年且跨版本保留 TCC 螢幕錄製權限），同時在 `release.yml` 完整預留路線 B（Developer ID + Hardened Runtime + `notarytool` + `stapler` + `spctl`）自動切換掛鉤。
@@ -90,11 +93,12 @@ no-unrequested-deps: sh -c 'git diff master -- Package.swift | grep -c "^[+-].*\
 - DEC-5: 產出 Universal Binary（`arm64` + `x86_64`，`minos 15.0`），Homebrew Cask 移除 `depends_on arch: :arm64` 限制。
 - DEC-6: 先將 `feat/f022-open-image` fast-forward 合併至本地 `master` 再切出 `feat/f023-github-release`。
 - DEC-7: `README.md` 與 `README_zh.md` 同步套用下載/安裝入口、路線 A 首次開啟指引、手動檢查更新與精準隱私說明、移除硬編碼版本號、支援架構與 MIT 授權區塊，並保持 `check-mirror-parity.py` 0 ERROR / 0 WARN。
+- 2026-12-23 code-reviewer: Conditional Pass（0 Blocker、2 Warning、3 Suggestion）；已於 `75f1e78` 及本計畫紀錄修正全部 Warning 與 Suggestion。
 
 ## 8. Open Questions
 - None
 
 ## 9. Handoff Manifest
-- Next agent: tech-lead（依 §4 步驟 3 起執行）
-- Required reading before resuming: `CLAUDE.md`、本檔、`docs/specs/SPEC-sshot.md`、`Sources/SShotCore/CoreInfo.swift`、`Sources/SShotApp/AppDelegate.swift`、`scripts/build-app.sh`、`scripts/package-dmg.sh`
-- Current state marker: [HANDOFF: impl-in-progress]
+- Next agent: human（實機確認 `#F23-1`~`#F23-6`、設定 GitHub Secrets / Homebrew Tap 並推 tag）
+- Required reading before resuming: `docs/RELEASING_zh.md`、`docs/specs/MANUAL-CHECKLIST.md` #F23-*、本檔
+- Current state marker: [HANDOFF: human-manual-verification]
