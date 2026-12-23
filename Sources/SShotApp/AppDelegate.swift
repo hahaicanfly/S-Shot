@@ -81,6 +81,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func buildMenu() -> NSMenu {
         let menu = NSMenu()
+        menu.autoenablesItems = false
         for entry in CaptureMenu.items(hotkeys: [:]) {
             let item = NSMenuItem(title: entry.title, action: #selector(captureFromMenu(_:)), keyEquivalent: "")
             item.image = Self.menuImage(entry.symbolName)

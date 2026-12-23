@@ -264,4 +264,5 @@ jobs:
           if [ -n "${KEYCHAIN:-}" ]; then
             security delete-keychain "$KEYCHAIN" 2>/dev/null || true
           fi
+          rm -rf "$RUNNER_TEMP/tap"
           rm -f "$RUNNER_TEMP/sshot-signing.p12" "$RUNNER_TEMP/AuthKey.p8"

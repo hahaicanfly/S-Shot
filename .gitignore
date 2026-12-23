@@ -5,9 +5,10 @@
 # macOS
 .DS_Store
 
-# SwiftPM
+# SwiftPM & build artifacts
 .build/
 .swiftpm/
+build/
 *.app
 *.dmg
 
